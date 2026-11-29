@@ -127,6 +127,12 @@ export interface VersionRecord {
   guide: string;
   powers: { id: string; label: string }[];
   files: { path: string; type: string; size: number }[];
+  /**
+   * Set when a person saved this version by hand on the Build page: the version they started
+   * from, and every file changed by hand since an AI last published. Missing for a version an AI
+   * published.
+   */
+  edit?: { base: number; paths: string[] };
 }
 export interface State {
   revision: number;
