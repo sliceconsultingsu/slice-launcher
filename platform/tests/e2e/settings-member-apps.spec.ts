@@ -71,10 +71,10 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
     });
     expect(published.status()).toBe(200);
 
-    // Riley sees the app under its own heading, opening at its own address.
+    // Riley runs the app, so it sits with her own apps; its card opens it at its own address.
     await riley.page.goto("/");
-    await expect(riley.page.getByRole("heading", { name: "Made by members" })).toBeVisible();
-    await expect(riley.page.getByRole("link", { name: "Open Team notes" })).toHaveAttribute(
+    await expect(riley.page.getByRole("heading", { name: "Your apps" })).toBeVisible();
+    await expect(riley.page.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
       "href",
       ADDRESS,
     );
@@ -91,7 +91,7 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
       path: test.info().outputPath("launcher-make-an-app-desktop.png"),
       fullPage: true,
     });
-    await noor.page.getByRole("link", { name: "Make an app with your AI" }).click();
+    await noor.page.getByRole("link", { name: "New app" }).click();
     await expect(noor.page).toHaveURL(/\/build$/);
     await expect(noor.page.getByRole("heading", { name: "Build", level: 1 })).toBeVisible();
     await noor.page.goto("/connect-ai");
@@ -139,7 +139,7 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
 
     // Now every member has it.
     await noor.page.goto("/");
-    await expect(noor.page.getByRole("link", { name: "Open Team notes" })).toHaveAttribute(
+    await expect(noor.page.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
       "href",
       ADDRESS,
     );
@@ -158,7 +158,7 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
     await accessible(riley.page);
     await noor.page.goto("/");
     await expect(noor.page.getByText("Offline")).toBeVisible();
-    await expect(noor.page.getByRole("link", { name: "Open Team notes" })).toHaveCount(0);
+    await expect(noor.page.getByRole("link", { name: "Team notes", exact: true })).toHaveCount(0);
 
     // And puts version 1 back.
     await riley.page.getByRole("button", { name: "Make version 1 live" }).click();
@@ -219,12 +219,9 @@ test("a member starts an app on the Build page, hands it to their AI, and brings
     await member(owner.context, riley.context, "Riley Example");
     await member(owner.context, noor.context, "Noor Example");
 
-    // From the launcher, Build is one step away, and says how making an app goes.
+    // From the launcher, the plus button is the way to a new app, and says how making one goes.
     await page.goto("/");
-    await page
-      .getByRole("navigation", { name: "Sections" })
-      .getByRole("link", { name: "Build" })
-      .click();
+    await page.getByRole("link", { name: "New app" }).click();
     await expect(page).toHaveURL(/\/build$/);
     await expect(page.getByRole("heading", { name: "Build", level: 1 })).toBeVisible();
     await expect(page.getByText("Hand it to your AI.")).toBeVisible();
@@ -527,6 +524,206 @@ test("a member reads an app's code beside the running app, changes it by hand an
     expect(peek.status()).toBe(403);
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "rate-card" }).catch(() => {});
+    await owner.context.close();
+    await riley.context.close();
+    await noor.context.close();
+  }
+});
+
+test("the launcher shelves a person's apps, searches them, and opens details and settings from a card", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const noor = await signIn(browser, "noor@example.test");
+  const me = async (context: BrowserContext) =>
+    (await (await context.request.get("/api/membership")).json()).me.id as string;
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    await member(owner.context, noor.context, "Noor Example");
+    const publish = (id: string, name: string, description: string, by = riley) =>
+      by.context.request.post("/__e2e/member-app", {
+        headers: { origin: origin() },
+        data: {
+          id,
+          name,
+          description,
+          guide: `# ${name}\n\nOpen it and start typing.`,
+          powers: [],
+          files: [{ path: "index.html", text: `<!doctype html><title>${name}</title>` }],
+        },
+      });
+    expect(
+      (await publish("field-notes", "Field notes", "Notes from client visits.")).status(),
+    ).toBe(200);
+    expect(
+      (await publish("budget-check", "Budget check", "Compare a budget to actuals.")).status(),
+    ).toBe(200);
+    expect(
+      (await publish("deal-tracker", "Deal tracker", "Follow each deal to close.", noor)).status(),
+    ).toBe(200);
+    // The firm's own directory is open to everyone for this test, and put back at the end.
+    const before = (await (await owner.context.request.get("/api/membership")).json()).apps.find(
+      (app: { id: string }) => app.id === "alumni",
+    ).settings;
+    await send(owner.context, { type: "app.update", ...before, visibility: "public" });
+    // Riley shares one of hers with Noor.
+    await send(riley.context, {
+      type: "app.update",
+      id: "field-notes",
+      visibility: "private",
+      managers: [await me(riley.context)],
+      people: [{ memberId: await me(noor.context), powers: [] }],
+    });
+
+    // Riley's own apps come first, in alphabetical order, each card one link to its app.
+    const { page } = riley;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    const yours = page.getByRole("region", { name: "Your apps" });
+    await expect(yours.getByRole("heading", { level: 3 })).toHaveText([
+      "Budget check",
+      "Field notes",
+    ]);
+    await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toHaveAttribute(
+      "href",
+      "https://field-notes.apps.slice-e2e-only.test",
+    );
+    // The whole card is that link: a click on its description lands on it too.
+    const landsOn = await yours.getByText("Notes from client visits.").evaluate((text) => {
+      const box = text.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return hit?.closest("a")?.textContent ?? hit?.tagName;
+    });
+    expect(landsOn).toBe("Field notes");
+    await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
+    await accessible(page);
+
+    // Searching narrows every shelf, by name or by description, and says when nothing matches.
+    const search = page.getByRole("searchbox", { name: "Search apps" });
+    await search.fill("client");
+    await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Field notes"]);
+    await search.fill("zzz");
+    await expect(page.getByText("No apps match “zzz”. Try another word.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
+    await accessible(page);
+    await search.fill("");
+    await expect(yours.getByRole("heading", { level: 3 })).toHaveCount(2);
+
+    // The three dots are reached with the keyboard, and Details opens over the page.
+    const dots = page.getByRole("button", { name: "More for Field notes" });
+    await dots.focus();
+    await expect(dots).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await expect(dots).toHaveAttribute("aria-expanded", "true");
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("launcher-card-menu-desktop.png") });
+    await page.keyboard.press("Escape");
+    await expect(dots).toHaveAttribute("aria-expanded", "false");
+    await expect(dots).toBeFocused();
+    await dots.click();
+    await page.getByRole("button", { name: "Details for Field notes" }).click();
+    const dialog = page.getByRole("dialog", { name: "Field notes" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Notes from client visits.")).toBeVisible();
+    await expect(dialog.getByText("Open it and start typing.")).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "For your AI" })).toBeVisible();
+    await expect(dialog.getByLabel("App ID")).toHaveValue("field-notes");
+    await expect(dialog.getByRole("link", { name: "Open Field notes" })).toHaveAttribute(
+      "href",
+      "https://field-notes.apps.slice-e2e-only.test",
+    );
+    // The way in is a filled button with white words, not one more text link.
+    await expect(dialog.getByRole("link", { name: "Open Field notes" })).toHaveCSS(
+      "color",
+      "rgb(255, 255, 255)",
+    );
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("launcher-details-desktop.png") });
+    // Escape closes it and focus goes back to the card's three dots.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(dots).toBeFocused();
+    // So does a click on the dimmed page around it.
+    await dots.click();
+    await page.getByRole("button", { name: "Details for Field notes" }).click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(20, 20);
+    await expect(dialog).toHaveCount(0);
+
+    // Settings holds what the app's page held: who can open it, its versions, and stopping it.
+    await dots.click();
+    await page.getByRole("button", { name: "Settings for Field notes" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings for Field notes" });
+    await expect(settings.getByRole("button", { name: "Save changes" })).toBeVisible();
+    await expect(settings.getByText("Version 1 is live")).toBeVisible();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("launcher-settings-desktop.png") });
+    await settings.getByRole("button", { name: "Take offline" }).click();
+    await expect(settings.getByRole("status").filter({ hasText: "Changes saved." })).toBeVisible();
+    await expect(settings.getByText("Offline. Nobody can open it.")).toBeVisible();
+    await settings.getByRole("button", { name: "Close" }).click();
+    await expect(settings).toHaveCount(0);
+    // The card behind it already says so, and no longer opens anything.
+    await expect(yours.getByText("Offline")).toBeVisible();
+    await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toHaveCount(0);
+
+    // Riley puts it back, from the same place.
+    await dots.click();
+    await page.getByRole("button", { name: "Settings for Field notes" }).click();
+    await settings.getByRole("button", { name: "Make version 1 live" }).click();
+    await expect(settings.getByRole("status").filter({ hasText: "Changes saved." })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toBeVisible();
+
+    // Noor has all three shelves: the app she made, the firm's, and the one Riley shared. Every
+    // app sits on one shelf only, and she is told nothing about Riley's other app.
+    await noor.page.setViewportSize({ width: 1280, height: 900 });
+    await noor.page.goto("/");
+    const shelf = (name: string) =>
+      noor.page.getByRole("region", { name, exact: true }).getByRole("heading", { level: 3 });
+    await expect(noor.page.getByRole("heading", { level: 2 })).toHaveText([
+      "Your apps",
+      "Apps",
+      "Shared with you",
+    ]);
+    await expect(shelf("Your apps")).toHaveText(["Deal tracker"]);
+    await expect(shelf("Apps")).toHaveText(["Alumni directory"]);
+    await expect(shelf("Shared with you")).toHaveText(["Field notes"]);
+    await expect(noor.page.getByText("Budget check")).toHaveCount(0);
+    await accessible(noor.page);
+    await noor.page.screenshot({
+      path: test.info().outputPath("launcher-shelves-desktop.png"),
+      fullPage: true,
+    });
+
+    // She did not make Field notes and only opens it: details, and no settings.
+    await noor.page.setViewportSize({ width: 390, height: 844 });
+    await noor.page.getByRole("button", { name: "More for Field notes" }).click();
+    await expect(noor.page.getByRole("button", { name: "Settings for Field notes" })).toHaveCount(
+      0,
+    );
+    await noor.page.getByRole("button", { name: "Details for Field notes" }).click();
+    const hers = noor.page.getByRole("dialog", { name: "Field notes" });
+    await expect(hers.getByText("Private · Run by Riley Example")).toBeVisible();
+    await accessible(noor.page);
+    expect(
+      await noor.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await noor.page.screenshot({ path: test.info().outputPath("launcher-details-mobile.png") });
+    await hers.getByRole("button", { name: "Close" }).click();
+    await noor.page.screenshot({
+      path: test.info().outputPath("launcher-shelves-mobile.png"),
+      fullPage: true,
+    });
+
+    // Tidy up, so later tests start as they did before.
+    for (const id of ["field-notes", "budget-check"])
+      await send(riley.context, { type: "memberapp.delete", id });
+    await send(noor.context, { type: "memberapp.delete", id: "deal-tracker" });
+    await send(owner.context, { type: "app.update", ...before });
+  } finally {
     await owner.context.close();
     await riley.context.close();
     await noor.context.close();

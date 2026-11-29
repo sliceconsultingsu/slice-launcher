@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { PrivateBadge, WorkInProgressBadge } from "@slice/ui";
-import type { Command, View } from "../membership/contracts";
+import type { AppSettings, Command, View } from "../membership/contracts";
 import {
   loadView,
   MembershipRequestError,
@@ -22,6 +22,67 @@ export type AboutLoad =
 
 const names = (list: string[]) =>
   new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
+
+/**
+ * An app's settings form with what the last save said, for the people who run it. Used on the
+ * app's page and in the launcher's Settings pop-up.
+ */
+export function ManageBody({
+  app,
+  view,
+  settings,
+  save,
+  reload,
+  busy = false,
+  notice = "",
+  error = "",
+  publicRule,
+  publicRequestedBy,
+  children,
+}: {
+  app: LauncherApp;
+  view: View;
+  settings: AppSettings;
+  save: (command: Command) => void;
+  reload: () => void;
+  busy?: boolean;
+  notice?: string;
+  error?: string;
+  publicRule?: PublicRule;
+  publicRequestedBy?: string | null;
+  /** More for the people who run the app, below its settings. */
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <div className="notice error-notice" role="alert">
+          <p>{error}</p>
+          <button className="secondary-button" type="button" onClick={reload}>
+            Reload
+          </button>
+        </div>
+      )}
+      <AppManage
+        // A save or reload brings a new revision; start the form again from what is saved.
+        key={view.revision}
+        app={app}
+        view={view}
+        settings={settings}
+        save={save}
+        busy={busy}
+        publicRule={publicRule}
+        publicRequestedBy={publicRequestedBy}
+      />
+      {children}
+    </>
+  );
+}
 
 /**
  * One app's page: its guide for everyone who can open it and, for the people who run it, its
@@ -115,31 +176,20 @@ export function AboutContent({
           {open.canManage && open.settings && view && (
             <section className="account-card about-manage" aria-labelledby="manage-title">
               <h2 id="manage-title">Manage this app</h2>
-              {notice && (
-                <p className="notice" role="status">
-                  {notice}
-                </p>
-              )}
-              {error && (
-                <div className="notice error-notice" role="alert">
-                  <p>{error}</p>
-                  <button className="secondary-button" type="button" onClick={reload}>
-                    Reload
-                  </button>
-                </div>
-              )}
-              <AppManage
-                // A save or reload brings a new revision; start the form again from what is saved.
-                key={view.revision}
+              <ManageBody
                 app={app}
                 view={view}
                 settings={open.settings}
                 save={save}
+                reload={reload}
                 busy={busy}
+                notice={notice}
+                error={error}
                 publicRule={publicRule}
                 publicRequestedBy={publicRequestedBy}
-              />
-              {children}
+              >
+                {children}
+              </ManageBody>
             </section>
           )}
         </>

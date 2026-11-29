@@ -7,3 +7,15 @@ The full setup guide remains at `/connect-ai`. The mobile launcher screenshot co
 To reproduce, run `pnpm --filter @slice/launcher test:e2e:server`, open `http://127.0.0.1:4173/`, and inspect the launcher at 1280px and 390px wide. Stop that server before running `pnpm test:e2e`.
 
 [Make an app](make-an-app-desktop.png) shows the launcher on November 26, 2026 for a made-up member with no apps: the way in to making one under the empty state, and **Making an app** in the footer. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people.
+
+## The three shelves (November 29, 2026)
+
+Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher shelves a person's apps") with invented people and apps. They replace the older pictures above, which show the tiles with **Open** and **Details** buttons.
+
+- [Shelves, desktop](shelves-desktop.png): one person with an app of her own, the firm's directory and an app shared with her, under the search box and the plus button.
+- [Shelves, phone](shelves-mobile.png): the same launcher at 390px for someone with one shared app.
+- [Card menu](card-menu-desktop.png): the three dots on a card, open, reached with the keyboard.
+- [Details](details-desktop.png) and [Details, phone](details-mobile.png): the pop-up with the app's guide and what an AI needs.
+- [Settings](settings-desktop.png): the pop-up for the people who run an app.
+
+The three dots do not appear in the phone picture because the test browser reports a mouse; on a touch screen they are always shown.

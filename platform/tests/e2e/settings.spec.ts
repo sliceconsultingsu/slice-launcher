@@ -104,8 +104,19 @@ test("an owner opens an app to everyone, then to named people, and hands it to a
     await olive.page.goto("/");
     await expect(olive.page.getByRole("heading", { name: "Alumni directory" })).toBeVisible();
     await expect(
-      olive.page.getByRole("link", { name: "Details for Alumni directory" }),
-    ).toHaveAttribute("href", "/about/alumni");
+      olive.page.getByRole("link", { name: "Alumni directory", exact: true }),
+    ).toHaveAttribute("href", "/apps/alumni");
+    // Its guide is behind the card's three dots; she does not run it, so there are no settings.
+    await olive.page.getByRole("button", { name: "More for Alumni directory" }).click();
+    await expect(
+      olive.page.getByRole("button", { name: "Settings for Alumni directory" }),
+    ).toHaveCount(0);
+    await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
+    const details = olive.page.getByRole("dialog", { name: "Alumni directory" });
+    await expect(details.getByText(/^Public · Run by the Slice owner/)).toBeVisible();
+    await accessible(olive.page);
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(details).toHaveCount(0);
     await accessible(olive.page);
     await olive.page.screenshot({
       path: test.info().outputPath("launcher-member-desktop.png"),

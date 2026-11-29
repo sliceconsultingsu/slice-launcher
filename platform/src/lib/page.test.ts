@@ -28,11 +28,12 @@ it("front page shows the Slice name and Google sign-in only", () => {
   expect(html).toContain('href="/api/auth/google/start"');
   expect(html).not.toContain("App Launcher");
 });
-it("shows a useful empty state before any apps are published", () => {
+it("still loads a person's apps when none is built in, because members make their own", () => {
   const html = renderToStaticMarkup(createElement(Launcher));
   expect(html).toContain("Slice Consulting");
   expect(html).toContain("App Launcher");
-  expect(html).toContain("No apps have been added yet");
+  expect(html).toContain('aria-busy="true"');
+  expect(html).not.toContain("No apps have been added yet");
 });
 it("shows no tiles until it knows which apps this person can open", () => {
   entries.push(...catalog);
@@ -41,7 +42,6 @@ it("shows no tiles until it knows which apps this person can open", () => {
   expect(html).toContain('aria-busy="true"');
   expect(html).not.toContain("Alumni directory");
   expect(html).not.toContain('href="/apps/alumni"');
-  expect(html).not.toContain("No apps have been added yet");
 });
 it("points people from the footer to making an app, not to adding one to the launcher's code", () => {
   const html = renderToStaticMarkup(createElement(Footer));

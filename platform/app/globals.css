@@ -1468,3 +1468,195 @@ button.member-row:hover,
     height: 520px;
   }
 }
+
+/* The launcher's three shelves of apps: search and the way to a new app above them, and the
+   pop-ups an app card's three dots open (docs/design-profile.md). */
+.app-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.app-toolbar .search-label {
+  flex: 1;
+  max-width: 480px;
+}
+.icon-button {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.app-toolbar ~ section:first-of-type .grid-heading {
+  margin-top: 0;
+}
+.app-toolbar ~ .notice {
+  margin-bottom: 24px;
+}
+.app-dialog {
+  /* The page's reset takes margins off everything; a dialog needs its own to sit in the middle. */
+  margin: auto;
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+.app-dialog::backdrop {
+  background: rgb(41 44 48 / 0.4);
+}
+.app-dialog-panel {
+  padding: 28px;
+}
+.app-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.app-dialog-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.app-dialog-lead {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.app-dialog .about-summary {
+  margin: 0 0 8px;
+}
+.app-dialog .guide-content {
+  margin: 20px 0 0;
+}
+.app-dialog-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.app-dialog-section h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.app-dialog-section p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.app-dialog-actions {
+  margin: 24px 0 0;
+}
+@media (max-width: 500px) {
+  .app-dialog-panel {
+    padding: 22px;
+  }
+}
+
+/* In a pop-up a value and its Copy button share a row, to keep the pop-up short. */
+.app-dialog-section .connection-copy {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.app-dialog-section .connection-copy label,
+.app-dialog-section .connection-copy [role="status"] {
+  grid-column: 1 / -1;
+}
+.app-dialog-section .connection-copy [role="status"]:empty {
+  display: none;
+}
+.app-dialog-panel > p a:not(.primary-button),
+.app-dialog-section > p a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.app-dialog-panel > p a:not(.primary-button):hover,
+.app-dialog-section > p a:hover {
+  color: var(--accent-hover);
+}
+@media (max-width: 500px) {
+  .app-dialog-section .connection-copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.app-toolbar .search-label {
+  width: auto;
+}
+
+/* An app card's three dots. Shown when the card is hovered or holds focus, and always where
+   there is no hover, so nothing depends on a mouse. */
+.card-menu {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: -8px -8px 0 0;
+}
+.card-menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.app-card:hover .card-menu-button,
+.app-card:focus-within .card-menu-button,
+.card-menu-button[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .card-menu-button {
+    opacity: 1;
+  }
+}
+.card-menu-button:hover,
+.card-menu-button[aria-expanded="true"] {
+  background: var(--line);
+  color: var(--ink);
+}
+.card-menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 144px;
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.card-menu-list button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.card-menu-list button:hover {
+  background: var(--selected);
+}
+.card-menu-list button:focus-visible {
+  outline-offset: -3px;
+}
