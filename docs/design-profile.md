@@ -83,7 +83,7 @@ Font stack, set once on `:root`: `"Avenir Next", Avenir, "Segoe UI", ui-sans-ser
 | Notes, timestamps, footer | 12px | 400     | Muted color                                              |
 | Badges                    | 11px | 500     | Sentence case word, rendered capitalized                 |
 
-**Code font.** Code and file names, and nothing else, use the device's own fixed-width face: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` at 13px. It is not loaded from anywhere. Added for an app's workspace, where columns have to line up.
+**Code font.** Code and file names, and nothing else, use the device's own fixed-width face: `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` at 13px. It is not loaded from anywhere. Added for an app's workspace, where columns have to line up, and agreed with the maintainer on November 28, 2026.
 
 Rules: one `h1` per page, headings in order, sentence case everywhere ("Save access", not "Save Access"). Use `…` for in-progress text ("Loading activity…").
 
