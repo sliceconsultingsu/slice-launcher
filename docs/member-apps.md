@@ -24,17 +24,17 @@ Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [t
 
 In the launcher an app sits on one of three shelves, each in alphabetical order: **Your apps** for the apps a person runs, **Apps** for the firm's built-in apps and the member apps open to everyone, and **Shared with you** for private apps someone else runs. A search box above them narrows all three by name and description. An app on **Your apps** opens in its workspace, and its tile says **Not built yet** or **Offline** when nobody else can open it. Every other app opens at its own address.
 
-**Settings** also shows every published version. The app's owners can put an earlier version live, take the app offline (it keeps everything and opens for nobody), or delete it.
+**History**, in the same bar, lists every version, for the app's owners and editors: see [History](#history). In **Settings**, the app's owners can take the app offline (it keeps everything and opens for nobody) or delete it.
 
 ### Preview
 
-A preview is a published version that only the app's owners and editors are shown, at the app's usual address. Everyone else keeps the live version, or sees nothing if nothing is live yet, so a first publish as a preview is a private draft. There is one preview at a time. The app's page shows it with **Make version N live** and **Discard preview**; publishing for real also replaces it. Until it is made live the app keeps the name, description and powers of the live version. The one exception is an app's first version: until then the app has only the name it was started with, so that version gives it its name and description even as a preview. Its powers still wait for it to be made live.
+A preview is a published version that only the app's owners and editors are shown, at the app's usual address. Everyone else keeps the live version, or sees nothing if nothing is live yet, so a first publish as a preview is a private draft. There is one preview at a time. The app's view shows it with **Make it live** in its bar; publishing for real also replaces it, and **History** has **Stop viewing** to put it aside. Until it is made live the app keeps the name, description and powers of the live version. The one exception is an app's first version: until then the app has only the name it was started with, so that version gives it its name and description even as a preview. Its powers still wait for it to be made live.
 
 A preview's server code works on the app's real database. There is one database per app, not one per version.
 
 ### The workspace
 
-Each member app has a workspace at `/build/<id>`, for its owners and editors. An editor's bar has no **Share**, and no **Make it live** while nothing is live, because that is an owner's to do. It is the app itself, filling the window: the page has no launcher header or footer, only one slim bar with a link back to the launcher, the app's name, where it stands, and **Share**, **Make it live**, **Code** and three dots. ([Screenshots](images/build/README.md).) It is where a tile on **Your apps** leads. Everyone else is never shown it: they open the app at its own address.
+Each member app has a workspace at `/build/<id>`, for its owners and editors. An editor's bar has no **Share**, and no **Make it live** while nothing is live, because that is an owner's to do. It is the app itself, filling the window: the page has no launcher header or footer, only one slim bar with a link back to the launcher, the app's name, where it stands, and **History**, **Share**, **Make it live**, **Code** and three dots. ([Screenshots](images/build/README.md).) It is where a tile on **Your apps** leads. Everyone else is never shown it: they open the app at its own address.
 
 - **App.** The app itself, at its own address, in a frame. It is the same thing the people it is shared with see, signed in the same way. Pop-up questions (`alert`, `confirm`) do not work inside a frame in most browsers, so the three dots offer **Open in a new tab**, beside **Reload the app**.
 - **An app nobody has built yet** is an empty grid holding the message for the member's own AI, and a line saying so if their AI is not connected. The page checks every 15 seconds and shows the first version in place of the grid.
@@ -44,9 +44,22 @@ Each member app has a workspace at `/build/<id>`, for its owners and editors. An
 - **Save as preview.** Saving makes a new version: the one being shown with the changed files replaced and everything else carried over, including its name, guide, powers and server code. It is always a preview. What everyone else gets changes only when someone chooses **Make it live**.
 - **Nothing is saved over unseen.** A save names the version it started from. If the app has moved on since the page was opened, because the member's AI, or someone else who works on the app, published, the save is refused and the page offers the newer version. The page also checks every 15 seconds while it is in view, shows a newer version at once when nothing is unsaved, and otherwise offers it.
 - **The old Build page is gone.** `/build` now leads to the launcher. The apps it listed are on **Your apps**, and what it asked before creating a draft (a purpose, a name, an address, who it is for) the member's AI now asks instead. A draft started there keeps what was said and passes it on in its message.
-- **The member's AI is held to the same rule.** A version saved by hand records which files were changed by hand since an AI last published. While that version is the one being shown, `slice_app_publish` is refused unless it carries `"replaces"` with that version's number, and the refusal tells the AI to read the files with `slice_app_files` first. Every version is kept, so even a publish that ignored a hand change could be undone by putting the earlier version live.
+- **The member's AI is held to the same rule.** A version saved by hand records which files were changed by hand since an AI last published. While that version is the one being shown, `slice_app_publish` is refused unless it carries `"replaces"` with that version's number, and the refusal tells the AI to read the files with `slice_app_files` first. Every version is kept, so even a publish that ignored a hand change could be undone from **History**.
+- **And to a version someone went back to.** When the version being shown is older than the latest one, because someone chose it in **History**, `slice_app_publish` is refused in the same way until it carries `"replaces"` with the number of the version being shown. Otherwise an AI that last published version 5 would publish version 6 on top of it and undo the choice without knowing one was made. A later version that a person saved by hand and then put aside does not count: there is nothing of the AI's to go back from.
 
 **Left out of this first version:** adding, renaming or deleting files, coloured code, and choosing which version to look at. A save counts toward the same 30 publishes an hour as an AI's.
+
+### History
+
+**History**, in the bar of an app's view, lists its versions, newest first: when each was published, by whom, and whether a person changed it by hand. It is for the app's owners and editors. ([Screenshots](images/build/README.md).)
+
+- **Every version is kept.** Nothing here deletes one. The list shows the latest 30; older ones are still stored.
+- **View** shows a version running in the app's view, with its code. Only the app's owners and editors see it; everyone the app is shared with keeps what is live. The bar says so: "You are looking at version 1, an earlier one. Everyone else still gets version 3."
+- **Stop viewing** goes back to what is live.
+- **Make it live**, in the bar or on the row being viewed, is what brings a version back for everyone. An editor can do this while something is live; while nothing is, only an owner can ([the roles](membership.md#app-access)).
+- **How it works.** Viewing a version sets it as the app's preview, the same one-at-a-time preview an AI publishes to. No copy is made and no new version number is used. So viewing an earlier version replaces a preview that was being shown; that preview is still in the list and can be viewed again.
+- **Its data is not versioned.** A version with server code runs against the app's data as it is today, whichever version is being viewed or made live.
+- **An AI cannot publish over the choice unseen**, as described under [the workspace](#the-workspace).
 
 ## What an app can be
 
@@ -95,7 +108,7 @@ Offered to every active member's connected AI while member apps are on:
 | `slice_app_upload`  | A one-time address to send a larger app's files to from a terminal.                    |
 | `slice_app_files`   | For an app's owners and editors: its files, and the text of those changed by hand.     |
 
-`slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace). `slice_app_files` returns up to 300 KB of text a call.
+`slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace) or went back to version N in [History](#history). `slice_app_files` returns up to 300 KB of text a call.
 
 **The builder's guide** tells an AI how to work with someone who has never built an app: ask what problem they are solving and who will use it, say plainly what an app cannot do, start small, publish a preview, then explain how to share. It carries the limits (taken from the code, so they cannot drift), a recipe for sending a folder of files, and a starter app: a first screen, a style sheet, a script and, when server code is on, a `worker.js` that keeps a list in the app's database with the checks in the right place. The starter's server code is run against a real local database in the tests.
 
@@ -190,6 +203,8 @@ The workspace was checked once by hand on November 28, 2026 against the built Wo
 It was checked the same way on November 29, 2026, after the plus button and the single view replaced the Build page: plus created "Untitled Project 1" at a made-up address and opened its empty grid, a second press went back to it, `/build` led to the launcher, the seeded app filled the window in its frame with the code closed, the code's edge dragged across that frame, a change saved as a preview and showed, and **Share** opened the settings with the versions from the real route. Not checked there: a first version arriving while the empty grid is open (the browser tests cover it with a stand-in for the app's address), and anything on the deployed site.
 
 **Roles** were checked the same way later on November 29, 2026, with three made-up people and an app whose settings were saved before editors existed. Its owner made a second person an editor from **Share**. The editor found it under **Shared with you**, was shown it in its view's frame by the real app address, changed a file, saved a preview and made it live. The server refused the editor every change that is an owner's (sharing, Public, offline, delete), and refused to put the app back live after its owner took it offline. Made a viewer, the same person lost the view, the code and the frame at once and still opened the app itself. A Slice admin managed the app without being named on it. Not covered by that check: an editor's AI publishing through a real AI connection.
+
+**History** was checked the same way on November 29, 2026, with an app that had two versions, the second live. Its owner opened **History**, viewed version 1 and was shown it in the frame by the real app address, marked as a preview, while a viewer kept getting version 2. **Stop viewing** went back to version 2. Viewing version 1 again and choosing **Make it live** gave the viewer version 1, and both versions were still listed. The server refused a viewer who tried to choose a version. Not covered by that check: the refusal an AI gets when it publishes over a version someone went back to, which is tested in `service.test.ts` and through the browser tests' stand-in, not through a real AI connection.
 
 Still not checked against production:
 

@@ -31,6 +31,16 @@ From the test that starts "an owner makes someone an editor", with two made-up m
 | The same, mobile (390px)                           | ![Roles in the settings on a phone](share-roles-mobile.png)  |
 | The app as Noor, its editor, sees it: no **Share** | ![An editor's view of the app](workspace-editor-desktop.png) |
 
+## History
+
+From the test that starts "a member opens an app's code beside it", after three versions exist.
+
+| View                                                     | Screenshot                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| **History**: every version, desktop                      | ![An app's History](history-desktop.png)                   |
+| The same, mobile (390px)                                 | ![An app's History on a phone](history-mobile.png)         |
+| Looking at version 1 while everyone else keeps version 3 | ![Viewing an earlier version](history-viewing-desktop.png) |
+
 One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 29, 2026. Here the app is the launcher really answering the app's address inside the frame, after the code's edge was dragged wider and a change was saved by hand.
 
 ![The workspace against the built Worker](workspace-built-worker.png)
