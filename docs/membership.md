@@ -62,7 +62,7 @@ New apps are not automatically accessible to ordinary members: a new app is priv
 
 ## App access
 
-Who can open an app, and who runs it, is set on the app's own page: the **Details** button on its launcher tile, at `/about/<id>`. The page shows the app's guide to everyone who can open it and a **Manage this app** section to the people who run it. Design: [app access](superpowers/specs/2026-11-18-app-access-design.md).
+Who can open an app, and who runs it, is set in **Settings**, behind the three dots on its launcher tile, and on the app's own page at `/about/<id>`. The page shows the app's guide to everyone who can open it and a **Manage this app** section to the people who run it. Design: [app access](superpowers/specs/2026-11-18-app-access-design.md).
 
 - **Public or Private.** A public app is open to every active member. A private app is open only to the people added to it by name, and to its managers. Pending, invited and suspended people open nothing; an invited person added to an app gets it once they sign in and are active.
 - **A new app starts Private with nobody added.** Only owners can open it until its settings are saved.

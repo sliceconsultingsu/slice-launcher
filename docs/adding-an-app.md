@@ -20,7 +20,7 @@ Build the UI in the module's `Page` and any API in `api`. Import `AppModule` and
 
 ## Icon and guide
 
-The launcher shows each app as a card with its icon, name, description, and **Open** and **Details** buttons. **Details** opens the app's own page: its guide, and its settings for the people who run it. Before opening a PR:
+The launcher shows each app as a card with its icon, name and description. Clicking the card opens the app. Three dots on the card lead to **Details**, which shows its guide, and to **Settings** for the people who run it. Built-in apps sit on the **Apps** shelf. Before opening a PR:
 
 1. Replace `icon.svg` with the app's own square icon (or use `icon.png`), following [app icons](design-profile.md#app-icons).
 2. Fill in the README's `## Icon` section: who made it, how, and its licence.
