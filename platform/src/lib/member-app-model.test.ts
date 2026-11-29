@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AppSettings, AppView } from "../membership/contracts";
 import { startingDraft } from "./app-manage-model";
 import {
+  historyRows,
   memberLauncherApp,
   memberTiles,
   publicNote,
@@ -225,6 +226,75 @@ describe("tiles for apps members made", () => {
     ];
     expect(waitingForAdmin(apps, true)).toEqual([{ id: "notes", name: "Notes", by: "Ana" }]);
     expect(waitingForAdmin(apps, false)).toEqual([]);
+  });
+});
+
+describe("the rows of an app's History", () => {
+  const versions = [
+    { version: 3, at: "2026-11-20T15:00:00.000Z", by: "Ana", byHand: true },
+    { version: 2, at: "2026-11-19T15:00:00.000Z", by: "Max" },
+    { version: 1, at: "2026-11-18T15:00:00.000Z", by: "Ana" },
+  ];
+  const app = (managing: Partial<typeof manage>, overrides: Partial<AppView> = {}) =>
+    told("notes", {
+      canManage: true,
+      role: "owner",
+      member: {
+        name: "Notes",
+        description: "",
+        live: (managing.liveVersion ?? null) !== null,
+        manage: { ...manage, latest: 3, ...managing },
+      },
+      ...overrides,
+    });
+  const can = (rows: ReturnType<typeof historyRows>) => rows.map((row) => row.can);
+  const no = { view: false, stop: false, live: false };
+
+  it("says when, by whom and how each version was made, newest first", () => {
+    const rows = historyRows(app({ liveVersion: 3 }), versions);
+    expect(rows.map((row) => row.version)).toEqual([3, 2, 1]);
+    expect(rows.map((row) => row.line)).toEqual([
+      "Nov 20, 2026 · Ana · changed by hand",
+      "Nov 19, 2026 · Max",
+      "Nov 18, 2026 · Ana",
+    ]);
+  });
+
+  it("offers a look at every version but the live one and the one being looked at", () => {
+    expect(can(historyRows(app({ liveVersion: 3 }), versions))).toEqual([
+      no,
+      { ...no, view: true },
+      { ...no, view: true },
+    ]);
+    const looking = historyRows(app({ liveVersion: 3, preview: 1 }), versions);
+    expect(looking.map((row) => [row.live, row.viewed])).toEqual([
+      [true, false],
+      [false, false],
+      [false, true],
+    ]);
+    expect(can(looking)).toEqual([
+      no,
+      { ...no, view: true },
+      { view: false, stop: true, live: true },
+    ]);
+  });
+
+  it("lets an editor bring a version back while something is live, and only an owner otherwise", () => {
+    const editor = { canManage: false, role: "editor" as const };
+    const viewed = (rows: ReturnType<typeof historyRows>) => rows.find((row) => row.viewed)!.can;
+    expect(viewed(historyRows(app({ liveVersion: 3, preview: 1 }, editor), versions)).live).toBe(
+      true,
+    );
+    expect(viewed(historyRows(app({ liveVersion: null, preview: 1 }, editor), versions))).toEqual({
+      view: false,
+      stop: true,
+      live: false,
+    });
+    expect(viewed(historyRows(app({ liveVersion: null, preview: 1 }), versions)).live).toBe(true);
+  });
+
+  it("has nothing for someone who is not told how the app stands", () => {
+    expect(historyRows(told("notes"), versions)).toEqual([]);
   });
 });
 

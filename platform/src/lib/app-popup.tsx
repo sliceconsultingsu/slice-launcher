@@ -1,6 +1,6 @@
 "use client";
-// The pop-ups behind an app card's three dots: Details for everyone who can see the app, and
-// Settings for its owners. What is shown follows the membership view; the server
+// An app's pop-ups: Details for everyone who can see the app and Settings for its owners, both
+// behind its card's three dots, and History for its owners and editors, from its own view. What is shown follows the membership view; the server
 // enforces access on its own.
 import Markdown, { type Components } from "react-markdown";
 import { CopyField } from "../connect-ai/copy-field";
@@ -9,6 +9,7 @@ import type { AppView, Command, View } from "../membership/contracts";
 import { ManageBody } from "./about-view";
 import { yourAccess } from "./app-manage-model";
 import { AppDialog } from "./app-dialog";
+import { AppHistory } from "./app-history";
 import type { AppPopupKind } from "./app-grid-view";
 import type { VisibleApp } from "./app-sections";
 import { getAppUrl } from "./apps";
@@ -163,6 +164,26 @@ export function AppPopup({
         />
       </AppDialog>
     );
+  if (kind === "history")
+    return (
+      <AppDialog title={`History of ${app.name}`} onClose={onClose}>
+        {error && (
+          <div className="notice error-notice" role="alert">
+            <p>{error}</p>
+            <button className="secondary-button" type="button" onClick={reload}>
+              Reload
+            </button>
+          </div>
+        )}
+        {member?.kind === "loading" && <p role="status">Loading versions…</p>}
+        {member?.kind === "loaded" &&
+          (member.info ? (
+            <AppHistory told={told} info={member.info} save={save} busy={busy} />
+          ) : (
+            <p>This app&apos;s versions could not be loaded.</p>
+          ))}
+      </AppDialog>
+    );
   return (
     <AppDialog title={`Settings for ${app.name}`} onClose={onClose}>
       {told.settings ? (
@@ -182,16 +203,7 @@ export function AppPopup({
               }
             : {})}
         >
-          {member?.kind === "loading" && <p role="status">Loading versions…</p>}
-          {member?.kind === "loaded" && member.info && (
-            <MemberAppPanel
-              told={told}
-              info={member.info}
-              address={address}
-              save={save}
-              busy={busy}
-            />
-          )}
+          {told.member && <MemberAppPanel told={told} address={address} save={save} busy={busy} />}
         </ManageBody>
       ) : (
         <p>Only an owner of this app can change its settings.</p>

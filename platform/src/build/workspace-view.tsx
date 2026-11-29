@@ -314,8 +314,8 @@ function Running({
       <div className="build-message">
         <p className="notice">
           {app.name} is offline, so there is nothing to show. Its code is still here: choose Code
-          and save a change to make a preview
-          {app.canShare ? ", or put a version live from Share." : ". An owner puts it live."}
+          and save a change to make a preview, or look at a version from History.
+          {app.canGoLive ? "" : " An owner puts it live."}
         </p>
       </div>
     );
@@ -435,6 +435,15 @@ export function WorkspaceContent({
           <span className="build-standing">{app.line}</span>
         </div>
         <div className="build-app-actions">
+          {app.shown !== null && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => actions.onPopup("history")}
+            >
+              History
+            </button>
+          )}
           {app.canShare && (
             <button
               className="secondary-button"
@@ -478,7 +487,7 @@ export function WorkspaceContent({
       )}
       {newer !== null && (
         <p className="notice" role="status">
-          Version {newer} has been published since you opened this page.{" "}
+          This app now shows version {newer}, not the one you opened.{" "}
           <button className="text-button" type="button" onClick={actions.onRefresh}>
             Load version {newer}
           </button>{" "}
@@ -660,8 +669,16 @@ export function WorkspaceView({ appId }: { appId: string }) {
     view,
     onView: (next) => {
       // An app deleted from its settings has no workspace left to show.
-      if (!workspaceApp(next, appId)) return window.location.assign("/");
+      const app = workspaceApp(next, appId);
+      if (!app) return window.location.assign("/");
       setLoad({ kind: "loaded", view: next });
+      // A version chosen in History is what this page shows next, unless that would lose
+      // unsaved changes to the code; then it is offered, like a version published elsewhere.
+      if (app.shown === null || app.shown === now.current.version) return;
+      if (now.current.unsaved) return setNewer(app.shown);
+      void showCurrent(open)
+        .then(() => setNotice(`This page now shows version ${app.shown}.`))
+        .catch((e: unknown) => failed(e, "This app's files could not be loaded."));
     },
     // Only the membership view: loading the files again would drop unsaved changes to the code.
     reload: () =>

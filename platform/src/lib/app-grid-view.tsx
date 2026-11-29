@@ -43,8 +43,11 @@ export type AppGridState =
       canMake?: boolean;
     };
 
-/** Which pop-up a card's three dots can open. */
-export type AppPopupKind = "details" | "settings";
+/**
+ * Which pop-up an app has. A card's three dots open Details and Settings; History opens from the
+ * bar of an app's own view.
+ */
+export type AppPopupKind = "details" | "settings" | "history";
 
 function PlusIcon() {
   return (

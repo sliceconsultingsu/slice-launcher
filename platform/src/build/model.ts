@@ -71,7 +71,10 @@ function standing(view: AppView): { stage: Stage; line: string } {
       line:
         manage.liveVersion === null
           ? `Version ${manage.preview} is a preview only its owners and editors can see.${canGoLive(view) ? "" : " An owner makes it live."}`
-          : `Version ${manage.preview} is a preview. Everyone else still gets version ${manage.liveVersion}.`,
+          : manage.preview < manage.liveVersion
+            ? // Chosen from the app's History: an earlier version, looked at without bringing it back.
+              `You are looking at version ${manage.preview}, an earlier one. Everyone else still gets version ${manage.liveVersion}.`
+            : `Version ${manage.preview} is a preview. Everyone else still gets version ${manage.liveVersion}.`,
     };
   if (manage.liveVersion === null)
     return { stage: "offline", line: "Offline. Nobody can open it." };

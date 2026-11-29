@@ -158,12 +158,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
     await expect(noor.page.getByText("Offline")).toBeVisible();
     await expect(noor.page.getByRole("link", { name: "Team notes", exact: true })).toHaveCount(0);
 
-    // And puts version 1 back.
-    await riley.page.getByRole("button", { name: "Make version 1 live" }).click();
-    await saved(riley.page);
+    // And puts version 1 back, from History in the app's own view: she looks at it, then makes
+    // it live.
+    await riley.page.getByRole("link", { name: "the app's view" }).click();
+    await expect(riley.page).toHaveURL(/\/build\/team-notes$/);
+    await riley.page.getByRole("button", { name: "History", exact: true }).click();
+    const history = riley.page.getByRole("dialog", { name: "History of Team notes" });
+    await history.getByRole("button", { name: "View version 1" }).click();
+    await expect(history).toHaveCount(0);
+    await riley.page.getByRole("button", { name: "Make it live" }).click();
+    await expect(riley.page.getByRole("status").first()).toContainText("It is live.");
+    await riley.page.goto("/about/team-notes");
     await expect(riley.page.getByText("Version 1 is live")).toBeVisible();
 
-    // A preview is shown only to the app's owners and editors, and can be discarded.
+    // A preview is shown only to the app's owners and editors, and can be put aside.
     const preview = await riley.context.request.post("/__e2e/member-app", {
       headers: { origin: origin() },
       data: {
@@ -177,16 +185,23 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
     });
     expect(preview.status()).toBe(200);
     await riley.page.reload();
-    await expect(riley.page.getByText(/Version 2 is a preview/)).toBeVisible();
+    const shownInstead = riley.page.getByText(
+      "Version 2 is being shown to this app's owners and editors in place of it.",
+    );
+    await expect(shownInstead).toBeVisible();
     await expect(riley.page.getByText("The next version of the guide.")).toBeVisible();
     await accessible(riley.page);
     await noor.page.goto("/about/team-notes");
     await expect(
       noor.page.getByText("Write a note, and everyone on the app sees it."),
     ).toBeVisible();
-    await riley.page.getByRole("button", { name: "Discard preview" }).click();
-    await saved(riley.page);
-    await expect(riley.page.getByText(/Version 2 is a preview/)).toHaveCount(0);
+    await riley.page.goto("/build/team-notes");
+    await riley.page.getByRole("button", { name: "History", exact: true }).click();
+    await history.getByRole("button", { name: "Stop viewing version 2" }).click();
+    await expect(history).toHaveCount(0);
+    await riley.page.goto("/about/team-notes");
+    await expect(riley.page.getByText("Version 1 is live")).toBeVisible();
+    await expect(shownInstead).toHaveCount(0);
 
     // Deleting asks first, then the app is gone for everyone.
     await riley.page.getByRole("button", { name: "Delete this app" }).click();
@@ -578,7 +593,7 @@ test("a member opens an app's code beside it, changes it by hand and saves a pre
     await page.getByRole("button", { name: "Save as preview" }).click();
     await expect(page.getByRole("alert")).toContainText("it now shows version 3");
     await expect(
-      page.getByText("Version 3 has been published since you opened this page."),
+      page.getByText("This app now shows version 3, not the one you opened."),
     ).toBeVisible();
     await accessible(page);
     await page.getByRole("button", { name: "Load version 3" }).click();
@@ -622,6 +637,70 @@ test("a member opens an app's code beside it, changes it by hand and saves a pre
     await page.getByRole("button", { name: "Make it live" }).click();
     await expect(page.getByRole("status").first()).toContainText("It is live.");
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+    // History lists every version, newest first, and says how each was made.
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    const history = page.getByRole("dialog", { name: "History of Rate card" });
+    const rows = history.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toContainText("Version 3");
+    await expect(rows.nth(0)).toContainText("Live");
+    await expect(rows.nth(0).getByRole("button")).toHaveCount(0);
+    await expect(rows.nth(1)).toContainText("Riley Example · changed by hand");
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("history-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: test.info().outputPath("history-mobile.png") });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Riley looks at the first version. The pop-up gets out of the way and the app behind it is
+    // that version, for her and nobody else.
+    showing = screen("Rate card");
+    await history.getByRole("button", { name: "View version 1" }).click();
+    await expect(history).toHaveCount(0);
+    await expect(page.getByRole("status").first()).toContainText("This page now shows version 1.");
+    await expect(
+      page.getByText(
+        "You are looking at version 1, an earlier one. Everyone else still gets version 3.",
+      ),
+    ).toBeVisible();
+    await expect(running.getByRole("heading", { name: "Rate card", exact: true })).toBeVisible();
+    // Its code is that version's too.
+    await code.click();
+    await expect(editor).toHaveValue(screen("Rate card"));
+    await expect(page.getByText("Version 1, published by Riley Example")).toBeVisible();
+    await code.click();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("history-viewing-desktop.png") });
+
+    // Her AI, which last published version 3, cannot publish over that choice unseen.
+    const stale = await publish(version("Rate card, again", { preview: true }));
+    expect(stale.status()).toBe(409);
+    expect((await stale.json()).error).toContain('"replaces": 1');
+
+    // She stops looking, and is back on what is live.
+    showing = screen("Spring rate card, by role");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await expect(rows.nth(2)).toContainText("Viewing");
+    await history.getByRole("button", { name: "Stop viewing version 1" }).click();
+    await expect(page.getByRole("status").first()).toContainText("This page now shows version 3.");
+    await expect(running.getByRole("heading", { name: "Spring rate card, by role" })).toBeVisible();
+
+    // To bring the first version back for everyone, she looks at it and makes it live.
+    showing = screen("Rate card");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await history.getByRole("button", { name: "View version 1" }).click();
+    await expect(history).toHaveCount(0);
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByRole("status").first()).toContainText("It is live.");
+    await page.getByRole("button", { name: "History", exact: true }).click();
+    await expect(rows.nth(2)).toContainText("Live");
+    await expect(rows.nth(0).getByRole("button", { name: "View version 3" })).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // The workspace is only for the app's owners and editors.
     await noor.page.goto("/build/rate-card");
@@ -959,12 +1038,11 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     await expect(yours.getByText("Offline")).toBeVisible();
     await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toBeVisible();
 
-    // Riley puts it back, from the same place.
-    await dots.click();
-    await page.getByRole("button", { name: "Settings for Field notes" }).click();
-    await settings.getByRole("button", { name: "Make version 1 live" }).click();
-    await expect(settings.getByRole("status").filter({ hasText: "Changes saved." })).toBeVisible();
-    await page.keyboard.press("Escape");
+    // Riley puts it back. (Bringing a version back by hand is in the app's History, which the
+    // tests above walk through; here it is sent straight to the server.)
+    await send(riley.context, { type: "memberapp.live", id: "field-notes", version: 1 });
+    await page.reload();
+    await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toBeVisible();
     await expect(yours.getByText("Offline")).toHaveCount(0);
 
     // Noor has all three shelves: the app she made, the firm's, and the one Riley shared. Every

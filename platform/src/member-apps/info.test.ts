@@ -89,8 +89,8 @@ describe("what the app's page in the launcher shows", () => {
     expect(await appInfo(who("ana"), repository, "notes")).toEqual({
       guide: "# Second guide",
       versions: [
-        { version: 2, at: expect.any(String), by: "Ana" },
-        { version: 1, at: expect.any(String), by: "Ana" },
+        { version: 2, at: expect.any(String), by: "Ana", byHand: false },
+        { version: 1, at: expect.any(String), by: "Ana", byHand: false },
       ],
     });
     expect(await appInfo(who("owner"), repository, "notes")).toHaveProperty("versions");

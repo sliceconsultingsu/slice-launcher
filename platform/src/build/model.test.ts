@@ -89,6 +89,14 @@ describe("where an app stands", () => {
     );
   });
 
+  it("says an earlier version chosen from History is only being looked at", () => {
+    expect(one(app("notes", { latest: 5, preview: 2, liveVersion: 5 }))).toMatchObject({
+      stage: "preview",
+      shown: 2,
+      line: "You are looking at version 2, an earlier one. Everyone else still gets version 5.",
+    });
+  });
+
   it("says who a live app reaches", () => {
     const live = { latest: 2, liveVersion: 2 };
     const line = (overrides: Partial<AppView> = {}) => one(app("notes", live, overrides));
