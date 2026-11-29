@@ -87,4 +87,4 @@ The empty database test applies every lexically ordered migration using Wrangler
 
 ## Role display evidence
 
-The [desktop/mobile screenshots](images/access-roles/README.md) use synthetic accounts and document the distinction between Admin (owner) and an ordinary Member. The browser scenario also asserts that ordinary members receive 403 from administrative writes and activity reads.
+The [desktop/mobile screenshots](images/access-roles/README.md) use synthetic accounts and document the distinction between a Slice admin and an ordinary Member. The browser scenario also asserts that ordinary members receive 403 from administrative writes and activity reads.

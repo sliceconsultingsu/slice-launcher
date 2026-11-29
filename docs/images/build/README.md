@@ -21,6 +21,16 @@ What the plus button on the launcher opens: an empty app with the message for th
 | The app, mobile (390px)                               | ![The app on a phone](workspace-mobile.png)                 |
 | The code in the app's place, mobile                   | ![The code on a phone](workspace-code-mobile.png)           |
 
+## Sharing it, and an editor's view
+
+From the test that starts "an owner makes someone an editor", with two made-up members: Riley Example, who owns the app, and Noor Example.
+
+| View                                               | Screenshot                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| **Share**: Noor made an editor in her row, desktop | ![Roles in the settings](share-roles-desktop.png)            |
+| The same, mobile (390px)                           | ![Roles in the settings on a phone](share-roles-mobile.png)  |
+| The app as Noor, its editor, sees it: no **Share** | ![An editor's view of the app](workspace-editor-desktop.png) |
+
 One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 29, 2026. Here the app is the launcher really answering the app's address inside the frame, after the code's edge was dragged wider and a change was saved by hand.
 
 ![The workspace against the built Worker](workspace-built-worker.png)

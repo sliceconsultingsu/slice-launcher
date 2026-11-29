@@ -9,7 +9,7 @@ Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [t
 ## What a member does
 
 1. **Connect their AI** to Slice ([Connect your AI](connect-your-ai.md)).
-2. **Press the plus button** beside the launcher's search box. That creates an empty app, records the member as the person who runs it, and opens it in [its workspace](#the-workspace). Nothing is asked first:
+2. **Press the plus button** beside the launcher's search box. That creates an empty app, records the member as its owner, and opens it in [its workspace](#the-workspace). Nothing is asked first:
    - **Its name** is "Untitled Project N", with the lowest number the member is not already using. The app's first version renames it, even as a preview.
    - **Its address** is made up, such as `p-7k2m9q`, and says nothing about the app. It is permanent, like every app's ID.
    - **Pressing plus again** opens the same app for as long as it is still empty and still untitled, so a second press does not use up another of the member's apps.
@@ -19,30 +19,30 @@ Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [t
 3. **Their AI builds it.** The empty app shows a message to paste into the member's AI. The AI reads the builder's guide (`slice_app_guide`), asks what the member is trying to solve and what to call the app, and calls `slice_app_publish` with the app's files. Published as a preview, only the member sees it; published for real, it is live at once, still for the member alone.
 4. **Bring it live** with **Make it live** in the workspace's bar. ([Screenshots](images/build/README.md).)
 5. **Read and change it by hand** under **Code** in the same bar. See [the workspace](#the-workspace) below.
-6. **Share it** with **Share** in that bar, or **Settings** behind the three dots on its tile in the launcher: add people by name, give them extra powers, add another manager.
-7. **Ask for Public** by choosing Public and saving. The app stays Private and the Slice owner is asked. When an owner saves it as Public, every active member gets it, and its managers can switch it either way from then on.
+6. **Share it** with **Share** in that bar, or **Settings** behind the three dots on its tile in the launcher: add people by name and choose what each one is: a viewer, an editor or an owner ([what each may do](membership.md#app-access)).
+7. **Ask for Public** by choosing Public and saving. The app stays Private and Slice's admins are asked. When a Slice admin saves it as Public, every active member gets it, and its owners can switch it either way from then on.
 
 In the launcher an app sits on one of three shelves, each in alphabetical order: **Your apps** for the apps a person runs, **Apps** for the firm's built-in apps and the member apps open to everyone, and **Shared with you** for private apps someone else runs. A search box above them narrows all three by name and description. An app on **Your apps** opens in its workspace, and its tile says **Not built yet** or **Offline** when nobody else can open it. Every other app opens at its own address.
 
-**Settings** also shows every published version. The people who run the app can put an earlier version live, take the app offline (it keeps everything and opens for nobody), or delete it.
+**Settings** also shows every published version. The app's owners can put an earlier version live, take the app offline (it keeps everything and opens for nobody), or delete it.
 
 ### Preview
 
-A preview is a published version that only the people who run the app are shown, at the app's usual address. Everyone else keeps the live version, or sees nothing if nothing is live yet, so a first publish as a preview is a private draft. There is one preview at a time. The app's page shows it with **Make version N live** and **Discard preview**; publishing for real also replaces it. Until it is made live the app keeps the name, description and powers of the live version. The one exception is an app's first version: until then the app has only the name it was started with, so that version gives it its name and description even as a preview. Its powers still wait for it to be made live.
+A preview is a published version that only the app's owners and editors are shown, at the app's usual address. Everyone else keeps the live version, or sees nothing if nothing is live yet, so a first publish as a preview is a private draft. There is one preview at a time. The app's page shows it with **Make version N live** and **Discard preview**; publishing for real also replaces it. Until it is made live the app keeps the name, description and powers of the live version. The one exception is an app's first version: until then the app has only the name it was started with, so that version gives it its name and description even as a preview. Its powers still wait for it to be made live.
 
 A preview's server code works on the app's real database. There is one database per app, not one per version.
 
 ### The workspace
 
-Each member app has a workspace at `/build/<id>`, for the people who run it. It is the app itself, filling the window: the page has no launcher header or footer, only one slim bar with a link back to the launcher, the app's name, where it stands, and **Share**, **Make it live**, **Code** and three dots. ([Screenshots](images/build/README.md).) It is where a tile on **Your apps** leads. Everyone else is never shown it: they open the app at its own address.
+Each member app has a workspace at `/build/<id>`, for its owners and editors. An editor's bar has no **Share**, and no **Make it live** while nothing is live, because that is an owner's to do. It is the app itself, filling the window: the page has no launcher header or footer, only one slim bar with a link back to the launcher, the app's name, where it stands, and **Share**, **Make it live**, **Code** and three dots. ([Screenshots](images/build/README.md).) It is where a tile on **Your apps** leads. Everyone else is never shown it: they open the app at its own address.
 
 - **App.** The app itself, at its own address, in a frame. It is the same thing the people it is shared with see, signed in the same way. Pop-up questions (`alert`, `confirm`) do not work inside a frame in most browsers, so the three dots offer **Open in a new tab**, beside **Reload the app**.
 - **An app nobody has built yet** is an empty grid holding the message for the member's own AI, and a line saying so if their AI is not connected. The page checks every 15 seconds and shows the first version in place of the grid.
-- **Code.** A panel on the right that starts closed, so the app has the window. It lists every file of the version the people who run the app are looking at (its preview, else what is live, else the latest version of an offline app), in reading order, each with what it is in plain words. Text files open in a plain text editor; pictures and fonts are listed but cannot be read or changed there. The edge between the app and the panel can be dragged, or moved with the arrow keys, between 320 and 960 pixels, always leaving the app at least 320. On a phone the panel takes the app's place until it is closed.
+- **Code.** A panel on the right that starts closed, so the app has the window. It lists every file of the version the app's owners and editors are looking at (its preview, else what is live, else the latest version of an offline app), in reading order, each with what it is in plain words. Text files open in a plain text editor; pictures and fonts are listed but cannot be read or changed there. The edge between the app and the panel can be dragged, or moved with the arrow keys, between 320 and 960 pixels, always leaving the app at least 320. On a phone the panel takes the app's place until it is closed.
 - **Share** opens the app's settings over it, and **Details** behind the three dots its guide and what an AI needs. Deleting the app from there returns the person to the launcher.
 - **Ask your AI for a change**, behind the three dots, holds a message that names the app and tells the AI to read it first.
 - **Save as preview.** Saving makes a new version: the one being shown with the changed files replaced and everything else carried over, including its name, guide, powers and server code. It is always a preview. What everyone else gets changes only when someone chooses **Make it live**.
-- **Nothing is saved over unseen.** A save names the version it started from. If the app has moved on since the page was opened, because the member's AI or another manager published, the save is refused and the page offers the newer version. The page also checks every 15 seconds while it is in view, shows a newer version at once when nothing is unsaved, and otherwise offers it.
+- **Nothing is saved over unseen.** A save names the version it started from. If the app has moved on since the page was opened, because the member's AI, or someone else who works on the app, published, the save is refused and the page offers the newer version. The page also checks every 15 seconds while it is in view, shows a newer version at once when nothing is unsaved, and otherwise offers it.
 - **The old Build page is gone.** `/build` now leads to the launcher. The apps it listed are on **Your apps**, and what it asked before creating a draft (a purpose, a name, an address, who it is for) the member's AI now asks instead. A draft started there keeps what was said and passes it on in its message.
 - **The member's AI is held to the same rule.** A version saved by hand records which files were changed by hand since an AI last published. While that version is the one being shown, `slice_app_publish` is refused unless it carries `"replaces"` with that version's number, and the refusal tells the AI to read the files with `slice_app_files` first. Every version is kept, so even a publish that ignored a hand change could be undone by putting the earlier version live.
 
@@ -57,21 +57,21 @@ Each member app has a workspace at `/build/<id>`, for the people who run it. It 
 | File types      | html, css, js, mjs, json, txt, md, csv, svg, png, jpg, jpeg, gif, webp, ico, woff2 |
 | Size            | 50 files, 512 KB each, 1 MB in one publish                                         |
 | ID              | 3 to 32 lower-case letters, digits and single hyphens; permanent; never reused     |
-| Apps per member | Five at a time (owners have no limit)                                              |
+| Apps per member | Five at a time (Slice admins have no limit)                                        |
 | Pace            | 30 publishes an hour and 10 new apps a day per member                              |
 | Extra powers    | Up to 20, named by the app, given to people on the app's page                      |
 | Guide           | Markdown, up to 20,000 characters, shown on the app's page                         |
 
 **What it cannot do.** It cannot load from, call or post to any other site: no CDN scripts, web fonts, outside images or outside APIs. Until server code is switched on it also cannot save anything between visits or share data between the people using it, which makes screens-only apps good for calculators, checklists, reference pages and guides, and not for trackers or sign-up sheets.
 
-**What an app knows about its user.** A page can fetch `/__slice/me` and gets `{ id, name, manager, powers }` for the signed-in member. It never gets an email address.
+**What an app knows about its user.** A page can fetch `/__slice/me` and gets `{ id, name, manager, powers }` for the signed-in member, where `manager` is true for the app's owners and editors. It never gets an email address.
 
 ## Server code and a database
 
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. The launcher still answers everything else from the app's files.
 
 - **Its own database.** `env.DB` is a SQLite database (Cloudflare D1) that belongs to that app alone and is the only thing its code can reach. It is made by the app's first version with server code and shared by every later version.
-- **Who is asking.** The launcher adds `X-Slice-Member-Id`, `X-Slice-Member-Name` (percent-encoded), `X-Slice-Manager` and `X-Slice-Powers` to each request, after removing any the browser sent, along with every cookie and credential. The app's code decides who may read or change what.
+- **Who is asking.** The launcher adds `X-Slice-Member-Id`, `X-Slice-Member-Name` (percent-encoded), `X-Slice-Manager` (true for the app's owners and editors) and `X-Slice-Powers` to each request, after removing any the browser sent, along with every cookie and credential. The app's code decides who may read or change what.
 - **No reaching out.** Every call the code makes to another address is refused by a separate outbound Worker. It holds no secrets.
 - **Limits.** 50 ms of processing and 50 subrequests per request, and at most 1 MB in a request.
 - **One Worker per publish.** Each version's code is uploaded under a name of its own, so putting an earlier version live runs exactly what was published then. The database is not versioned: an earlier version runs against today's data.
@@ -87,19 +87,19 @@ Offered to every active member's connected AI while member apps are on:
 
 | Tool                | Does                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------- |
-| `slice_app_create`  | Reserves an ID and records the caller as the app's manager.                            |
+| `slice_app_create`  | Reserves an ID and records the caller as the app's owner.                              |
 | `slice_app_publish` | Stores a version's files and guide and puts it live.                                   |
-| `slice_app_status`  | For the people who run an app: whether it is live, its versions, who it is shared with |
-| `slice_app_list`    | The apps the caller runs, and how many more they can create.                           |
+| `slice_app_status`  | For an app's owners and editors: their role, whether it is live, its versions          |
+| `slice_app_list`    | The apps the caller owns or edits, their role on each, and how many more they can make |
 | `slice_app_guide`   | The builder's guide and a starter app. Changes nothing.                                |
 | `slice_app_upload`  | A one-time address to send a larger app's files to from a terminal.                    |
-| `slice_app_files`   | For the people who run an app: its files, and the text of those changed by hand.       |
+| `slice_app_files`   | For an app's owners and editors: its files, and the text of those changed by hand.     |
 
 `slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace). `slice_app_files` returns up to 300 KB of text a call.
 
 **The builder's guide** tells an AI how to work with someone who has never built an app: ask what problem they are solving and who will use it, say plainly what an app cannot do, start small, publish a preview, then explain how to share. It carries the limits (taken from the code, so they cannot drift), a recipe for sending a folder of files, and a starter app: a first screen, a style sheet, a script and, when server code is on, a `worker.js` that keeps a list in the app's database with the checks in the right place. The starter's server code is run against a real local database in the tests.
 
-**A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and who runs the app are checked again when it is used.
+**A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and whether the person may still change the app are checked again when it is used.
 
 The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. An AI cannot share an app, make it Public, take it offline or delete it: those are done by a person, on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with the launcher's plus button, under the same limits: five apps at a time and ten new ones a day.
 
@@ -109,8 +109,8 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 - **Every request is checked.** The launcher answers each app address itself. It signs the person in, then reloads membership and the app's settings on every request, so suspending someone, removing them, or taking them off an app applies on their next click.
 - **An app's address is its own.** The launcher's session cookie is bound to the launcher's address and is never sent to an app. A signed-in person is carried to an app by a one-time pass that lasts a minute, works once, only at that app, and only in the browser that started the sign-in. The app's session is a separate cookie that ends when the launcher session it came from ends.
 - **Apps cannot reach each other.** Another app's page, or any other site, can link to an app but cannot load, call or frame anything from it. A change is accepted only from the app's own pages.
-- **One kind of page may frame an app: its workspace in the launcher.** The launcher's server cannot see which page is asking for a frame, so two rules do the work together. The browser is told, on the answer to a framed request and no other, that only the launcher's own address may frame it; a browser that sends no `Sec-Fetch` headers is told nothing may, and the pane stays empty. And the launcher answers a framed request only for the people who run the app, and only from a page of the same site. An app's own pages cannot frame another address at all. In the other direction, only `/build/<id>` pages are allowed to show a frame, and only of app addresses (signing in at an app passes through the launcher's own address, which is allowed for that step; the launcher's pages refuse to be framed). The frame cannot move the launcher's page or open windows.
-- **Reading and changing code is for the people who run the app.** The files route answers nobody else, accepts a change only from the launcher's own pages, and passes it through the same publish path as an AI's: the same size limits, the same hourly limit, the same history entry.
+- **One kind of page may frame an app: its workspace in the launcher.** The launcher's server cannot see which page is asking for a frame, so two rules do the work together. The browser is told, on the answer to a framed request and no other, that only the launcher's own address may frame it; a browser that sends no `Sec-Fetch` headers is told nothing may, and the pane stays empty. And the launcher answers a framed request only for the app's owners and editors, and only from a page of the same site. An app's own pages cannot frame another address at all. In the other direction, only `/build/<id>` pages are allowed to show a frame, and only of app addresses (signing in at an app passes through the launcher's own address, which is allowed for that step; the launcher's pages refuse to be framed). The frame cannot move the launcher's page or open windows.
+- **Reading and changing code is for the app's owners and editors.** The files route answers nobody else, accepts a change only from the launcher's own pages, and passes it through the same publish path as an AI's: the same size limits, the same hourly limit, the same history entry.
 - **Any other name under the launcher's host is nobody's.** `www.sliceos.app`, a name with a dot, a reserved name: all answer 404 and never reach the launcher's pages or sign-in.
 - **Browser rules.** Every response from an app address carries a content policy that limits loading, calling and posting to the app's own address and forbids framing, with the one exception above.
 - **Only what was published is served.** A request is answered only if the live version's saved record lists that file. Each publish's files are kept under a key of their own, so two publishes at the same moment cannot overwrite each other.
@@ -118,7 +118,7 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 
 ### What this does not prevent
 
-A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, the launcher's session, the member list or another app's data. A page could also imitate a sign-in screen. This is why an app is shown to every member only after an owner's OK, why every version is kept, and why an owner can take any app offline at once.
+A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, the launcher's session, the member list or another app's data. A page could also imitate a sign-in screen. This is why an app is shown to every member only after a Slice admin's OK, why every version is kept, and why a Slice admin can take any app offline at once.
 
 ## Where things are
 
@@ -139,7 +139,7 @@ A page can always send its viewer to another address, and a browser policy canno
 | Details and Settings over a page      | `platform/src/lib/app-popup-state.tsx`, `app-popup.tsx`                                              |
 | Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                            |
 
-A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, people, extra powers, managers.
+A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, and each named person a viewer, an editor or an owner.
 
 ## Switching member apps on
 
@@ -150,7 +150,7 @@ These steps change production and need the maintainer. Steps 1 to 5 were done on
 3. **Create the file store.** `pnpm --filter @slice/launcher exec wrangler kv namespace create slice-app-files`, then add it to `platform/wrangler.jsonc` as the `APP_FILES` binding. Never share it with another app. _Done._
 4. **Add the wildcard address.** In the `sliceos.app` zone add a proxied DNS record for `*` (an `AAAA` record to `100::` is the usual placeholder). Add the route `{ "pattern": "*.sliceos.app/*", "zone_name": "sliceos.app" }` to `platform/wrangler.jsonc`. The release token needs _Zone → Workers Routes → Edit_ for the zone, as it did for the launcher's own address. _Done. The DNS record is not in Git: it was added in the zone by hand, and the route does nothing without it. The zone's certificate already covered `*.sliceos.app`._
 5. **Set `MEMBER_APPS_ENABLED` to `"true"`** in `platform/wrangler.jsonc`. Steps 3 to 5 are one pull request. _Done._
-6. **Check with a real account.** Connect an AI, create and publish an app, open it, share it with a second member, ask for Public, approve as the owner, take it offline, delete it. Then try the refusals: a member who is not on the app, a suspended member, and the app's address in a private window. _Done in part on November 24, 2026: an app was created, published and opened by the person who runs it, and requests without a sign-in were refused. The connection was a command-line script, not an AI app. Not done: sharing, asking for Public and approving it, taking the app offline, deleting it, the refusals for a member who is not on the app and for a suspended member, and a private window. See [what has not been verified](#what-has-not-been-verified)._
+6. **Check with a real account.** Connect an AI, create and publish an app, open it, share it with a second member, ask for Public, approve as a Slice admin, take it offline, delete it. Then try the refusals: a member who is not on the app, a suspended member, and the app's address in a private window. _Done in part on November 24, 2026: an app was created, published and opened by the person who runs it, and requests without a sign-in were refused. The connection was a command-line script, not an AI app. Not done: sharing, asking for Public and approving it, taking the app offline, deleting it, the refusals for a member who is not on the app and for a suspended member, and a private window. See [what has not been verified](#what-has-not-been-verified)._
 
 To switch off again, set `MEMBER_APPS_ENABLED` back to `"false"`: app addresses answer 404 and the tools disappear. Apps, versions and files are kept.
 
@@ -182,12 +182,14 @@ Everything above is tested against a local Worker, a local database and a browse
 Checked against production on November 24, 2026, with the first member app (ID `notes`, at `https://notes.sliceos.app`, made by the maintainer):
 
 - **A publish through the tools.** `slice_app_create` reserved the ID, `slice_app_publish` stored version 1 as a preview and then version 2 live, and `slice_app_status` reported the app live, Private and shared with nobody. The caller was a command-line script speaking MCP over HTTP with a pass from Slice's own sign-in, not an AI app such as Claude or ChatGPT. The app was five files of about 25 KB in all, far under the 1 MB limit.
-- **A signed-in person opening an app at its address.** The maintainer opened it signed in and confirmed that it opens and saves a note, which the app keeps in that browser. Which browser was not recorded, and only the person who runs the app has opened it.
+- **A signed-in person opening an app at its address.** The maintainer opened it signed in and confirmed that it opens and saves a note, which the app keeps in that browser. Which browser was not recorded, and only its owner has opened it.
 - **Requests without a sign-in are refused.** From a command line with no session, requests for the app's pages and for `/__slice/me` answered 401, and a request made the way a browser opens a page was sent to the launcher to sign in. A private browser window was not tried.
 
 The workspace was checked once by hand on November 28, 2026 against the built Worker run locally, in Chromium, with a made-up owner and a seeded app: the app appeared in the frame after signing in through the launcher, a change saved as a new preview, and the frame showed it. That check is not automated.
 
 It was checked the same way on November 29, 2026, after the plus button and the single view replaced the Build page: plus created "Untitled Project 1" at a made-up address and opened its empty grid, a second press went back to it, `/build` led to the launcher, the seeded app filled the window in its frame with the code closed, the code's edge dragged across that frame, a change saved as a preview and showed, and **Share** opened the settings with the versions from the real route. Not checked there: a first version arriving while the empty grid is open (the browser tests cover it with a stand-in for the app's address), and anything on the deployed site.
+
+**Roles** were checked the same way later on November 29, 2026, with three made-up people and an app whose settings were saved before editors existed. Its owner made a second person an editor from **Share**. The editor found it under **Shared with you**, was shown it in its view's frame by the real app address, changed a file, saved a preview and made it live. The server refused the editor every change that is an owner's (sharing, Public, offline, delete), and refused to put the app back live after its owner took it offline. Made a viewer, the same person lost the view, the code and the frame at once and still opened the app itself. A Slice admin managed the app without being named on it. Not covered by that check: an editor's AI publishing through a real AI connection.
 
 Still not checked against production:
 
@@ -195,8 +197,8 @@ Still not checked against production:
 - **A real AI app completing a publish.** A publish is a far larger tool call than any other, and clients may have limits of their own. The one publish so far was small and did not come from an AI app, so it settles neither.
 - **A real AI watched following the builder's guide with a real member.**
 - **An upload address (`slice_app_upload`) used from a terminal.**
-- **Sharing an app with another member**, and anyone but the person who runs an app opening it.
-- **Asking for Public** and an owner approving it.
+- **Sharing an app with another member**, as a viewer, an editor or an owner, and anyone but its first owner opening it.
+- **Asking for Public** and a Slice admin approving it.
 - **Taking an app offline, deleting it**, and the refusals for a member who is not on the app and for a suspended member.
 - **Everything about server code**, which is switched off: see the first paragraph of this section.
 - **The workspace on the deployed site**, and in Safari and Firefox, which should honour the framing rule the same way but were not tried.

@@ -33,11 +33,11 @@ Your agent should explain work in clear business language and help you learn as 
 
 ## What is ready?
 
-The launcher, member approval, access levels, per-app settings (each app Public or Private, run by its own managers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **The alumni app is a read-only learning starter with fictional records.** Persistent alumni data, matching, alumni MCP tools and refresh jobs remain to be built.
+The launcher, member approval, access levels, per-app settings (each app Public or Private, with its own owners, editors and viewers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **The alumni app is a read-only learning starter with fictional records.** Persistent alumni data, matching, alumni MCP tools and refresh jobs remain to be built.
 
 **Member apps are the main way to make an app on Slice.** Members making their own apps with their AI, each at its own address under `sliceos.app`, has been **switched on since November 24, 2026**, for apps made of screens: see [member apps](docs/member-apps.md) for what it covers, what is still off (server code and a database per app) and what has not been tried with a real member yet.
 
-An ordinary Member can view the member directory by default. Admin permissions come from ownership or explicitly assigned permissions. Owners have full admin access even if their **base access level** is called Member. The account screen distinguishes the effective organization role from that base level. See [how access works](docs/membership.md).
+An ordinary Member can view the member directory by default. Admin permissions come from being a Slice admin or from explicitly assigned permissions. Slice admins have full access even if their **base access level** is called Member. The account screen distinguishes the effective organization role from that base level. See [how access works](docs/membership.md).
 
 Remote MCP clients (AI apps) sign in through Slice's own OAuth and act with consultants' own identities and permissions. Members see connection status in the top bar and manage connected apps on their account page. Live use requires the activation steps in [MCP](docs/mcp.md#activate-remote-sign-in) and a real sign-in check; a successful code deployment does not prove that setup is complete.
 
@@ -77,7 +77,7 @@ You do not need any of this to make a member app; see [making an app](docs/build
 pnpm app:create my-tool "My tool"
 ```
 
-This creates `platform/apps/my-tool/` and registers `/apps/my-tool`. It creates a starter, not a finished directory. Follow [the built-in app guide](docs/adding-an-app.md) to add features. A new app is private until its managers open it to people on the app's page.
+This creates `platform/apps/my-tool/` and registers `/apps/my-tool`. It creates a starter, not a finished directory. Follow [the built-in app guide](docs/adding-an-app.md) to add features. A new app is private until its owners open it to people in its Settings.
 
 ## Before submitting work
 
