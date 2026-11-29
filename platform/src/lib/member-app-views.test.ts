@@ -317,7 +317,7 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     kind: "details" | "settings",
     app: AppView,
     member: MemberInfoLoad | null = loaded,
-    extra: { notice?: string; error?: string } = {},
+    extra: { notice?: string; error?: string; here?: boolean } = {},
   ) =>
     renderToStaticMarkup(
       createElement(AppPopup, {
@@ -349,6 +349,12 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
     expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);
     expect(html).not.toContain("Save changes");
+  });
+
+  it("offers no way in from the app's own workspace, where the person already is", () => {
+    const html = popup("details", notes({}, null), loaded, { here: true });
+    expect(html).toContain("Notes the team shares.");
+    expect(html).not.toContain('class="primary-button"');
   });
 
   it("shows the app's guide without repeating its title, which the pop-up already has", () => {

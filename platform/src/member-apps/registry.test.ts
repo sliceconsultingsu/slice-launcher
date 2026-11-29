@@ -266,6 +266,35 @@ describe("publishing a preview", () => {
     expect(app(s)).toMatchObject({ latest: 1, live: null, preview: 1 });
   });
 
+  it("names the app when it is the first version, since until then it has only a starting name", () => {
+    const { state } = organization();
+    let s = act(
+      state,
+      create("notes", { name: "Untitled Project 1", description: "A new, empty app." }),
+      "ana",
+    );
+    s = act(
+      s,
+      preview({
+        name: "Kickoff checklist",
+        description: "A checklist for a new project.",
+        powers: [{ id: "edit", label: "Edit" }],
+      }),
+      "ana",
+    );
+    expect(app(s)).toMatchObject({
+      name: "Kickoff checklist",
+      description: "A checklist for a new project.",
+      live: null,
+      preview: 1,
+      // Powers are access, and nobody but the people who run it can open a preview.
+      powers: [],
+    });
+    // A later preview waits to be made live before it renames anything.
+    s = act(s, preview({ name: "Kickoff, next" }), "ana");
+    expect(app(s)).toMatchObject({ name: "Kickoff checklist", preview: 2 });
+  });
+
   it("is replaced by the next preview and cleared by a live publish", () => {
     const { state } = organization();
     let s = act(state, create(), "ana");

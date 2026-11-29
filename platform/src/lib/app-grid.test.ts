@@ -21,8 +21,10 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   ...overrides,
 });
 const catalog = [app("alumni"), app("notes"), app("ledger")];
-const render = (state: Parameters<typeof AppGridView>[0]["state"]) =>
-  renderToStaticMarkup(createElement(AppGridView, { state }));
+const render = (
+  state: Parameters<typeof AppGridView>[0]["state"],
+  props: Partial<Parameters<typeof AppGridView>[0]> = {},
+) => renderToStaticMarkup(createElement(AppGridView, { state, ...props }));
 
 describe("which tiles a person sees", () => {
   it("keeps the apps they can open or run and hides the rest", () => {
@@ -116,13 +118,55 @@ describe("the launcher grid", () => {
   });
 
   it("offers a plus button for a new app, beside the search and when there are no apps", () => {
-    const plus = 'href="/build" aria-label="New app"';
+    const plus = 'type="button" aria-label="New app" title="New app">';
+    const onNew = () => {};
     const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
-    expect(render({ kind: "ready", apps: tiles, canMake: true })).toContain(plus);
-    const empty = render({ kind: "ready", apps: [], canMake: true });
+    const some = render({ kind: "ready", apps: tiles, canMake: true }, { onNew });
+    expect(some).toContain(plus);
+    // It starts the app where the person is; it is not a link to another page.
+    expect(some).not.toContain('href="/build"');
+    const empty = render({ kind: "ready", apps: [], canMake: true }, { onNew });
     expect(empty).toContain("No apps have been shared with you yet.");
     expect(empty).toContain("Use the plus button to make one.");
     expect(empty).toContain(plus);
+    // A page that cannot start an app does not offer to.
+    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("New app");
+  });
+
+  it("says a new app is being started, and holds the button until it is", () => {
+    const html = render(
+      { kind: "ready", apps: [], canMake: true },
+      { onNew: () => {}, starting: true },
+    );
+    expect(html).toContain('title="New app" disabled="">');
+    expect(html).toContain('<p role="status">Starting a new app…</p>');
+  });
+
+  it("says why a new app could not be started, where a screen reader hears it", () => {
+    const html = render(
+      { kind: "ready", apps: [], canMake: true },
+      { onNew: () => {}, problem: "You have 5 apps, the most one member can have." },
+    );
+    expect(html).toContain('role="alert">You have 5 apps, the most one member can have.</p>');
+    expect(html).not.toContain("Starting a new app");
+  });
+
+  it("says on the card where one of a person's own apps stands when others cannot open it", () => {
+    const html = render({
+      kind: "ready",
+      apps: [
+        {
+          app: app("p-7k2m9q"),
+          isPrivate: true,
+          canManage: true,
+          section: "yours",
+          href: "/build/p-7k2m9q",
+          standing: "Not built yet",
+        },
+      ],
+    });
+    expect(html).toContain('href="/build/p-7k2m9q"');
+    expect(html).toContain(">Not built yet</span>");
   });
 
   it("does not offer it while member apps are switched off, or before a person can use Slice", () => {

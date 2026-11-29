@@ -19,11 +19,13 @@ This page says which kind of app to make and where the work happens. [Member app
 ## Make a member app
 
 1. **Connect your AI to Slice.** Follow [Connect your AI](connect-your-ai.md).
-2. **Start it on the Build page.** Choose the plus button beside the search box in the launcher. Say what the app should help with, give it a name and an address, and choose **Create draft**. The page writes a brief for your AI.
-3. **Hand the brief to your AI.** Paste it into Claude or ChatGPT. Your AI reads the builder's guide (`slice_app_guide`), asks what you need, and publishes a preview that only you can see (`slice_app_publish`).
-4. **Try it and make it live.** The Build page shows the preview. Open it, ask your AI for changes, and choose **Make it live** when it is right.
-5. **Change small things yourself.** **See the code** opens the app's workspace: its code on the left, the running app on the right. Change a word, a color or a number, choose **Save as preview**, and look at the result beside it. Your AI is told when you have changed something by hand, and builds on your version.
-6. **Share it** from its page in the launcher: **Share** on the Build page, or **Settings** behind the three dots on its tile.
+2. **Press the plus button** beside the search box in the launcher. It makes an empty app called "Untitled Project 1" and opens it: an empty grid with a message for your AI on it. There is no form to fill in. The app's address is made up for you and says nothing about the app; it never changes.
+3. **Hand the message to your AI.** Copy it into Claude or ChatGPT. Your AI reads the builder's guide (`slice_app_guide`), asks what you need and what to call the app, and publishes a preview that only you can see (`slice_app_publish`).
+4. **Try it and make it live.** The app appears in place of the grid within a few seconds, under the name you agreed. Ask your AI for changes, and choose **Make it live** in the bar above the app when it is right.
+5. **Change small things yourself.** **Code**, at the top right, opens the app's code in a panel beside it. Change a word, a color or a number, choose **Save as preview**, and look at the result next to it. Your AI is told when you have changed something by hand, and builds on your version.
+6. **Share it** with **Share** in the same bar, or **Settings** behind the three dots on its tile in the launcher.
+
+Your own apps open like this every time you choose them in the launcher: the app, under one slim bar. The people you share an app with get the app alone, at its own address.
 
 No Git, pull request, build tool or Cloudflare account is involved, and you do not need a copy of this repository. Keep the app's files in a folder of your own.
 
@@ -57,7 +59,7 @@ When the person you are working with asks for a new app, tool, tracker, calculat
 1. **Do not create it in this repository.** Do not run `pnpm app:create`, add a folder under `platform/apps/` or open a pull request here for it.
 2. **Tell them it will be a member app,** and what that means for them: its own address, live as soon as it is published, and private until they share it.
 3. **Check that you are connected to Slice.** You should have tools named `slice_app_*`. If you do not, follow [Connect your AI](connect-your-ai.md). If your AI app cannot make the connection, say so and stop. Do not fall back to a built-in app.
-4. **Call `slice_app_guide` and follow it.** It carries the current limits, taken from the launcher's code. Where it differs from this page, the guide is right. If the person's message gives the ID of an app they started on the Build page, publish to that app; do not create another.
+4. **Call `slice_app_guide` and follow it.** It carries the current limits, taken from the launcher's code. Where it differs from this page, the guide is right. If the person's message gives the ID of an app they started with the launcher's plus button, publish to that app, under the name you agree with them; do not create another.
 5. **Say what the app will not be able to do** before you build, using the list above. If the request depends on something in that list, stop and have the person ask the maintainer.
 6. **Work in a folder outside this repository.** This repository is public. A member app's files, and any real data, do not belong in it.
 

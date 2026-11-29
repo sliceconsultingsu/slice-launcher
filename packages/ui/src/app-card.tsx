@@ -15,6 +15,8 @@ export interface AppCardProps {
   isPrivate?: boolean;
   /** What to say while `href` is null. */
   unavailableLabel?: string;
+  /** Where an app that still opens stands, for the people who run it: "Not built yet". */
+  standingLabel?: string;
 }
 
 /** Marks an app that is still being built; used on its launcher card and guide page. */
@@ -48,6 +50,7 @@ export function AppCard({
   workInProgress = false,
   isPrivate = false,
   unavailableLabel = "Coming soon",
+  standingLabel,
 }: AppCardProps) {
   return (
     <article
@@ -74,9 +77,9 @@ export function AppCard({
         )}
       </h3>
       <p className="mt-2 line-clamp-3 text-[15px] leading-6 text-(--muted)">{description}</p>
-      {!href && (
+      {(!href || standingLabel) && (
         <span className="mt-4 inline-flex self-start rounded-full border border-(--line) bg-(--selected) px-3 py-1 text-[13px] font-semibold text-(--muted)">
-          {unavailableLabel}
+          {href ? standingLabel : unavailableLabel}
         </span>
       )}
     </article>

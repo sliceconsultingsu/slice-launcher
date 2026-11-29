@@ -141,7 +141,7 @@ export class MemberApps {
 
   /**
    * Publishes a version and puts it live, or stores it as a preview. A version a person saved by
-   * hand on the Build page is never published over unseen: the caller says which version it has
+   * hand in the app's workspace is never published over unseen: the caller says which version it has
    * read (`replaces`), and anything else is refused with what to do.
    */
   async publish(
@@ -197,7 +197,7 @@ export class MemberApps {
       if (last?.edit && options.replaces !== last.version)
         throw new MembershipError(
           409,
-          `Version ${last.version} of this app was changed by hand on Slice's Build page (${last.edit.paths.join(", ")}). Call slice_app_files to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+          `Version ${last.version} of this app was changed by hand on Slice (${last.edit.paths.join(", ")}). Call slice_app_files to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
         );
     }
     let database = before.database;

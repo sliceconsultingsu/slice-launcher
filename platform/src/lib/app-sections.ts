@@ -15,6 +15,8 @@ export type VisibleApp = {
   href?: string | null;
   /** Shown when the app cannot be opened, e.g. "Offline". */
   unavailable?: string;
+  /** Where one of a person's own apps stands when others cannot open it, e.g. "Not built yet". */
+  standing?: string;
 };
 
 /** The shelves, in the order they are shown. An app sits on exactly one. */

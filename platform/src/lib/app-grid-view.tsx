@@ -43,9 +43,6 @@ export type AppGridState =
       canMake?: boolean;
     };
 
-/** Where a member starts making an app of their own: the Build page. */
-export const MAKE_AN_APP_URL = "/build";
-
 /** Which pop-up a card's three dots can open. */
 export type AppPopupKind = "details" | "settings";
 
@@ -75,7 +72,7 @@ function Tiles({
 }) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, isPrivate, canManage, href, unavailable }) => (
+      {apps.map(({ app, isPrivate, canManage, href, unavailable, standing }) => (
         <AppCard
           key={app.id}
           name={app.name}
@@ -85,6 +82,7 @@ function Tiles({
           workInProgress={app.workInProgress}
           isPrivate={isPrivate}
           unavailableLabel={unavailable}
+          standingLabel={standing}
           menu={
             onMenu && (
               <AppCardMenu
@@ -107,11 +105,20 @@ function Tiles({
 export function AppGridView({
   state,
   onMenu,
+  onNew,
+  starting = false,
+  problem = "",
   startingQuery = "",
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
   onMenu?: (kind: AppPopupKind, id: string) => void;
+  /** Starts a new app and opens it. Without it there is no plus button. */
+  onNew?: () => void;
+  /** Whether a new app is being started just now. */
+  starting?: boolean;
+  /** Why a new app could not be started. */
+  problem?: string;
   startingQuery?: string;
 }) {
   const [query, setQuery] = useState(startingQuery);
@@ -147,17 +154,25 @@ export function AppGridView({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        {state.canMake && (
-          <a
+        {state.canMake && onNew && (
+          <button
             className="secondary-button icon-button"
-            href={MAKE_AN_APP_URL}
+            type="button"
             aria-label="New app"
             title="New app"
+            disabled={starting}
+            onClick={onNew}
           >
             <PlusIcon />
-          </a>
+          </button>
         )}
       </div>
+      {starting && <p role="status">Starting a new app…</p>}
+      {problem && (
+        <p className="notice error-notice" role="alert">
+          {problem}
+        </p>
+      )}
       {waiting.length > 0 && (
         <div className="notice" role="status">
           <p>Waiting for your OK to be Public:</p>
@@ -173,7 +188,7 @@ export function AppGridView({
       {state.apps.length === 0 ? (
         <div className="empty-catalog">
           <h2>No apps have been shared with you yet.</h2>
-          {state.canMake && <p className="grid-note">Use the plus button to make one.</p>}
+          {state.canMake && onNew && <p className="grid-note">Use the plus button to make one.</p>}
         </div>
       ) : (
         <>

@@ -6,7 +6,7 @@
  * inline scripts stay allowed: this policy limits where a page can load from, send data to and be
  * framed by, but it is not a defence against script injected into a page.
  *
- * `frames` is what a page may show in a frame. Only the Build page's workspace is given any: the
+ * `frames` is what a page may show in a frame. Only an app's workspace is given any: the
  * addresses of member apps, so an app can be shown beside its code (docs/member-apps.md).
  */
 export const pagePolicy = (frames: string | null = null) =>

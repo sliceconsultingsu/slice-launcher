@@ -333,6 +333,12 @@ export function applyCommand(
         // Only the people who run the app are shown it. The app is still described by what is
         // live, so its name and powers wait until the preview is made live.
         made.preview = made.latest;
+        // An app's first version is the first time it is anything at all: until then it has only
+        // the name it was started with, so that version names it even as a preview.
+        if (made.latest === 1) {
+          made.name = command.name;
+          made.description = command.description;
+        }
       } else {
         made.name = command.name;
         made.description = command.description;

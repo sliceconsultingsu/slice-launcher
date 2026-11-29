@@ -131,7 +131,7 @@ export async function membershipRequest(
   if (body.data.revision !== state.revision)
     throw new MembershipError(409, "Membership changed. Reload before saving.");
   // A member app is published by the AI tools (src/member-apps/service.ts), which store its
-  // files and version record with the change. A person can start one here, from the Build page:
+  // files and version record with the change. A person can start one here, with the launcher's plus button:
   // that reserves its ID and nothing more, under the same limits as when an AI creates it.
   const kind = (body.data.command as { type?: unknown } | null)?.type;
   if (kind === "memberapp.publish")

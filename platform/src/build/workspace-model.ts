@@ -1,6 +1,7 @@
 // What the workspace (docs/member-apps.md) shows of an app's files, kept apart from React so it
 // can be tested directly: what each file is in plain words, the order they are listed in, which
-// ones a person has changed, and the message that asks their AI for a larger change.
+// ones a person has changed, the message that asks their AI for a larger change, and how wide the
+// code panel may be.
 
 export interface WorkspaceFile {
   path: string;
@@ -93,8 +94,24 @@ export function sizeOf(bytes: number): string {
 export function changeRequestFor(app: { id: string; name: string }): string {
   return `Change my Slice app "${app.name}" (app ID: ${app.id}).
 
-Call slice_app_files first: I may have changed some of its files by hand on Slice's Build page, and you should build on my version. Publish the result as a preview ("preview": true) so I can try it on the Build page before it goes live.
+Call slice_app_files first: I may have changed some of its files by hand on Slice, and you should build on my version. Publish the result as a preview ("preview": true) so I can try it on Slice before it goes live.
 
 What I want changed:
 `;
+}
+
+/** How wide the code panel starts, and the narrowest and widest it can be dragged, in pixels. */
+export const CODE_WIDTH = 420;
+export const CODE_MIN = 320;
+export const CODE_MAX = 960;
+/** How far one press of an arrow key moves the panel's edge. */
+export const CODE_STEP = 24;
+
+/**
+ * A width for the code panel that leaves the app at least as much room as the narrowest panel,
+ * however far the edge was dragged. `room` is the width of the window.
+ */
+export function clampCodeWidth(width: number, room: number): number {
+  const most = Math.max(CODE_MIN, Math.min(CODE_MAX, room - CODE_MIN));
+  return Math.round(Math.min(most, Math.max(CODE_MIN, width)));
 }

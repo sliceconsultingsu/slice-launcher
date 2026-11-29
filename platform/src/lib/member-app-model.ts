@@ -24,7 +24,13 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Tiles for the member apps this person was told about, by name, each on its shelf. */
+/** Where one of a person's own apps opens: its workspace, the app under one slim bar. */
+export const workspaceUrl = (id: string) => `/build/${id}`;
+
+/**
+ * Tiles for the member apps this person was told about, by name, each on its shelf. An app on
+ * **Your apps** opens in its workspace, built or not; every other app opens at its own address.
+ */
 export function memberTiles(
   told: readonly AppView[],
   appHost: string | null,
@@ -35,16 +41,25 @@ export function memberTiles(
   for (const view of told) {
     const app = memberLauncherApp(view);
     if (!app || !view.member || !(view.canOpen || view.canManage)) continue;
+    const manage = view.member.manage;
     // The people who run an app can open its preview even while nothing is live.
-    const openable = view.member.live || (view.member.manage?.preview ?? null) !== null;
-    tiles.push({
-      app,
-      isPrivate: view.visibility === "private",
-      canManage: view.canManage,
-      section: memberSection(view, memberId),
-      href: openable ? memberAppUrl(view.id, appHost) : null,
-      ...(openable ? {} : { unavailable: "Offline" }),
-    });
+    const openable = view.member.live || (manage?.preview ?? null) !== null;
+    const section = memberSection(view, memberId);
+    const shared = { app, isPrivate: view.visibility === "private", canManage: view.canManage };
+    if (section === "yours" && manage)
+      tiles.push({
+        ...shared,
+        section,
+        href: workspaceUrl(view.id),
+        ...(openable ? {} : { standing: manage.latest === 0 ? "Not built yet" : "Offline" }),
+      });
+    else
+      tiles.push({
+        ...shared,
+        section,
+        href: openable ? memberAppUrl(view.id, appHost) : null,
+        ...(openable ? {} : { unavailable: "Offline" }),
+      });
   }
   return tiles.sort((a, b) => a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" }));
 }

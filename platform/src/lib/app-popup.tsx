@@ -54,15 +54,18 @@ function Details({
   guide,
   member,
   address,
+  here,
 }: {
   tile: VisibleApp;
   told: AppView;
   guide: string | null;
   member: MemberInfoLoad | null;
   address: string | null;
+  here: boolean;
 }) {
   const { app } = tile;
-  const href = tile.href === undefined ? getAppUrl(app) : tile.href;
+  // On the app's own workspace there is nowhere to send the person: they are already in it.
+  const href = here ? null : tile.href === undefined ? getAppUrl(app) : tile.href;
   return (
     <>
       <p className="app-dialog-lead">{app.description}</p>
@@ -121,6 +124,7 @@ export function AppPopup({
   busy = false,
   notice = "",
   error = "",
+  here = false,
   onClose,
 }: {
   kind: AppPopupKind;
@@ -138,13 +142,22 @@ export function AppPopup({
   busy?: boolean;
   notice?: string;
   error?: string;
+  /** Whether the page showing this is the app's own workspace, so Details offers no way in. */
+  here?: boolean;
   onClose: () => void;
 }) {
   const { app } = tile;
   if (kind === "details")
     return (
       <AppDialog title={app.name} onClose={onClose}>
-        <Details tile={tile} told={told} guide={guide} member={member} address={address} />
+        <Details
+          tile={tile}
+          told={told}
+          guide={guide}
+          member={member}
+          address={address}
+          here={here}
+        />
       </AppDialog>
     );
   return (
