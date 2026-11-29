@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppView, View } from "../membership/contracts";
-import { briefFor, workspaceApp } from "./model";
+import { briefFor, messageFor, workspaceApp } from "./model";
 import { BLANK_PURPOSE } from "./new-app";
 
 const manage = {
@@ -260,5 +260,55 @@ describe("one app for its workspace", () => {
     expect(shown({ latest: 3, preview: 3, liveVersion: 2 })).toBe(3);
     expect(shown({ latest: 3, liveVersion: 2 })).toBe(2);
     expect(shown({ latest: 3 })).toBe(3);
+  });
+});
+
+describe("the one message a person gives their AI about an app", () => {
+  const named = { id: "notes", name: "notes app" };
+
+  it("builds an app that is still empty, without making another", () => {
+    const empty = app("notes");
+    const text = messageFor(view([empty]), empty, named);
+    expect(text).toBe(briefFor(workspaceApp(view([empty]), "notes")!, { saves: false }));
+    expect(text).toContain("Do not call slice_app_create");
+  });
+
+  it("asks for a change to an app the person owns or edits, after reading what is there", () => {
+    const built = app("notes", { latest: 2, liveVersion: 2 });
+    const text = messageFor(view([built]), built, named);
+    expect(text).toContain('Change my Slice app "notes app" (app ID: notes).');
+    expect(text).toContain("Call slice_app_files first");
+    expect(text.endsWith("What I want changed:\n")).toBe(true);
+    const edited = app(
+      "notes",
+      { latest: 2, liveVersion: 2 },
+      { canManage: false, role: "editor" },
+    );
+    delete edited.settings;
+    expect(messageFor(view([edited]), edited, named)).toBe(text);
+  });
+
+  it("asks only for help using an app the person can open and not change", () => {
+    const shared = app("notes", {}, { canManage: false, canEdit: false, role: "viewer" });
+    delete shared.settings;
+    delete shared.member!.manage;
+    const text = messageFor(view([shared]), shared, named);
+    expect(text).toContain('Help me use the Slice app "notes app" (app ID: notes)');
+    expect(text).toContain("You have the access I have and no more.");
+    expect(text).not.toContain("slice_app_files");
+    expect(text).not.toContain("slice_app_publish");
+    // A built-in app is one a person can open and not change here, whoever they are.
+    const builtIn: AppView = {
+      id: "alumni",
+      canOpen: true,
+      canManage: true,
+      canEdit: true,
+      role: null,
+      visibility: "public",
+      managers: [],
+    };
+    expect(
+      messageFor(view([builtIn]), builtIn, { id: "alumni", name: "Alumni directory" }),
+    ).toContain('Help me use the Slice app "Alumni directory" (app ID: alumni)');
   });
 });

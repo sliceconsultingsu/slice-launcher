@@ -5,6 +5,7 @@ import type { AppBrief, AppView, View } from "../membership/contracts";
 import { memberAppUrl } from "../lib/member-app-model";
 import type { NeedsProfile } from "../membership/membership-client";
 import { isUntitled } from "./new-app";
+import { changeRequestFor } from "./workspace-model";
 
 /** What a page that shows one person's membership has to go on. */
 export type BuildLoad =
@@ -152,4 +153,23 @@ ${told.join("\n")}
 Call the slice_app_guide tool first and follow it. Do not call slice_app_create: the app exists, so publish to the app ID above.
 
 Before you build anything, ask me what I need, one question at a time${untitled ? ": what the app should help with, who will use it and what to call it" : ""}. Tell me plainly if my idea needs something a Slice app cannot do. Start with the smallest thing that would help. Publish it as a preview first (slice_app_publish with "preview": true)${untitled ? ", under the name we agree" : ""}, then tell me to open the app on Slice, where the preview appears and I can try it and make it live.`;
+}
+
+/**
+ * The one message a person gives their AI about one app, shown on an app nobody has built yet and
+ * in every app's Details. What it asks for follows what the person may do: build an app that is
+ * still empty, change one they own or edit, or use one they can only open.
+ */
+export function messageFor(view: View, told: AppView, app: { id: string; name: string }): string {
+  const made = told.member?.manage ? workspaceApp(view, told.id) : null;
+  if (made)
+    return made.shown === null
+      ? briefFor(made, { saves: view.making?.saves ?? false })
+      : changeRequestFor(made);
+  return `Help me use the Slice app "${app.name}" (app ID: ${app.id}) through my Slice connection.
+
+You have the access I have and no more. Check which Slice tools you have for this app. If there are none, tell me so: I can still open the app myself.
+
+What I want to do:
+`;
 }

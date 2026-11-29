@@ -372,7 +372,8 @@ describe("an app's pop-ups", () => {
     expect(html).toContain("Write a note.");
     expect(html).not.toContain("<h3>Team notes</h3>");
     expect(html).not.toContain("<h1");
-    expect(html.match(/Team notes/g)).toHaveLength(2);
+    // Its name is in the pop-up's title, in its Open button and in the message for an AI.
+    expect(html.match(/Team notes/g)).toHaveLength(3);
   });
 
   it("drops only a title at the very top of a guide", () => {
@@ -382,21 +383,32 @@ describe("an app's pop-ups", () => {
     expect(withoutTitle("## How\n\nWrite.")).toBe("## How\n\nWrite.");
   });
 
-  it("gives what an AI needs: the app's ID and the address to connect to", () => {
+  it("gives one message for the person's AI, fitted to what they may do with the app", () => {
     const html = popup("details", notes({}, null));
     expect(html).toContain("For your AI");
-    expect(html).toContain('value="notes"');
-    expect(html).toContain('value="https://sliceos.app/mcp"');
-    expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
+    expect(html).toContain("Message for your AI");
+    // A viewer's AI is asked to use it, with the access they have.
     expect(html).toContain("works with the access you have and no more");
-    // Only an app's owners and editors are told an AI can change it.
-    expect(html).not.toContain("publish changes");
-    expect(popup("details", notes())).toContain("publish changes to it");
+    expect(html).toContain("Help me use the Slice app &quot;Team notes&quot; (app ID: notes)");
+    expect(html).not.toContain("slice_app_files");
+    // Connecting is set up in one place, and this is not it: no address to copy, only the way there.
+    expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
+    expect(html).not.toContain("sliceos.app/mcp");
+    expect(html).not.toContain("MCP");
+    // An owner's or editor's AI is asked for a change, after reading what is there.
+    const owned = popup("details", notes());
+    expect(owned).toContain("publish changes to it");
+    expect(owned).toContain("Change my Slice app &quot;Team notes&quot; (app ID: notes)");
+    expect(owned).toContain("Call slice_app_files first");
     const edited = notes({ canManage: false, role: "editor" });
     delete edited.settings;
     const editing = popup("details", edited);
-    expect(editing).toContain("publish changes to it");
+    expect(editing).toContain("Call slice_app_files first");
     expect(editing).toContain("You are an editor.");
+    // An app nobody has built yet gets the message that builds it.
+    const empty = popup("details", notes({}, { latest: 0, liveVersion: null }));
+    expect(empty).toContain("Your own AI builds this app.");
+    expect(empty).toContain("Do not call slice_app_create");
   });
 
   it("says so while the guide loads, and when there is none", () => {
