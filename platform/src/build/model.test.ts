@@ -20,9 +20,11 @@ const app = (
   id,
   canOpen: true,
   canManage: true,
+  canEdit: true,
+  role: "owner",
   visibility: "private",
   managers: ["Ana Example"],
-  settings: { id, visibility: "private", managers: ["ana"], people: [] },
+  settings: { id, visibility: "private", managers: ["ana"], editors: [], people: [] },
   member: {
     name: `${id} app`,
     description: `What ${id} is for.`,
@@ -71,6 +73,8 @@ describe("where an app stands", () => {
       preview: null,
       shown: null,
       brief: null,
+      canShare: true,
+      canGoLive: true,
     });
   });
 
@@ -78,7 +82,7 @@ describe("where an app stands", () => {
     expect(one(app("notes", { latest: 1, preview: 1 }))).toMatchObject({
       stage: "preview",
       preview: 1,
-      line: "Version 1 is a preview only the people who run it can see.",
+      line: "Version 1 is a preview only its owners and editors can see.",
     });
     expect(one(app("notes", { latest: 3, preview: 3, liveVersion: 2 })).line).toBe(
       "Version 3 is a preview. Everyone else still gets version 2.",
@@ -90,19 +94,44 @@ describe("where an app stands", () => {
     const line = (overrides: Partial<AppView> = {}) => one(app("notes", live, overrides));
     expect(line()).toMatchObject({
       stage: "live",
-      line: "Version 2 is live, and private to the people who run it.",
+      line: "Version 2 is live, and private to its owners and editors.",
     });
     const shared = (count: number) => ({
       settings: {
         id: "notes",
         visibility: "private" as const,
         managers: ["ana"],
+        editors: ["eve"],
         people: Array.from({ length: count }, (_, n) => ({ memberId: `m${n}`, powers: [] })),
       },
     });
     expect(line(shared(1)).line).toBe("Version 2 is live, shared with 1 person.");
     expect(line(shared(4)).line).toBe("Version 2 is live, shared with 4 people.");
     expect(line({ visibility: "public" }).line).toBe("Version 2 is live for every member.");
+  });
+
+  it("tells an editor where it stands, without who it is shared with or what only an owner does", () => {
+    const editing = (managing: Partial<typeof manage>) => {
+      const item = app("notes", managing, { canManage: false, role: "editor" });
+      delete item.settings;
+      return one(item);
+    };
+    expect(editing({ latest: 2, liveVersion: 2 })).toMatchObject({
+      line: "Version 2 is live.",
+      canShare: false,
+      canGoLive: true,
+    });
+    expect(editing({ latest: 3, preview: 3, liveVersion: 2 })).toMatchObject({
+      line: "Version 3 is a preview. Everyone else still gets version 2.",
+      canGoLive: true,
+    });
+    // Nothing is live: putting it live is an owner's to do.
+    expect(editing({ latest: 1, preview: 1 })).toMatchObject({
+      line: "Version 1 is a preview only its owners and editors can see. An owner makes it live.",
+      canShare: false,
+      canGoLive: false,
+    });
+    expect(editing({ latest: 2 })).toMatchObject({ stage: "offline", canGoLive: false });
   });
 
   it("says an app taken offline is offline", () => {
@@ -166,7 +195,7 @@ describe("the message that hands an app to a member's AI", () => {
     const wants = { ...started, brief: { audience: "everyone" as const, saves: true } };
     const off = briefFor(wants, { saves: false });
     expect(off).toContain("Slice apps cannot do that yet");
-    expect(off).toContain("which needs the Slice owner's OK");
+    expect(off).toContain("which needs a Slice admin's OK");
     const on = briefFor(wants, { saves: true });
     expect(on).toContain("it needs to remember what people enter");
     expect(on).not.toContain("cannot do that yet");
@@ -181,13 +210,19 @@ describe("the message that hands an app to a member's AI", () => {
 });
 
 describe("one app for its workspace", () => {
-  it("is found for anyone who runs it, an owner included, and nobody else", () => {
+  it("is found for its owners and editors and Slice's admins, and nobody else", () => {
     const notes = app("notes", { latest: 2, liveVersion: 2 });
-    // Someone who is not named on it but was shown how to run it: an owner.
-    expect(workspaceApp(view([notes], "owner"), "notes")).toMatchObject({ id: "notes" });
+    // Someone who is not named on it but may manage it: a Slice admin.
+    expect(workspaceApp(view([{ ...notes, role: null }], "admin"), "notes")).toMatchObject({
+      id: "notes",
+    });
     expect(workspaceApp(view([notes]), "other")).toBeNull();
-    // Shared with this person, who is told nothing about running it.
-    const shared = app("notes", {}, { canManage: false });
+    const edited = app("notes", {}, { canManage: false, role: "editor" });
+    delete edited.settings;
+    expect(workspaceApp(view([edited]), "notes")).toMatchObject({ id: "notes", canShare: false });
+    // Shared with this person as a viewer, who is told nothing about working on it.
+    const shared = app("notes", {}, { canManage: false, canEdit: false, role: "viewer" });
+    delete shared.settings;
     delete shared.member!.manage;
     expect(workspaceApp(view([shared]), "notes")).toBeNull();
     // A built-in app has no workspace.
@@ -195,9 +230,17 @@ describe("one app for its workspace", () => {
       id: "alumni",
       canOpen: true,
       canManage: true,
+      canEdit: true,
+      role: "owner",
       visibility: "public",
       managers: [],
-      settings: { id: "alumni", visibility: "public", managers: ["ana"], people: [] },
+      settings: {
+        id: "alumni",
+        visibility: "public",
+        managers: ["ana"],
+        editors: [],
+        people: [],
+      },
     };
     expect(workspaceApp(view([builtIn]), "alumni")).toBeNull();
   });

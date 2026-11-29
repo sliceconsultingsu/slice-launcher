@@ -1,25 +1,29 @@
 import { describe, expect, it } from "vitest";
-import type { AppSettings, View } from "../membership/contracts";
+import type { AppSettings, AppView, View } from "../membership/contracts";
 import {
   aboutState,
-  addManager,
   addPerson,
   candidates,
   displayName,
   extraPowers,
+  named,
   needsPublicConfirmation,
   publicConfirmation,
-  removeManager,
   removePerson,
+  ROLES,
   setPower,
+  setRole,
   startingDraft,
   toCommand,
+  yourAccess,
+  type Draft,
 } from "./app-manage-model";
 
-const saved: AppSettings = {
+const saved: Draft = {
   id: "alumni",
   visibility: "private",
   managers: ["max"],
+  editors: [],
   people: [{ memberId: "ana", powers: ["admin"] }],
 };
 const members = [
@@ -54,6 +58,8 @@ function view(overrides: Partial<View> = {}): View {
         id: "alumni",
         canOpen: true,
         canManage: true,
+        canEdit: true,
+        role: "owner",
         visibility: "private",
         managers: ["Max Example"],
         settings: saved,
@@ -81,10 +87,42 @@ describe("editing an app's settings", () => {
     expect(setPower(saved, "ana", "admin", true)).toEqual(saved);
   });
 
-  it("removes a person, and adds and removes a manager", () => {
+  it("does not add someone who is already an owner or an editor", () => {
+    expect(addPerson(saved, "max")).toBe(saved);
+    const edited = { ...saved, editors: ["sam"] };
+    expect(addPerson(edited, "sam")).toBe(edited);
+  });
+
+  it("lists everyone named once, with their role", () => {
+    expect(named({ ...saved, editors: ["sam"] })).toEqual([
+      { memberId: "max", role: "owner", powers: [] },
+      { memberId: "sam", role: "editor", powers: [] },
+      { memberId: "ana", role: "viewer", powers: ["admin"] },
+    ]);
+    expect(ROLES.map((role) => role.label)).toEqual(["Viewer", "Editor", "Owner"]);
+  });
+
+  it("moves a person to another role, out of the one they had", () => {
+    const editor = setRole(saved, "ana", "editor");
+    expect(editor).toMatchObject({ managers: ["max"], editors: ["ana"], people: [] });
+    const owner = setRole(editor, "ana", "owner");
+    expect(owner).toMatchObject({ managers: ["max", "ana"], editors: [], people: [] });
+    // Back to a viewer: with no extra powers, since an owner's were never a list.
+    expect(setRole(owner, "ana", "viewer").people).toEqual([{ memberId: "ana", powers: [] }]);
+    expect(setRole(owner, "max", "viewer")).toMatchObject({
+      managers: ["ana"],
+      people: [{ memberId: "max", powers: [] }],
+    });
+    // The role they already have, or someone not named: nothing changes.
+    expect(setRole(saved, "ana", "viewer")).toBe(saved);
+    expect(setRole(saved, "sam", "owner")).toBe(saved);
+    expect(saved.editors).toEqual([]);
+  });
+
+  it("removes a person whatever their role", () => {
     expect(removePerson(saved, "ana").people).toEqual([]);
-    expect(addManager(addManager(saved, "ana"), "ana").managers).toEqual(["max", "ana"]);
-    expect(removeManager(saved, "max").managers).toEqual([]);
+    expect(removePerson(saved, "max").managers).toEqual([]);
+    expect(removePerson({ ...saved, editors: ["sam"] }, "sam").editors).toEqual([]);
   });
 
   it("sends the whole settings as one command", () => {
@@ -93,6 +131,7 @@ describe("editing an app's settings", () => {
       id: "alumni",
       visibility: "public",
       managers: ["max"],
+      editors: [],
       people: [{ memberId: "ana", powers: ["admin"] }],
     });
   });
@@ -141,9 +180,33 @@ describe("settings that name a power the app no longer has", () => {
   it("leaves current settings exactly as saved", () => {
     expect(startingDraft(saved, app)).toEqual(saved);
   });
+
+  it("starts settings saved before editors existed with none", () => {
+    const old: AppSettings = { ...saved };
+    delete old.editors;
+    expect(startingDraft(old, app)).toEqual(saved);
+  });
+
+  it("keeps someone listed more than once in the highest of their roles", () => {
+    const twice: AppSettings = {
+      ...saved,
+      managers: ["max"],
+      editors: ["max", "sam"],
+      people: [
+        { memberId: "max", powers: [] },
+        { memberId: "sam", powers: ["admin"] },
+        { memberId: "ana", powers: ["admin"] },
+      ],
+    };
+    expect(startingDraft(twice, app)).toMatchObject({
+      managers: ["max"],
+      editors: ["sam"],
+      people: [{ memberId: "ana", powers: ["admin"] }],
+    });
+  });
 });
 
-describe("who a manager can see and pick", () => {
+describe("who an owner can see and pick", () => {
   it("names people from the member list they can already see", () => {
     expect(displayName(view(), "ana")).toBe("Ana Example");
     expect(displayName(view(), "sam")).toBe("Member");
@@ -189,13 +252,24 @@ describe("who a manager can see and pick", () => {
 describe("what the app page shows", () => {
   const app = (overrides = {}) => view({ apps: [{ ...view().apps[0], ...overrides }] });
 
-  it("opens for someone who can open or run the app", () => {
+  it("opens for someone who can open or work on the app", () => {
     expect(aboutState(view(), "alumni")).toEqual({ kind: "open", app: view().apps[0] });
     expect(aboutState(app({ canOpen: false }), "alumni").kind).toBe("open");
   });
 
+  it("says in a sentence what this person is on the app", () => {
+    const told = (overrides: Partial<AppView>) => yourAccess({ ...view().apps[0], ...overrides });
+    expect(told({})).toBe("You are an owner.");
+    expect(told({ role: "editor", canManage: false })).toBe("You are an editor.");
+    expect(told({ role: "viewer", canManage: false, canEdit: false })).toBe("You are a viewer.");
+    // Not named: a Slice admin, or anyone on a Public app.
+    expect(told({ role: null })).toBe("You manage it as a Slice admin.");
+    expect(told({ role: null, canManage: false, canEdit: false })).toBe("Open to every member.");
+    expect(told({ role: null, canManage: false, canEdit: false, canOpen: false })).toBe("");
+  });
+
   it("tells an active member without access that the app is private, and who to ask", () => {
-    const closed = app({ canOpen: false, canManage: false, settings: undefined });
+    const closed = app({ canOpen: false, canManage: false, canEdit: false, settings: undefined });
     expect(aboutState(closed, "alumni")).toEqual({ kind: "private", managers: ["Max Example"] });
   });
 

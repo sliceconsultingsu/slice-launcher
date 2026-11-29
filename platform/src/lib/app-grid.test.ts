@@ -16,6 +16,8 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   id,
   canOpen: false,
   canManage: false,
+  canEdit: overrides.canManage ?? false,
+  role: null,
   visibility: "private",
   managers: [],
   ...overrides,

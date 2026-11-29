@@ -1,7 +1,7 @@
 // Answers every request to a member app's address, https://<id>.<launcher host>. Nothing an app
 // publishes runs here: the launcher signs the person in, checks membership and app access on
 // every request, and serves the live version's files itself, with the browser rules it chooses.
-import { managesApp } from "../membership/app-access";
+import { editsApp } from "../membership/app-access";
 import type { State, VersionRecord } from "../membership/contracts";
 import { effectivePermissions } from "../membership/domain";
 import { appAddress } from "../platform/address";
@@ -136,7 +136,7 @@ function opening(request: Request): boolean {
 /**
  * Whether the browser is loading a page into a frame on a page of this site. Browsers set these
  * headers themselves; a page cannot change them. Only an app's workspace in the launcher is ever shown
- * the result (see appPolicy), and only the people who run the app are answered at all.
+ * the result (see appPolicy), and only the app's owners and editors are answered at all.
  */
 function framed(request: Request): boolean {
   const site = request.headers.get("Sec-Fetch-Site");
@@ -171,7 +171,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Another app's page, or another site's, may link here. It may not load, call or frame
     // anything here: every app shares the launcher's site, so the browser would send this
     // person's session along.
-    // The one exception is an app's workspace in the launcher framing it for the people who run it.
+    // The one exception is an app's workspace in the launcher framing it for its owners and editors.
     const inFrame = framed(request);
     const site = request.headers.get("Sec-Fetch-Site");
     if (site && site !== "same-origin" && site !== "none" && !opening(request) && !inFrame)
@@ -220,10 +220,10 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         ? redirect(`${deps.origin}/account`)
         : json(403, { error: "An active Slice membership is required." });
     const permissions = effectivePermissions(state, member, [memberAppDescriptor(app)]);
-    // The people who run the app are shown its preview when there is one; everyone else gets
+    // The app's owners and editors are shown its preview when there is one; everyone else gets
     // what is live. Worked out on every request, like everything else here.
-    const runs = managesApp(state, member, appId);
-    // In a frame, an app is shown only to the people who run it.
+    const runs = editsApp(state, member, appId);
+    // In a frame, an app is shown only to its owners and editors.
     if (inFrame && !runs) return text(403, "Forbidden");
     const shown = shownVersion(app, runs);
     if (shown === null || !permissions.includes(`app.${appId}.open`))

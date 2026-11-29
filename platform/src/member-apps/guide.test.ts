@@ -20,7 +20,9 @@ describe("the builder's guide", () => {
       "who will use it",
       "preview",
       "smallest",
-      "Details",
+      "Share",
+      "a viewer opens the app",
+      "an editor can also change it",
       "cannot",
     ])
       expect(screens.guide).toContain(step);

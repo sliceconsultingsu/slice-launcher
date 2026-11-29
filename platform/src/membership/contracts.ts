@@ -50,16 +50,31 @@ export interface Level {
   permissions: string[];
 }
 /**
- * Who can open one app and who runs it, set on the app's own page. An app with no saved settings
- * is private with nobody added, so only owners can open it.
+ * The three things a person can be on an app (docs/membership.md). A viewer opens it. An editor
+ * also changes an app a member made and decides which version is live. An owner also shares it,
+ * takes it offline and deletes it. Each role includes the ones before it.
+ */
+export type AppRole = "viewer" | "editor" | "owner";
+/**
+ * Who can open one app, who can change it and who owns it, set from the app's Settings. An app
+ * with no saved settings is private with nobody added, so only Slice's admins can open it.
  */
 export interface AppSettings {
   id: string;
   /** Public: every active member. Private: only the people listed. */
   visibility: "private" | "public";
-  /** Member IDs. A manager can change these settings and holds all of the app's permissions. */
+  /**
+   * The app's owners, as member IDs. An owner can change these settings and holds all of the
+   * app's permissions. (Named "managers" because that is what owners were called at first; the
+   * stored settings keep the name.)
+   */
   managers: string[];
-  /** Member IDs with the extra powers each was given, as the app declares them (e.g. "admin"). */
+  /**
+   * The app's editors, as member IDs: only on an app a member made. Missing from settings saved
+   * before editors existed, which means nobody.
+   */
+  editors?: string[];
+  /** The app's viewers, each with the extra powers they were given, as the app declares them. */
   people: { memberId: string; powers: string[] }[];
 }
 /**
@@ -80,9 +95,9 @@ export interface MemberApp {
   live: number | null;
   /** How many versions have been published. */
   latest: number;
-  /** Set once an owner has saved it as Public. After that its managers can switch it freely. */
+  /** Set once a Slice admin has saved it as Public. After that its owners can switch it freely. */
   publicApproved: boolean;
-  /** The manager waiting for an owner's OK to make it Public, if any. */
+  /** The owner waiting for a Slice admin's OK to make it Public, if any. */
   publicRequestedBy: string | null;
   deletedAt: string | null;
   /**
@@ -91,7 +106,7 @@ export interface MemberApp {
    */
   database: string | null;
   /**
-   * A version only the people who run the app are shown, in place of the live one, so they can
+   * A version only the app's owners and editors are shown, in place of the live one, so they can
    * try it first. Null when there is none.
    */
   preview: number | null;
@@ -175,28 +190,37 @@ export interface DirectoryMember {
 export interface AppView {
   id: string;
   canOpen: boolean;
+  /** Whether this person may do what an owner does: one of its owners, or a Slice admin. */
   canManage: boolean;
+  /** Whether this person may do what an editor does: an editor, or anyone who can manage it. */
+  canEdit: boolean;
+  /**
+   * What this person is named as on the app, or null when they are not named. Someone not named
+   * may still open a Public app, and a Slice admin may still manage every app.
+   */
+  role: AppRole | null;
   visibility: AppSettings["visibility"];
-  /** Names of the active members who run the app; empty unless the viewer can see the member
-   * directory or is on this app. */
+  /** Names of the app's active owners; empty unless the viewer can see the member directory or
+   * is on this app. */
   managers: string[];
-  /** The full settings, only for someone who runs the app. */
-  settings?: AppSettings;
+  /** The full settings, only for someone who can manage the app. */
+  settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */
   member?: {
     name: string;
     description: string;
     /** Whether a version is live. An offline app opens for nobody. */
     live: boolean;
-    /** Only for someone who runs the app. */
+    /** Only for someone who can edit the app. Named before editors existed. */
     manage?: {
       powers: MemberApp["powers"];
       liveVersion: number | null;
-      /** The version only the people who run the app are shown, if there is one. */
+      /** The version only the app's owners and editors are shown, if there is one. */
       preview: number | null;
       latest: number;
       publicApproved: boolean;
-      /** The name of the manager waiting for an owner's OK to make it Public, if any. */
+      /** The name of the owner waiting for a Slice admin's OK to make it Public, if any. Told
+       * only to someone who can manage the app. */
       publicRequestedBy: string | null;
       /** What its maker said when they started it on the former Build page, if they did. */
       brief: AppBrief | null;
@@ -216,7 +240,7 @@ export interface View {
   apps: AppView[];
   /** The host member apps live under ("<id>.<appHost>"), or null while they are switched off. */
   appHost: string | null;
-  /** How many people making an app public would reach; only for someone who runs an app. */
+  /** How many people making an app public would reach; only for someone who manages an app. */
   counts?: { active: number; invited: number };
   /**
    * For an active member while member apps are on: how many apps they have made, the most they
@@ -291,6 +315,12 @@ export const commandSchema = z.discriminatedUnion("type", [
       .array(id)
       .max(50)
       .transform((values) => [...new Set(values)].sort()),
+    // Left out by a page loaded before editors existed; the app then keeps the editors it has.
+    editors: z
+      .array(id)
+      .max(50)
+      .transform((values) => [...new Set(values)].sort())
+      .optional(),
     people: z
       .array(
         z.strictObject({
@@ -324,7 +354,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     powers: appPowers,
     /** The app's own database, when this version has server code. */
     database: z.string().min(1).max(80).nullable().default(null),
-    /** Store the version for the people who run the app only; what is live does not change. */
+    /** Store the version for the app's owners and editors only; what is live does not change. */
     preview: z.boolean().default(false),
   }),
   // Which version people get. null takes the app offline and keeps everything else.
@@ -338,7 +368,7 @@ export const commandSchema = z.discriminatedUnion("type", [
      */
     as: z.strictObject({ name, description: appDescription, powers: appPowers }).optional(),
   }),
-  // Which version the people who run the app are shown instead of the live one. null: none.
+  // Which version the app's owners and editors are shown instead of the live one. null: none.
   z.strictObject({
     type: z.literal("memberapp.preview"),
     id,

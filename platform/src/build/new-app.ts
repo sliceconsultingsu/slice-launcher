@@ -39,9 +39,8 @@ export function neutralId(
   return `p-${signs}`;
 }
 
-/** The apps this person is named as running, which is what "theirs" means on the launcher. */
-const mine = (view: View) =>
-  view.apps.filter((app) => app.member?.manage && app.settings?.managers.includes(view.me.id));
+/** The apps this person is named as an owner of, which is what "theirs" means on the launcher. */
+const mine = (view: View) => view.apps.filter((app) => app.member?.manage && app.role === "owner");
 
 /**
  * An app this person started and never built on: nothing published and the name it was given.
@@ -59,7 +58,7 @@ export function startProblem(view: View): string | null {
   if (!view.appHost || !view.making) return "Making apps is switched off for now.";
   const { used, most } = view.making;
   return most !== null && used >= most
-    ? `You have ${most} apps, the most one member can have. Delete one from its Settings first, or ask the Slice owner.`
+    ? `You have ${most} apps, the most one member can have. Delete one from its Settings first, or ask a Slice admin.`
     : null;
 }
 

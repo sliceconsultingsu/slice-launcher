@@ -15,7 +15,7 @@ import { memberAppUrl, memberTiles } from "./member-app-model";
 /** Every tile this person is shown, built in or made by a member. */
 export const tilesFor = (view: View) => [
   ...visibleApps(apps, view.apps),
-  ...memberTiles(view.apps, view.appHost, view.me.id),
+  ...memberTiles(view.apps, view.appHost),
 ];
 
 /**

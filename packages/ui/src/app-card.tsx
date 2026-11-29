@@ -7,7 +7,7 @@ export interface AppCardProps {
   icon: string;
   /** Where a click on the card goes, or null while the app cannot be opened. */
   href: string | null;
-  /** The card's three dots: a menu for the app's details and, for who runs it, its settings. */
+  /** The card's three dots: a menu for the app's details and, for its owners, its settings. */
   menu?: ReactNode;
   /** Labels an app that consultants can open but that is still being built. */
   workInProgress?: boolean;
@@ -15,7 +15,7 @@ export interface AppCardProps {
   isPrivate?: boolean;
   /** What to say while `href` is null. */
   unavailableLabel?: string;
-  /** Where an app that still opens stands, for the people who run it: "Not built yet". */
+  /** Where an app that still opens stands, for its owners and editors: "Not built yet". */
   standingLabel?: string;
 }
 

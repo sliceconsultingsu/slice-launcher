@@ -1,8 +1,8 @@
 "use client";
 // The workspace for one app (docs/member-apps.md): the app itself, filling the window under one
-// slim bar, for the people who run it. Its code is in a panel on the right that starts closed; a
+// slim bar, for its owners and editors. Its code is in a panel on the right that starts closed; a
 // person can read every file there, change the text ones and save the result as a preview only
-// the people who run the app see. An app nobody has built yet is an empty grid with the message
+// its owners and editors see. An app nobody has built yet is an empty grid with the message
 // for its maker's own AI. This page notices when that AI publishes and shows the new version.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { loadConnections } from "../ai-connections/connected-apps";
@@ -193,8 +193,9 @@ function Code({
             {changed.length === 0
               ? "Change the text, then save. "
               : `${changed.length === 1 ? "1 file" : `${changed.length} files`} changed and not saved. `}
-            A save is a preview only the people who run {app.name} see. Everyone else keeps what is
-            live until you choose Make it live.
+            A save is a preview only the owners and editors of {app.name} see. Everyone else keeps
+            what is live until{" "}
+            {app.canGoLive ? "you choose Make it live" : "an owner makes it live"}.
           </p>
         </form>
       )}
@@ -295,7 +296,7 @@ function Blank({
   );
 }
 
-/** The app itself, at its own address, as the people who run it see it. */
+/** The app itself, at its own address, as its owners and editors see it. */
 function Running({
   app,
   saves,
@@ -313,7 +314,8 @@ function Running({
       <div className="build-message">
         <p className="notice">
           {app.name} is offline, so there is nothing to show. Its code is still here: choose Code
-          and save a change to make a preview, or put a version live from Share.
+          and save a change to make a preview
+          {app.canShare ? ", or put a version live from Share." : ". An owner puts it live."}
         </p>
       </div>
     );
@@ -398,7 +400,7 @@ export function WorkspaceContent({
   if (!app || "needsEnrollment" in view)
     return (
       <Message title="App not found">
-        <p>There is no app here that you run. Your own apps are on the launcher.</p>
+        <p>There is no app here that you own or edit. Your apps are on the launcher.</p>
         <a className="primary-button" href="/">
           Go to your apps
         </a>
@@ -433,14 +435,16 @@ export function WorkspaceContent({
           <span className="build-standing">{app.line}</span>
         </div>
         <div className="build-app-actions">
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => actions.onPopup("settings")}
-          >
-            Share
-          </button>
-          {app.stage === "preview" && app.preview !== null && (
+          {app.canShare && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => actions.onPopup("settings")}
+            >
+              Share
+            </button>
+          )}
+          {app.stage === "preview" && app.preview !== null && app.canGoLive && (
             <button
               className="primary-button"
               type="button"
@@ -622,7 +626,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
   }, [start]);
 
   // While the page is in view, notice a version published elsewhere: by the person's AI, or by
-  // someone else who runs the app. It is shown at once unless there are unsaved changes to lose.
+  // someone else who works on the app. It is shown at once unless there are unsaved changes to lose.
   useEffect(() => {
     const check = async () => {
       if (document.visibilityState !== "visible" || now.current.busy) return;
@@ -709,7 +713,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
           await showCurrent(open, kept);
           setLoad({ kind: "loaded", view: await loadView() });
           setNotice(
-            `Saved as version ${saved.version}, a preview only the people who run this app see. Try it beside the code, then choose Make it live.`,
+            `Saved as version ${saved.version}, a preview only this app's owners and editors see. Try it beside the code.`,
           );
         } catch (e) {
           // The app moved on while this person was typing: offer its new version.
@@ -733,7 +737,11 @@ export function WorkspaceView({ appId }: { appId: string }) {
           version: app.preview,
         });
         setLoad({ kind: "loaded", view: next });
-        setNotice("It is live. Choose Share when you are ready for other people to open it.");
+        setNotice(
+          app.canShare
+            ? "It is live. Choose Share when you are ready for other people to open it."
+            : "It is live.",
+        );
       }, "Unable to save changes."),
     onRefresh: () =>
       void working(async () => {

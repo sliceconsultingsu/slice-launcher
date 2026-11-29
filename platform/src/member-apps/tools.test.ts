@@ -230,7 +230,7 @@ describe("the tools a builder's AI gets", () => {
     expect(
       (await call("ana", "slice_app_publish", version({ replaces: 2 }))).structuredContent,
     ).toMatchObject({ version: 3 });
-    // Only for the people who run the app.
+    // Only for the app's owners and editors.
     expect((await call("max", "slice_app_files", { id: "notes" })).isError).toBe(true);
   });
 
@@ -300,12 +300,12 @@ describe("the tools a builder's AI gets", () => {
     expect(said(noIndex)).toMatch(/index\.html/);
   });
 
-  it("lets only the people who run an app publish it or see its status", async () => {
+  it("lets only an app's owners and editors publish it or see its status", async () => {
     const { call, files } = await setup();
     await call("ana", "slice_app_create", notes);
     const publish = await call("max", "slice_app_publish", version());
     expect(publish.isError).toBe(true);
-    expect(said(publish)).toMatch(/Only the people who run this app/);
+    expect(said(publish)).toMatch(/Only this app's owners and editors/);
     expect(files.keys()).toEqual([]);
     expect((await call("max", "slice_app_status", { id: "notes" })).isError).toBe(true);
     expect((await call("max", "slice_app_list", {})).structuredContent).toMatchObject({ apps: [] });

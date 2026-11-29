@@ -6,15 +6,15 @@ This page says which kind of app to make and where the work happens. [Member app
 
 ## The two kinds
 
-|                      | Member app                                                                          | Built-in app                                                                   |
-| -------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Use it for           | Every new app                                                                       | Only an app the maintainer has agreed must be built in                         |
-| Who makes it         | Any active member, with their AI                                                    | A contributor to this repository                                               |
-| Where its files live | With the person who made it. The launcher keeps every published version             | `platform/apps/<id>/` in this repository                                       |
-| How it goes live     | The AI publishes it through the launcher's tools. It is live at once                | A pull request, the maintainer's review and a release of the whole launcher    |
-| Who can open it      | Its maker, until they share it. Showing it to every member needs an owner's OK once | Owners, until its managers open it to people                                   |
-| Address              | `https://<id>.sliceos.app`                                                          | `https://sliceos.app/apps/<id>`                                                |
-| What it can reach    | Only itself: its own files, and its own database once server code is switched on    | The launcher's own runtime and database, which is why every change is reviewed |
+|                      | Member app                                                                               | Built-in app                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Use it for           | Every new app                                                                            | Only an app the maintainer has agreed must be built in                         |
+| Who makes it         | Any active member, with their AI                                                         | A contributor to this repository                                               |
+| Where its files live | With the person who made it. The launcher keeps every published version                  | `platform/apps/<id>/` in this repository                                       |
+| How it goes live     | The AI publishes it through the launcher's tools. It is live at once                     | A pull request, the maintainer's review and a release of the whole launcher    |
+| Who can open it      | Its maker, until they share it. Showing it to every member needs a Slice admin's OK once | Slice admins, until its owners open it to people                               |
+| Address              | `https://<id>.sliceos.app`                                                               | `https://sliceos.app/apps/<id>`                                                |
+| What it can reach    | Only itself: its own files, and its own database once server code is switched on         | The launcher's own runtime and database, which is why every change is reviewed |
 
 ## Make a member app
 

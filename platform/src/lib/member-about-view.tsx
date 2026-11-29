@@ -1,6 +1,6 @@
 "use client";
 // The launcher's page for an app a member made (docs/member-apps.md): the same page every app
-// has, plus, for the people who run it, its versions and the ways to take it offline or delete it.
+// has, plus, for its owners, its versions and the ways to take it offline or delete it.
 import { useCallback, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import type { AppView, Command, View } from "../membership/contracts";
@@ -59,7 +59,8 @@ export function MemberAppPanel({
           {manage.preview !== null && (
             <div className="notice">
               <p>
-                Version {manage.preview} is a preview. Only the people who run this app see it
+                Version {manage.preview} is a preview. Only this app&apos;s owners and editors see
+                it
                 {address && (
                   <>
                     {" at "}
@@ -233,7 +234,7 @@ export function MemberAboutContent({
       </>
     );
   const offline = !told.member?.live;
-  // The people who run the app can open its preview even while nothing is live.
+  // The app's owners and editors can open its preview even while nothing is live.
   const openable = !offline || (told.member?.manage?.preview ?? null) !== null;
   const address = memberAppUrl(appId, view.appHost);
   return (
@@ -251,8 +252,8 @@ export function MemberAboutContent({
       guide={
         <>
           <h1>{app.name}</h1>
-          {offline && !told.canManage ? (
-            <p>This app is offline. Ask the people who run it when it will be back.</p>
+          {offline && !told.canEdit ? (
+            <p>This app is offline. Ask its owners when it will be back.</p>
           ) : (
             // Raw HTML is never rendered; react-markdown also strips unsafe link protocols.
             <Markdown skipHtml>{info.guide}</Markdown>

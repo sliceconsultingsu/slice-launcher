@@ -13,7 +13,7 @@ Start building the alumni app with the [team onboarding guide](team/README.md), 
 | [Making an app](building-an-app.md)       | Which kind of app do I make, and where?                |
 | [Adding a built-in app](adding-an-app.md) | How do I add an app the maintainer agreed to build in? |
 | [Architecture](architecture.md)           | How do apps share the platform?                        |
-| [Membership](membership.md)               | How do roles, ownership and permissions work?          |
+| [Membership](membership.md)               | How do roles, app access and permissions work?         |
 | [Member apps](member-apps.md)             | How do members make and publish their own apps?        |
 | [MCP](mcp.md)                             | How do apps expose tools to approved AI clients?       |
 | [Data boundaries](data-boundary.md)       | What must stay private?                                |

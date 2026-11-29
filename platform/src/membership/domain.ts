@@ -2,7 +2,7 @@ import { apps } from "../lib/apps";
 import { catalogFor, memberApps } from "../member-apps/registry";
 import { APP_LIMIT, appIdProblem } from "../member-apps/rules";
 import type { AppDescriptor } from "../platform/contracts";
-import { appPermissions, managesApp, settingsFor } from "./app-access";
+import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
 import { commandSchema, emailSchema, MembershipError, organizationPermissions } from "./contracts";
 import type {
   AppSettings,
@@ -209,7 +209,7 @@ export function applyCommand(
       canDelegate(existing.permissions);
       for (const member of state.members.filter((m) => m.levelId === existing.id)) {
         if (member.owner && !actor.owner)
-          fail(403, "Only an owner can change an owner's access level.");
+          fail(403, "Only a Slice admin can change a Slice admin's access level.");
         canDelegate(effectivePermissions(state, { ...member, status: "active" }));
       }
     }
@@ -228,10 +228,17 @@ export function applyCommand(
       catalogFor(state).find((item) => item.id === command.id) ??
       fail(400, "Application does not exist.");
     if (!managesApp(state, actor, app.id))
-      fail(403, "Only the people who run this app can change its settings.");
+      fail(403, "Only an owner of this app can change its settings.");
     const known = (memberId: string) =>
       state.members.some((m) => m.id === memberId) || fail(400, "Member does not exist.");
+    const made = state.memberApps.find((item) => item.id === app.id);
+    const saved = state.apps.find((item) => item.id === app.id);
+    // A page loaded before editors existed sends none; the app keeps the ones it has.
+    const editors = command.editors ?? saved?.editors ?? [];
+    // An editor changes an app's code, and only an app a member made has code to change here.
+    if (editors.length && !made) fail(400, "Only an app a member made can have editors.");
     command.managers.forEach(known);
+    editors.forEach(known);
     const extra = app.permissions.filter((p) => !p.withAccess).map((p) => p.id);
     for (const person of command.people) {
       known(person.memberId);
@@ -240,10 +247,9 @@ export function applyCommand(
     }
     if (new Set(command.people.map((p) => p.memberId)).size !== command.people.length)
       fail(400, "A person is listed twice.");
-    const before = structuredClone(state.apps.find((item) => item.id === app.id) ?? null);
-    // A member app is shown to every member only after an owner has agreed once. Until then a
-    // manager who saves it as Public has asked: the rest of the save applies and it stays Private.
-    const made = state.memberApps.find((item) => item.id === app.id);
+    const before = structuredClone(saved ?? null);
+    // A member app is shown to every member only after a Slice admin has agreed once. Until then
+    // an owner who saves it as Public has asked: the rest of the save applies and it stays Private.
     let visibility = command.visibility;
     if (made && command.visibility === "public") {
       if (actor.owner) {
@@ -254,11 +260,16 @@ export function applyCommand(
         made.publicRequestedBy = actor.id;
       }
     } else if (made && !made.publicApproved) made.publicRequestedBy = null;
+    // A person has one role on an app: the highest they were named with.
+    const higher = new Set(command.managers);
     const settings: AppSettings = {
       id: app.id,
       visibility,
       managers: command.managers,
-      people: [...command.people].sort((a, b) => a.memberId.localeCompare(b.memberId)),
+      editors: editors.filter((memberId) => !higher.has(memberId)),
+      people: command.people
+        .filter((person) => !higher.has(person.memberId) && !editors.includes(person.memberId))
+        .sort((a, b) => a.memberId.localeCompare(b.memberId)),
     };
     state.apps = [...state.apps.filter((item) => item.id !== app.id), settings];
     return finish(
@@ -291,7 +302,7 @@ export function applyCommand(
       state.memberApps.filter((item) => item.createdBy === actor.id && !item.deletedAt).length >=
         APP_LIMIT
     )
-      fail(403, `You already have ${APP_LIMIT} apps. Delete one first, or ask the Slice owner.`);
+      fail(403, `You already have ${APP_LIMIT} apps. Delete one first, or ask a Slice admin.`);
     const created: MemberApp = {
       id: command.id,
       name: command.name,
@@ -309,8 +320,14 @@ export function applyCommand(
       ...(command.brief ? { brief: command.brief } : {}),
     };
     state.memberApps.push(created);
-    // Private, run by the person who created it.
-    state.apps.push({ id: created.id, visibility: "private", managers: [actor.id], people: [] });
+    // Private, owned by the person who created it.
+    state.apps.push({
+      id: created.id,
+      visibility: "private",
+      managers: [actor.id],
+      editors: [],
+      people: [],
+    });
     return finish(state, meta, actor.id, command.type, created.id, null, created);
   }
   if (
@@ -322,15 +339,24 @@ export function applyCommand(
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
       fail(404, "There is no app with that ID.");
-    if (!managesApp(state, actor, made.id))
-      fail(403, "Only the people who run this app can change it.");
+    if (!editsApp(state, actor, made.id))
+      fail(403, "Only this app's owners and editors can change it.");
+    // An editor decides which version is live. Whether the app is open to people at all, and
+    // whether it exists, is its owners' decision: only they put it live when nothing is, take it
+    // offline, or delete it.
+    const owns = managesApp(state, actor, made.id);
     const before = structuredClone(made);
     if (command.type === "memberapp.publish") {
+      if (!owns && !command.preview && made.live === null)
+        fail(
+          403,
+          "Nothing is live, and only an owner of this app can put it live. Publish this as a preview, then ask an owner to make it live.",
+        );
       // Once an app has a database it keeps it, whatever later versions contain.
       if (command.database) made.database = command.database;
       made.latest += 1;
       if (command.preview) {
-        // Only the people who run the app are shown it. The app is still described by what is
+        // Only the app's owners and editors are shown it. The app is still described by what is
         // live, so its name and powers wait until the preview is made live.
         made.preview = made.latest;
         // An app's first version is the first time it is anything at all: until then it has only
@@ -347,6 +373,10 @@ export function applyCommand(
         made.preview = null;
       }
     } else if (command.type === "memberapp.live") {
+      if (!owns && command.version === null)
+        fail(403, "Only an owner of this app can take it offline.");
+      if (!owns && made.live === null)
+        fail(403, "Nothing is live, and only an owner of this app can put it live.");
       if (command.version !== null && command.version > made.latest)
         fail(400, "That version was never published.");
       made.live = command.version;
@@ -361,6 +391,7 @@ export function applyCommand(
         fail(400, "That version was never published.");
       made.preview = command.version;
     } else {
+      if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;
       made.live = null;
       made.preview = null;
@@ -395,22 +426,23 @@ export function applyCommand(
     // Nobody removes themselves, so the acting manager always remains and an owner who removes
     // another owner is still an active owner afterwards.
     if (target.id === actor.id) fail(400, "You cannot remove yourself.");
-    if (target.owner && !actor.owner) fail(403, "Only an owner can make this change.");
+    if (target.owner && !actor.owner) fail(403, "Only a Slice admin can make this change.");
     canDelegate(effectivePermissions(state, { ...target, status: "active" }));
     state.members = state.members.filter((m) => m.id !== target.id);
-    // A removed person runs nothing and is on no app.
+    // A removed person owns nothing, edits nothing and is on no app.
     state.apps = state.apps.map((item) => ({
       ...item,
       managers: item.managers.filter((id) => id !== target.id),
+      ...(item.editors ? { editors: item.editors.filter((id) => id !== target.id) } : {}),
       people: item.people.filter((p) => p.memberId !== target.id),
     }));
-    // Their apps stay: an app belongs to Slice, and an owner names a new manager.
+    // Their apps stay: an app belongs to Slice, and a Slice admin names a new owner.
     for (const made of state.memberApps)
       if (made.publicRequestedBy === target.id) made.publicRequestedBy = null;
     return finish(state, meta, actor.id, command.type, target.id, target, null);
   }
   if (!actor.owner && (target.id === actor.id || target.owner || command.owner))
-    fail(403, "Only an owner can make this change.");
+    fail(403, "Only a Slice admin can make this change.");
   if (command.levelId) levelById(command.levelId);
   if ((command.status === "active" || command.status === "invited") && !command.levelId)
     fail(400, "Assign an access level before approving a member.");
@@ -418,7 +450,7 @@ export function applyCommand(
     fail(400, "Use Invited until this person signs in.");
   if (command.status === "invited" && target.subject)
     fail(400, "This member has already signed in.");
-  if (command.owner && command.status !== "active") fail(400, "An owner must be active.");
+  if (command.owner && command.status !== "active") fail(400, "A Slice admin must be active.");
   const before = structuredClone(target);
   const next = {
     ...target,
@@ -436,7 +468,7 @@ export function applyCommand(
   ]);
   Object.assign(target, next);
   if (!state.members.some((m) => m.owner && m.status === "active"))
-    fail(400, "Keep at least one active owner.");
+    fail(400, "Keep at least one active Slice admin.");
   return finish(state, meta, actor.id, command.type, target.id, before, target);
 }
 /** A member without their sign-in account ID, for anything sent to a browser. */
@@ -467,14 +499,17 @@ export function memberView(
   const describe = (id: string): AppView => {
     const settings = settingsFor(state, id);
     const canManage = managesApp(state, me, id);
+    const canEdit = editsApp(state, me, id);
     const canOpen = permissions.includes(`app.${id}.open`);
     return {
       id,
       canOpen,
       canManage,
+      canEdit,
+      role: roleOn(state, me, id),
       visibility: settings.visibility,
       // Names only, and only to someone who can already see the member directory or is on this
-      // app. Anyone else is told to ask the Slice owner.
+      // app. Anyone else is told to ask a Slice admin.
       managers:
         directory || canOpen || canManage
           ? state.members
@@ -485,17 +520,17 @@ export function memberView(
     };
   };
   const appViews: AppView[] = apps.map((app) => describe(app.id));
-  // A member app is mentioned only to the people who can open it or who run it.
+  // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {
     const view = describe(made.id);
-    if (!view.canOpen && !view.canManage) continue;
+    if (!view.canOpen && !view.canEdit) continue;
     appViews.push({
       ...view,
       member: {
         name: made.name,
         description: made.description,
         live: made.live !== null,
-        ...(view.canManage
+        ...(view.canEdit
           ? {
               manage: {
                 powers: made.powers,
@@ -503,9 +538,11 @@ export function memberView(
                 preview: made.preview ?? null,
                 latest: made.latest,
                 publicApproved: made.publicApproved,
-                publicRequestedBy: made.publicRequestedBy
-                  ? state.members.find((m) => m.id === made.publicRequestedBy)?.name || "A member"
-                  : null,
+                // Who asked is part of sharing, which is its owners' business.
+                publicRequestedBy:
+                  view.canManage && made.publicRequestedBy
+                    ? state.members.find((m) => m.id === made.publicRequestedBy)?.name || "A member"
+                    : null,
                 brief: made.brief ?? null,
               },
             }

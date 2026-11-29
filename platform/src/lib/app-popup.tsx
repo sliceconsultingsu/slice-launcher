@@ -1,12 +1,13 @@
 "use client";
 // The pop-ups behind an app card's three dots: Details for everyone who can see the app, and
-// Settings for the people who run it. What is shown follows the membership view; the server
+// Settings for its owners. What is shown follows the membership view; the server
 // enforces access on its own.
 import Markdown, { type Components } from "react-markdown";
 import { CopyField } from "../connect-ai/copy-field";
 import { connectionAddress } from "../connect-ai/instructions";
 import type { AppView, Command, View } from "../membership/contracts";
 import { ManageBody } from "./about-view";
+import { yourAccess } from "./app-manage-model";
 import { AppDialog } from "./app-dialog";
 import type { AppPopupKind } from "./app-grid-view";
 import type { VisibleApp } from "./app-sections";
@@ -35,8 +36,8 @@ function Guide({
   guide: string | null;
   member: MemberInfoLoad | null;
 }) {
-  if (told.member && !told.member.live && !told.canManage)
-    return <p>This app is offline. Ask the people who run it when it will be back.</p>;
+  if (told.member && !told.member.live && !told.canEdit)
+    return <p>This app is offline. Ask its owners when it will be back.</p>;
   if (member?.kind === "loading") return <p role="status">Loading the guide…</p>;
   const markdown = member ? (member.info?.guide ?? null) : guide;
   if (markdown === null) return <p>This app has no guide yet.</p>;
@@ -72,7 +73,9 @@ function Details({
       <p className="about-summary">
         {told.visibility === "public" ? "Public" : "Private"}
         {" · "}
-        Run by {told.managers.length ? names(told.managers) : "the Slice owner"}
+        {told.managers.length ? `Owned by ${names(told.managers)}` : "Managed by Slice's admins"}
+        {" · "}
+        {yourAccess(told)}
       </p>
       {address && (
         <p className="field-note">
@@ -85,7 +88,7 @@ function Details({
       <section className="app-dialog-section" aria-labelledby="app-dialog-ai">
         <h3 id="app-dialog-ai">For your AI</h3>
         <p>
-          {told.member && told.canManage
+          {told.member && told.canEdit
             ? "An AI app connected to Slice can read this app's files and publish changes to it, with the access you have. Give it the app's ID."
             : "An AI app connected to Slice works with the access you have and no more. When you ask it about this app, give it the app's ID."}
         </p>
@@ -191,7 +194,7 @@ export function AppPopup({
           )}
         </ManageBody>
       ) : (
-        <p>Only the people who run this app can change its settings.</p>
+        <p>Only an owner of this app can change its settings.</p>
       )}
     </AppDialog>
   );

@@ -14,7 +14,7 @@ it("describes bootstrap ownership independently of the Member base level", () =>
   ).state;
   const owner = state.members[0];
   expect(owner.levelId).toBe("member");
-  expect(organizationRole(owner, effectivePermissions(state, owner))).toBe("Admin (owner)");
+  expect(organizationRole(owner, effectivePermissions(state, owner))).toBe("Slice admin");
   owner.status = "suspended";
   expect(organizationRole(owner, effectivePermissions(state, owner))).toBe(
     "No organization access",
@@ -37,7 +37,7 @@ it("describes actual delegated permissions, including revocation, without granti
   member.levelId = "member";
   expect(organizationRole(member, effectivePermissions(state, member))).toBe("Member");
   member.allow = ["members.manage", "levels.manage", "audit.read"];
-  expect(organizationRole(member, effectivePermissions(state, member))).toBe("Admin");
+  expect(organizationRole(member, effectivePermissions(state, member))).toBe("Membership admin");
   member.deny = ["members.manage", "levels.manage"];
   expect(organizationRole(member, effectivePermissions(state, member))).toBe("Activity reviewer");
   member.deny.push("audit.read");

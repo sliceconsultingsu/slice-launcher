@@ -48,7 +48,7 @@ async function accessible(page: Page) {
 }
 const saved = (page: Page) => expect(page.getByRole("status")).toHaveText("Changes saved.");
 
-test("a member's app appears in the launcher, goes Public with the owner's OK, and can be stopped", async ({
+test("a member's app appears in the launcher, goes Public with a Slice admin's OK, and can be stopped", async ({
   browser,
 }) => {
   const owner = await signIn(browser, "owner@example.test");
@@ -114,11 +114,11 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
       fullPage: true,
     });
 
-    // Asking for Public keeps it Private and tells the owner.
+    // Asking for Public keeps it Private and tells Slice's admins.
     await riley.page.getByRole("radio", { name: /^Public/ }).check();
     await riley.page.getByRole("button", { name: "Save changes" }).click();
     await saved(riley.page);
-    await expect(riley.page.getByText("Waiting for the Slice owner's OK.")).toBeVisible();
+    await expect(riley.page.getByText("Waiting for a Slice admin's OK.")).toBeVisible();
     await noor.page.goto("/");
     await expect(noor.page.getByText("Team notes")).toHaveCount(0);
 
@@ -163,7 +163,7 @@ test("a member's app appears in the launcher, goes Public with the owner's OK, a
     await saved(riley.page);
     await expect(riley.page.getByText("Version 1 is live")).toBeVisible();
 
-    // A preview is shown only to the people who run the app, and can be discarded.
+    // A preview is shown only to the app's owners and editors, and can be discarded.
     const preview = await riley.context.request.post("/__e2e/member-app", {
       headers: { origin: origin() },
       data: {
@@ -329,7 +329,7 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     await expect(page.getByRole("status").first()).toContainText("It is live.");
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Version 1 is live, and private to the people who run it."),
+      page.getByText("Version 1 is live, and private to its owners and editors."),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Make it live" })).toHaveCount(0);
 
@@ -623,13 +623,197 @@ test("a member opens an app's code beside it, changes it by hand and saves a pre
     await expect(page.getByRole("status").first()).toContainText("It is live.");
     await expect(page.getByText("Live", { exact: true })).toBeVisible();
 
-    // The workspace is only for the people who run the app.
+    // The workspace is only for the app's owners and editors.
     await noor.page.goto("/build/rate-card");
     await expect(noor.page.getByRole("heading", { name: "App not found" })).toBeVisible();
     const peek = await noor.context.request.get("/api/member-apps/rate-card/files");
     expect(peek.status()).toBe(403);
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "rate-card" }).catch(() => {});
+    await owner.context.close();
+    await riley.context.close();
+    await noor.context.close();
+  }
+});
+
+test("an owner makes someone an editor, who changes the app and cannot share it or stop it", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const noor = await signIn(browser, "noor@example.test");
+  const address = "https://team-hours.apps.slice-e2e-only.test";
+  const screen = (title: string) =>
+    `<!doctype html>\n<html lang="en">\n<head><title>Team hours</title></head>\n<body>\n  <h1>${title}</h1>\n</body>\n</html>\n`;
+  const bundle = (title: string, extra: Record<string, unknown> = {}) => ({
+    id: "team-hours",
+    name: "Team hours",
+    description: "Who is on which project this week.",
+    guide: "Look up who is where.",
+    files: [{ path: "index.html", text: screen(title) }],
+    ...extra,
+  });
+  const publish = (context: BrowserContext, data: Record<string, unknown>) =>
+    context.request.post("/__e2e/member-app", { headers: { origin: origin() }, data });
+  /** What the server answers when this person sends a change straight to it. */
+  const tries = async (context: BrowserContext, command: unknown) => {
+    const current = await (await context.request.get("/api/membership")).json();
+    const response = await context.request.post("/api/membership", {
+      headers: { origin: origin() },
+      data: { revision: current.revision, command },
+    });
+    return response.status();
+  };
+  // slice-e2e-only: the harness serves nothing at an app's address, so this stands in for it.
+  let showing = "";
+  for (const { context } of [riley, noor])
+    await context.route(`${address}/**`, (route) =>
+      route.fulfill({ contentType: "text/html", body: showing }),
+    );
+  const { page } = noor;
+  const running = page.frameLocator("iframe.build-frame");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    await member(owner.context, noor.context, "Noor Example");
+    showing = screen("Team hours");
+    expect((await publish(riley.context, bundle("Team hours"))).status()).toBe(200);
+
+    // Until she is named, Noor is told nothing about it.
+    await page.goto("/build/team-hours");
+    await expect(page.getByRole("heading", { name: "App not found" })).toBeVisible();
+
+    // Riley shares it from the app's own view: Noor is added, then made an editor in her row.
+    await riley.page.goto("/build/team-hours");
+    await riley.page.getByRole("button", { name: "Share", exact: true }).click();
+    const settings = riley.page.getByRole("dialog", { name: "Settings for Team hours" });
+    await settings.getByLabel("Add a person").selectOption({ label: "Noor Example" });
+    await settings.getByRole("button", { name: "Add person" }).click();
+    const role = settings.getByLabel("Role for Noor Example");
+    await expect(role).toHaveValue("viewer");
+    await expect(role.locator("option")).toHaveText(["Viewer", "Editor", "Owner"]);
+    await role.selectOption("editor");
+    await expect(
+      settings.getByText("An editor can see and change everything the app has saved."),
+    ).toBeVisible();
+    await accessible(riley.page);
+    await riley.page.screenshot({ path: test.info().outputPath("share-roles-desktop.png") });
+    await riley.page.setViewportSize({ width: 390, height: 844 });
+    await accessible(riley.page);
+    expect(
+      await riley.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBe(true);
+    await riley.page.screenshot({ path: test.info().outputPath("share-roles-mobile.png") });
+    await riley.page.setViewportSize({ width: 1280, height: 720 });
+    await settings.getByRole("button", { name: "Save changes" }).click();
+    await expect(settings.getByText("Changes saved.")).toBeVisible();
+    await expect(settings.getByLabel("Role for Noor Example")).toHaveValue("editor");
+    await riley.page.keyboard.press("Escape");
+
+    // It is on Noor's launcher with what was shared with her, and opens in the app's view.
+    await page.goto("/");
+    const shared = page.getByRole("region", { name: "Shared with you" });
+    const card = shared.getByRole("link", { name: "Team hours", exact: true });
+    await expect(card).toHaveAttribute("href", "/build/team-hours");
+    // An editor has the app's details and no settings.
+    await page.getByRole("button", { name: "More for Team hours" }).click();
+    await expect(page.getByRole("button", { name: "Settings for Team hours" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Details for Team hours" }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Team hours" })
+        .getByText("Private · Owned by Riley Example · You are an editor."),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await card.click();
+    await expect(page).toHaveURL(/\/build\/team-hours$/);
+    await expect(page.getByRole("heading", { name: "Team hours", level: 1 })).toBeVisible();
+    await expect(running.getByRole("heading", { name: "Team hours" })).toBeVisible();
+    await expect(page.getByText("Version 1 is live.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("workspace-editor-desktop.png") });
+
+    // She changes the heading by hand, sees it as a preview, and makes it live.
+    await page.getByRole("button", { name: "Code", exact: true }).click();
+    const editor = page.getByLabel("The text of index.html");
+    await expect(editor).toHaveValue(screen("Team hours"));
+    await editor.fill(screen("Team hours, this week"));
+    showing = screen("Team hours, this week");
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("status").first()).toContainText("Saved as version 2");
+    await expect(page.getByText("Version 2, changed by hand by Noor Example")).toBeVisible();
+    await expect(running.getByRole("heading", { name: "Team hours, this week" })).toBeVisible();
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByRole("status").first()).toHaveText("It is live.");
+    await expect(page.getByText("Version 2 is live.", { exact: true })).toBeVisible();
+
+    // The server refuses her everything that is an owner's, whatever the page offers.
+    const hers = (await (await noor.context.request.get("/api/membership")).json()).me.id;
+    const rileys = (await (await riley.context.request.get("/api/membership")).json()).me.id;
+    expect(
+      await tries(noor.context, {
+        type: "app.update",
+        id: "team-hours",
+        visibility: "private",
+        managers: [rileys, hers],
+        editors: [],
+        people: [],
+      }),
+    ).toBe(403);
+    expect(
+      await tries(noor.context, { type: "memberapp.live", id: "team-hours", version: null }),
+    ).toBe(403);
+    expect(await tries(noor.context, { type: "memberapp.delete", id: "team-hours" })).toBe(403);
+
+    // Riley takes it offline. Noor can still work on it, and cannot bring it back.
+    await send(riley.context, { type: "memberapp.live", id: "team-hours", version: null });
+    expect(
+      await tries(noor.context, { type: "memberapp.live", id: "team-hours", version: 2 }),
+    ).toBe(403);
+    // A preview changes nothing anyone else sees, so that is still hers to publish.
+    expect(
+      (
+        await publish(
+          noor.context,
+          // Version 2 was changed by hand, so a publish over it says it has read it.
+          bundle("Team hours, next week", { preview: true, replaces: 2 }),
+        )
+      ).status(),
+    ).toBe(200);
+    showing = screen("Team hours, next week");
+    await page.reload();
+    await expect(
+      page.getByText(
+        "Version 3 is a preview only its owners and editors can see. An owner makes it live.",
+      ),
+    ).toBeVisible();
+    await expect(running.getByRole("heading", { name: "Team hours, next week" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Make it live" })).toHaveCount(0);
+    await accessible(page);
+    // The owner, looking at the same preview, is the one offered it.
+    await riley.page.reload();
+    await riley.page.getByRole("button", { name: "Make it live" }).click();
+    await expect(riley.page.getByRole("status").first()).toContainText("It is live.");
+
+    // Made a viewer, Noor loses the view and the code at once, and keeps the app itself.
+    await riley.page.getByRole("button", { name: "Share", exact: true }).click();
+    await settings.getByLabel("Role for Noor Example").selectOption("viewer");
+    await settings.getByRole("button", { name: "Save changes" }).click();
+    await expect(settings.getByText("Changes saved.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "App not found" })).toBeVisible();
+    expect((await noor.context.request.get("/api/member-apps/team-hours/files")).status()).toBe(
+      403,
+    );
+    await page.goto("/");
+    await expect(
+      page
+        .getByRole("region", { name: "Shared with you" })
+        .getByRole("link", { name: "Team hours", exact: true }),
+    ).toHaveAttribute("href", address);
+  } finally {
+    await send(riley.context, { type: "memberapp.delete", id: "team-hours" }).catch(() => {});
     await owner.context.close();
     await riley.context.close();
     await noor.context.close();
@@ -812,7 +996,9 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     );
     await noor.page.getByRole("button", { name: "Details for Field notes" }).click();
     const hers = noor.page.getByRole("dialog", { name: "Field notes" });
-    await expect(hers.getByText("Private · Run by Riley Example")).toBeVisible();
+    await expect(
+      hers.getByText("Private · Owned by Riley Example · You are a viewer."),
+    ).toBeVisible();
     await accessible(noor.page);
     expect(
       await noor.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

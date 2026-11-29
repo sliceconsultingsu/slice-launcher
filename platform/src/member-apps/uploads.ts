@@ -1,7 +1,7 @@
 // One-time upload addresses. A member's AI that can run commands asks for one, then sends the
 // app's files to it in a single request from a terminal, where there is no browser session. The
-// address stands for that member and that app, once, for ten minutes; membership and who runs the
-// app are still checked when it is used.
+// address stands for that member and that app, once, for ten minutes; membership and who may
+// change the app are still checked when it is used.
 import type { Identity } from "../membership/contracts";
 import { digest, secret } from "../membership/session";
 

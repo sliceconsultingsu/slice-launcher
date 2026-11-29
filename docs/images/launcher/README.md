@@ -16,6 +16,6 @@ Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, 
 - [Shelves, phone](shelves-mobile.png): the same launcher at 390px for someone with one shared app.
 - [Card menu](card-menu-desktop.png): the three dots on a card, open, reached with the keyboard.
 - [Details](details-desktop.png) and [Details, phone](details-mobile.png): the pop-up with the app's guide and what an AI needs.
-- [Settings](settings-desktop.png): the pop-up for the people who run an app.
+- [Settings](settings-desktop.png): the pop-up for an app's owners, with a role beside each person.
 
 The three dots do not appear in the phone picture because the test browser reports a mouse; on a touch screen they are always shown.

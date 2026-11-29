@@ -9,7 +9,7 @@ import { effectivePermissions } from "../membership/domain";
 import { sessionIdentity } from "../membership/session";
 import { appAddress } from "../platform/address";
 import { issuePass } from "./app-sessions";
-import { managesApp } from "../membership/app-access";
+import { editsApp } from "../membership/app-access";
 import { memberAppDescriptor, memberApps, shownVersion } from "./registry";
 import { validAppId } from "./rules";
 
@@ -71,8 +71,8 @@ export async function passRequest(request: Request, deps: PassDeps): Promise<Res
     return redirect("/account");
   // The app's page in the launcher says why: not shared with them, or not published.
   if (
-    // Nothing for this person to open: nothing live, and no preview they run.
-    shownVersion(app, managesApp(state, member, appId)) === null ||
+    // Nothing for this person to open: nothing live, and no preview they work on.
+    shownVersion(app, editsApp(state, member, appId)) === null ||
     !effectivePermissions(state, member, [memberAppDescriptor(app)]).includes(`app.${appId}.open`)
   )
     return redirect(`/about/${appId}`);

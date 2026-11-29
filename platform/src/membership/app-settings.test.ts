@@ -75,6 +75,7 @@ describe("saving an app's settings", () => {
       id: "alumni",
       visibility: "private",
       managers: [ids.max],
+      editors: [],
       people: [
         { memberId: ids.ana, powers: [] },
         { memberId: ids.sam, powers: ["admin", "refresh.run"] },
@@ -174,6 +175,8 @@ describe("saving an app's settings", () => {
         ],
       },
     ],
+    // An editor changes an app's code, and a built-in app's code is not changed on Slice.
+    ["an editor on a built-in app", { editors: ["ANA"] }],
     ["a visibility that does not exist", { visibility: "everyone" }],
     ["an extra field", { owner: true }],
   ])("refuses %s", (_name, overrides) => {
