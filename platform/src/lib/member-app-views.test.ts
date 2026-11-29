@@ -6,7 +6,7 @@ import { AboutContent } from "./about-view";
 import { AppGridView } from "./app-grid-view";
 import { AppPopup, withoutTitle, type MemberInfoLoad } from "./app-popup";
 import { MemberAboutContent, type MemberAboutLoad } from "./member-about-view";
-import { memberLauncherApp, memberTiles, waitingForOwner } from "./member-app-model";
+import { memberLauncherApp, memberTiles, waitingForAdmin } from "./member-app-model";
 import { confirmsPublic } from "./app-manage-model";
 
 const manage = {
@@ -22,6 +22,7 @@ const settings = {
   id: "notes",
   visibility: "private" as const,
   managers: ["ana"],
+  editors: [] as string[],
   people: [{ memberId: "max", powers: ["edit"] }],
 };
 function notes(
@@ -31,7 +32,10 @@ function notes(
   return {
     id: "notes",
     canOpen: true,
+    // Its owner when it is told how to manage it; otherwise someone it is shared with.
     canManage: managing !== null,
+    canEdit: managing !== null,
+    role: managing !== null ? "owner" : "viewer",
     visibility: "private",
     managers: ["Ana Example"],
     ...(managing !== null ? { settings } : {}),
@@ -102,8 +106,8 @@ describe("the launcher grid with apps members made", () => {
       createElement(AppGridView, {
         state: {
           kind: "ready",
-          apps: memberTiles(apps, "slice.example", "ana"),
-          waiting: waitingForOwner(apps, owner),
+          apps: memberTiles(apps, "slice.example"),
+          waiting: waitingForAdmin(apps, owner),
         },
       }),
     );
@@ -162,7 +166,7 @@ describe("the app page, told where Open goes", () => {
         save: () => {},
         reload: () => {},
         openHref,
-        children: createElement("p", null, "More for the people who run it."),
+        children: createElement("p", null, "More for its owners."),
       }),
     );
 
@@ -176,7 +180,7 @@ describe("the app page, told where Open goes", () => {
   });
 
   it("shows the extra section only below the settings of someone who runs it", () => {
-    expect(html(null)).toContain("More for the people who run it.");
+    expect(html(null)).toContain("More for its owners.");
   });
 });
 
@@ -186,14 +190,18 @@ describe("a member app's page", () => {
     expect(html).toContain("<h1>Team notes</h1>");
     expect(html).toContain("Write a note.");
     expect(html).toContain('href="https://notes.slice.example"');
-    expect(html).toContain("Run by Ana Example");
+    expect(html).toContain("Owned by Ana Example");
     expect(html).not.toContain("Manage this app");
     expect(html).not.toContain("Take offline");
   });
 
-  it("shows the people who run it its settings, its versions and what they can do", () => {
+  it("shows its owners its settings, its versions and what they can do", () => {
     const html = shown(notes());
     expect(html).toContain("Manage this app");
+    // An app a member made can have editors, and its settings say what one can do.
+    expect(html).toContain('<option value="editor">Editor</option>');
+    expect(html).toContain("<dt>Editor</dt><dd>Also changes its code");
+    expect(html).toContain("An editor can see and change everything the app has saved.");
     expect(html).toContain("Edit notes");
     expect(html).toContain("Version 2 is live");
     expect(html).toContain("https://notes.slice.example");
@@ -202,7 +210,7 @@ describe("a member app's page", () => {
     expect(html).toContain("Version 1");
     expect(html).toContain("Make version 1 live");
     expect(html).not.toContain("Make version 2 live");
-    expect(html).toContain("needs the Slice owner&#x27;s OK");
+    expect(html).toContain("needs a Slice admin&#x27;s OK");
   });
 
   it("says an offline app is offline and offers to put its latest version back", () => {
@@ -226,13 +234,13 @@ describe("a member app's page", () => {
     const html = shown(notes({}, { liveVersion: 1, preview: 2 }));
     expect(html).toContain("Version 1 is live");
     expect(html).toContain("Version 2 is a preview");
-    expect(html).toContain("Only the people who run this app see it");
+    expect(html).toContain("Only this app&#x27;s owners and editors see it");
     expect(html).toContain("Make version 2 live");
     expect(html).toContain("Discard preview");
     expect(html).toContain("· Preview");
   });
 
-  it("lets a manager open a draft that has never been live", () => {
+  it("lets an owner open a draft that has never been live", () => {
     const html = shown(
       notes({
         member: {
@@ -248,7 +256,7 @@ describe("a member app's page", () => {
     expect(html).not.toContain("Take offline");
   });
 
-  it("tells a manager who has never published what to do next", () => {
+  it("tells an owner who has never published what to do next", () => {
     const html = shown(
       notes({
         member: {
@@ -265,9 +273,9 @@ describe("a member app's page", () => {
     expect(html).toContain("slice_app_publish");
   });
 
-  it("tells a manager their request is waiting, and an owner how to agree", () => {
+  it("tells an owner their request is waiting, and a Slice admin how to agree", () => {
     const waiting = notes({}, { publicRequestedBy: "Ana Example" });
-    expect(shown(waiting)).toContain("Waiting for the Slice owner&#x27;s OK");
+    expect(shown(waiting)).toContain("Waiting for a Slice admin&#x27;s OK");
     const owner = shown(waiting, { id: "owner", name: "Owner", owner: true });
     expect(owner).toContain("Ana Example asked for this");
   });
@@ -322,7 +330,7 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     renderToStaticMarkup(
       createElement(AppPopup, {
         kind,
-        tile: memberTiles([app], "slice.example", "ana")[0],
+        tile: memberTiles([app], "slice.example")[0],
         told: app,
         view: view([app]),
         guide: null,
@@ -342,10 +350,11 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(html).toContain(">Close</button>");
   });
 
-  it("shows in Details what the app is, who runs it, its address and the way in", () => {
+  it("shows in Details what the app is, who owns it, your own role, its address and the way in", () => {
     const html = popup("details", notes({}, null));
     expect(html).toContain("Notes the team shares.");
-    expect(html).toContain("Private · Run by Ana Example");
+    expect(html).toContain("Private · Owned by Ana Example · You are a viewer.");
+    expect(popup("details", notes())).toContain("Owned by Ana Example · You are an owner.");
     expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
     expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);
     expect(html).not.toContain("Save changes");
@@ -379,9 +388,14 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(html).toContain('value="https://sliceos.app/mcp"');
     expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
     expect(html).toContain("works with the access you have and no more");
-    // Only the people who run an app are told an AI can change it.
+    // Only an app's owners and editors are told an AI can change it.
     expect(html).not.toContain("publish changes");
     expect(popup("details", notes())).toContain("publish changes to it");
+    const edited = notes({ canManage: false, role: "editor" });
+    delete edited.settings;
+    const editing = popup("details", edited);
+    expect(editing).toContain("publish changes to it");
+    expect(editing).toContain("You are an editor.");
   });
 
   it("says so while the guide loads, and when there is none", () => {
@@ -428,9 +442,9 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(html).not.toContain("Delete this app");
   });
 
-  it("tells someone who does not run the app that they cannot change it", () => {
+  it("tells someone who does not own the app that they cannot change its settings", () => {
     const html = popup("settings", notes({}, null));
-    expect(html).toContain("Only the people who run this app can change its settings.");
+    expect(html).toContain("Only an owner of this app can change its settings.");
     expect(html).not.toContain("Save changes");
   });
 
@@ -439,9 +453,11 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
       id: "alumni",
       canOpen: true,
       canManage: true,
+      canEdit: true,
+      role: null,
       visibility: "public",
       managers: [],
-      settings: { id: "alumni", visibility: "public", managers: [], people: [] },
+      settings: { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
     };
     const tile = {
       app: {
@@ -471,7 +487,9 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
         }),
       );
     const details = render("details");
-    expect(details).toContain("Public · Run by the Slice owner");
+    expect(details).toContain(
+      "Public · Managed by Slice&#x27;s admins · You manage it as a Slice admin.",
+    );
     expect(details).toContain("<h3>Find someone</h3>");
     expect(details).not.toContain("<h3>Alumni directory</h3>");
     expect(details).toMatch(/class="primary-button" href="\/apps\/alumni">Open/);

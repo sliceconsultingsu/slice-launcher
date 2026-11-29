@@ -1,7 +1,7 @@
 // /api/member-apps/<id>/files, for an app's workspace (docs/member-apps.md). GET lists
-// the files of the version the people who run an app are looking at, with the text of one of
-// them; POST saves a person's own changes as a new preview. Both are only for the people who run
-// the app, and both go through the same service as a member's AI.
+// the files of the version an app's owners and editors are looking at, with the text of one of
+// them; POST saves a person's own changes as a new preview. Both are only for the app's owners
+// and editors, and both go through the same service as a member's AI.
 import { errorResponse, json } from "../membership/api";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";

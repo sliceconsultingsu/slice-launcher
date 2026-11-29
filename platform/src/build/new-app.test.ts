@@ -22,9 +22,12 @@ const app = (
   id,
   canOpen: true,
   canManage: manage,
+  canEdit: manage,
+  // Named as an owner, or managing it only as a Slice admin, or just a viewer.
+  role: !manage ? "viewer" : managers.includes("ana") ? "owner" : null,
   visibility: "private",
   managers: ["Ana Example"],
-  ...(manage ? { settings: { id, visibility: "private", managers, people: [] } } : {}),
+  ...(manage ? { settings: { id, visibility: "private", managers, editors: [], people: [] } } : {}),
   member: {
     name,
     description: "What it is for.",
@@ -157,6 +160,9 @@ describe("the empty app a second press of plus goes back to", () => {
     expect(blankApp(view([app("kickoff", "Kickoff checklist")]))).toBeNull();
     expect(blankApp(view([app("p-aaaaaa", "Untitled Project 1", 0, ["max"])]))).toBeNull();
     expect(blankApp(view([app("p-aaaaaa", "Untitled Project 1", 0, [], false)]))).toBeNull();
+    // One this person edits is its owner's to build on, not theirs to be sent back to.
+    const edited = { ...app("p-aaaaaa", "Untitled Project 1"), role: "editor" as const };
+    expect(blankApp(view([{ ...edited, canManage: false }]))).toBeNull();
   });
 
   it("is the lowest-numbered when there are several", () => {
@@ -173,7 +179,7 @@ describe("why someone cannot start another app", () => {
     expect(startProblem(view([]))).toBeNull();
     expect(startProblem(view([], { making: { used: 4, most: 5, saves: false } }))).toBeNull();
     expect(startProblem(view([], { making: { used: 5, most: 5, saves: false } }))).toBe(
-      "You have 5 apps, the most one member can have. Delete one from its Settings first, or ask the Slice owner.",
+      "You have 5 apps, the most one member can have. Delete one from its Settings first, or ask a Slice admin.",
     );
     // An owner has no limit.
     expect(startProblem(view([], { making: { used: 40, most: null, saves: false } }))).toBeNull();

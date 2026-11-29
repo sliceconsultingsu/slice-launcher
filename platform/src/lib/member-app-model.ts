@@ -15,7 +15,7 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
     name: view.member.name,
     description: view.member.description,
     icon: MEMBER_APP_ICON,
-    // Its extra powers are its only permissions; only the people who run it are told them.
+    // Its extra powers are its only permissions; only its owners and editors are told them.
     permissions: (view.member.manage?.powers ?? []).map(({ id, label }) => ({ id, label })),
   };
 }
@@ -24,29 +24,26 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Where one of a person's own apps opens: its workspace, the app under one slim bar. */
+/** Where an app opens for its owners and editors: its workspace, the app under one slim bar. */
 export const workspaceUrl = (id: string) => `/build/${id}`;
 
 /**
- * Tiles for the member apps this person was told about, by name, each on its shelf. An app on
- * **Your apps** opens in its workspace, built or not; every other app opens at its own address.
+ * Tiles for the member apps this person was told about, by name, each on its shelf. An app this
+ * person is named as an owner or editor of opens in its workspace, built or not; every other app
+ * opens at its own address, which is also what a Slice admin gets for an app they are not on.
  */
-export function memberTiles(
-  told: readonly AppView[],
-  appHost: string | null,
-  memberId: string,
-): VisibleApp[] {
+export function memberTiles(told: readonly AppView[], appHost: string | null): VisibleApp[] {
   if (!appHost) return [];
   const tiles: VisibleApp[] = [];
   for (const view of told) {
     const app = memberLauncherApp(view);
-    if (!app || !view.member || !(view.canOpen || view.canManage)) continue;
+    if (!app || !view.member || !(view.canOpen || view.canEdit)) continue;
     const manage = view.member.manage;
-    // The people who run an app can open its preview even while nothing is live.
+    // An app's owners and editors can open its preview even while nothing is live.
     const openable = view.member.live || (manage?.preview ?? null) !== null;
-    const section = memberSection(view, memberId);
+    const section = memberSection(view);
     const shared = { app, isPrivate: view.visibility === "private", canManage: view.canManage };
-    if (section === "yours" && manage)
+    if ((view.role === "owner" || view.role === "editor") && manage)
       tiles.push({
         ...shared,
         section,
@@ -64,9 +61,9 @@ export function memberTiles(
   return tiles.sort((a, b) => a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" }));
 }
 
-/** For an owner: the member apps whose managers asked to make them Public. */
-export function waitingForOwner(told: readonly AppView[], owner: boolean) {
-  if (!owner) return [];
+/** For a Slice admin: the member apps whose owners asked to make them Public. */
+export function waitingForAdmin(told: readonly AppView[], admin: boolean) {
+  if (!admin) return [];
   return told.flatMap((view) =>
     view.member?.manage?.publicRequestedBy
       ? [{ id: view.id, name: view.member.name, by: view.member.manage.publicRequestedBy }]
@@ -75,14 +72,14 @@ export function waitingForOwner(told: readonly AppView[], owner: boolean) {
 }
 
 /**
- * What saving an app as Public does. "free": it becomes Public. "ask": it stays Private and the
- * owner is asked. "approve": an owner's save is the one-time OK.
+ * What saving an app as Public does. "free": it becomes Public. "ask": it stays Private and a
+ * Slice admin is asked. "approve": a Slice admin's save is the one-time OK.
  */
 export type PublicRule = "free" | "ask" | "approve";
-export function publicRule(view: AppView, owner: boolean): PublicRule {
+export function publicRule(view: AppView, admin: boolean): PublicRule {
   const manage = view.member?.manage;
   if (!manage || manage.publicApproved) return "free";
-  return owner ? "approve" : "ask";
+  return admin ? "approve" : "ask";
 }
 
 /** The line under the Public choice. */
@@ -90,8 +87,8 @@ export function publicNote(rule: PublicRule, requestedBy: string | null): string
   const everyone = "Every active member of Slice";
   if (rule === "ask")
     return requestedBy
-      ? `${everyone}. Waiting for the Slice owner's OK.`
-      : `${everyone}. This needs the Slice owner's OK: saving asks them, and the app stays Private until they agree.`;
+      ? `${everyone}. Waiting for a Slice admin's OK.`
+      : `${everyone}. This needs a Slice admin's OK: saving asks them, and the app stays Private until they agree.`;
   if (rule === "approve" && requestedBy)
     return `${everyone}. ${requestedBy} asked for this; saving it as Public agrees, once and for later versions too.`;
   if (rule === "approve")

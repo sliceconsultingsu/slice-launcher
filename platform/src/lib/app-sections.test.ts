@@ -18,39 +18,32 @@ const told = (overrides: Partial<AppView> = {}): AppView => ({
   id: "notes",
   canOpen: true,
   canManage: false,
+  canEdit: false,
+  role: "viewer",
   visibility: "private",
   managers: [],
   ...overrides,
 });
-const settings = (managers: string[]) => ({
-  id: "notes",
-  visibility: "private" as const,
-  managers,
-  people: [],
-});
+const owned = { canManage: true, canEdit: true, role: "owner" as const };
 
 describe("which shelf a member's app sits on", () => {
-  it("is yours when you are one of the people who run it, even when it is open to everyone", () => {
-    expect(memberSection(told({ canManage: true, settings: settings(["me"]) }), "me")).toBe(
-      "yours",
-    );
-    expect(
-      memberSection(
-        told({ canManage: true, visibility: "public", settings: settings(["ana", "me"]) }),
-        "me",
-      ),
-    ).toBe("yours");
+  it("is yours when you are one of its owners, even when it is open to everyone", () => {
+    expect(memberSection(told(owned))).toBe("yours");
+    expect(memberSection(told({ ...owned, visibility: "public" }))).toBe("yours");
   });
 
-  it("is the firm's when it is open to everyone and someone else runs it", () => {
-    expect(memberSection(told({ visibility: "public" }), "me")).toBe("firmwide");
+  it("is the firm's when it is open to everyone and someone else owns it", () => {
+    expect(memberSection(told({ visibility: "public", role: null }))).toBe("firmwide");
+    expect(memberSection(told({ visibility: "public", canEdit: true, role: "editor" }))).toBe(
+      "firmwide",
+    );
   });
 
-  it("is shared with you when it is private and someone else runs it", () => {
-    expect(memberSection(told(), "me")).toBe("shared");
-    expect(memberSection(told({ canManage: true, settings: settings(["ana"]) }), "me")).toBe(
-      "shared",
-    );
+  it("is shared with you when it is private and someone else owns it", () => {
+    expect(memberSection(told())).toBe("shared");
+    expect(memberSection(told({ canEdit: true, role: "editor" }))).toBe("shared");
+    // A Slice admin may manage it without being one of its owners.
+    expect(memberSection(told({ canManage: true, canEdit: true, role: null }))).toBe("shared");
   });
 });
 

@@ -30,7 +30,7 @@ export function MakeAnAppCard({ show }: { show: boolean }) {
       />
       <p className="field-note">
         An app is checked by nobody but you before the people you share it with can use it. Showing
-        it to every member needs the Slice owner&apos;s OK.
+        it to every member needs a Slice admin&apos;s OK.
       </p>
     </section>
   );

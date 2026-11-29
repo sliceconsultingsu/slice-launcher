@@ -6,7 +6,7 @@ import {
   memberTiles,
   publicNote,
   publicRule,
-  waitingForOwner,
+  waitingForAdmin,
 } from "./member-app-model";
 
 const manage = {
@@ -18,10 +18,13 @@ const manage = {
   publicRequestedBy: null as string | null,
   brief: null as { audience: "me" | "team" | "everyone"; saves: boolean } | null,
 };
+/** Someone the app is shared with as a viewer, unless a test says otherwise. */
 const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   id,
   canOpen: true,
   canManage: false,
+  canEdit: overrides.canManage ?? false,
+  role: "viewer",
   visibility: "private",
   managers: ["Ana"],
   member: { name: `${id} app`, description: `About ${id}`, live: true },
@@ -31,13 +34,15 @@ const builtIn: AppView = {
   id: "alumni",
   canOpen: true,
   canManage: true,
+  canEdit: true,
+  role: null,
   visibility: "public",
   managers: [],
 };
 
 describe("tiles for apps members made", () => {
   it("links a live app to its own address and to its page in the launcher", () => {
-    const tiles = memberTiles([builtIn, told("notes")], "slice.example", "me");
+    const tiles = memberTiles([builtIn, told("notes")], "slice.example");
     expect(tiles).toHaveLength(1);
     expect(tiles[0]).toMatchObject({
       app: { id: "notes", name: "notes app", description: "About notes" },
@@ -51,14 +56,15 @@ describe("tiles for apps members made", () => {
     const [tile] = memberTiles(
       [told("notes", { member: { name: "Notes", description: "", live: false } })],
       "slice.example",
-      "me",
     );
     expect(tile).toMatchObject({ href: null, unavailable: "Offline" });
   });
 
-  it("lets the people who run an app open its preview before anything is live", () => {
+  it("lets someone who manages an app open its preview before anything is live", () => {
+    // A Slice admin, not named on it: the app itself, at its address.
     const draft = told("notes", {
       canManage: true,
+      role: null,
       member: {
         name: "Notes",
         description: "",
@@ -66,25 +72,31 @@ describe("tiles for apps members made", () => {
         manage: { ...manage, liveVersion: null, preview: 1 },
       },
     });
-    expect(memberTiles([draft], "slice.example", "me")[0]).toMatchObject({
+    expect(memberTiles([draft], "slice.example")[0]).toMatchObject({
       href: "https://notes.slice.example",
     });
-    expect(memberTiles([draft], "slice.example", "me")[0]).not.toHaveProperty("unavailable");
+    expect(memberTiles([draft], "slice.example")[0]).not.toHaveProperty("unavailable");
   });
 
-  it("opens an app this person runs in its workspace, built or not", () => {
-    const mine = { id: "notes", visibility: "private" as const, managers: ["me"], people: [] };
+  it("opens an app this person owns in its workspace, built or not", () => {
+    const mine = {
+      id: "notes",
+      visibility: "private" as const,
+      managers: ["me"],
+      editors: [],
+      people: [],
+    };
     const tile = (managing: Partial<typeof manage>, live = false) =>
       memberTiles(
         [
           told("notes", {
             canManage: true,
+            role: "owner",
             settings: mine,
             member: { name: "Notes", description: "", live, manage: { ...manage, ...managing } },
           }),
         ],
         "slice.example",
-        "me",
       )[0];
     // Live, or with a preview: the workspace shows it, and the card says nothing more.
     expect(tile({}, true)).toMatchObject({ section: "yours", href: "/build/notes" });
@@ -102,45 +114,86 @@ describe("tiles for apps members made", () => {
     expect(tile({ liveVersion: null, latest: 2 })).not.toHaveProperty("unavailable");
   });
 
-  it("opens every other app at its own address, even for an owner who could change it", () => {
-    const theirs = { id: "notes", visibility: "private" as const, managers: ["ana"], people: [] };
+  it("opens an app this person edits in its workspace too, on the shelf of what was shared", () => {
+    const tile = (overrides: Partial<AppView>, managing: Partial<typeof manage> = {}) =>
+      memberTiles(
+        [
+          told("notes", {
+            canEdit: true,
+            role: "editor",
+            member: {
+              name: "Notes",
+              description: "",
+              live: managing.liveVersion !== null,
+              manage: { ...manage, ...managing },
+            },
+            ...overrides,
+          }),
+        ],
+        "slice.example",
+      )[0];
+    expect(tile({})).toMatchObject({ section: "shared", href: "/build/notes", canManage: false });
+    expect(tile({ visibility: "public" })).toMatchObject({
+      section: "firmwide",
+      href: "/build/notes",
+    });
+    // Their owner has not built it yet: it still opens, and the card says so.
+    expect(tile({}, { liveVersion: null, latest: 0 })).toMatchObject({
+      href: "/build/notes",
+      standing: "Not built yet",
+    });
+  });
+
+  it("opens every other app at its own address, even for a Slice admin who could change it", () => {
+    const theirs = {
+      id: "notes",
+      visibility: "private" as const,
+      managers: ["ana"],
+      editors: [],
+      people: [],
+    };
     const [tile] = memberTiles(
       [
         told("notes", {
           canManage: true,
+          role: null,
           settings: theirs,
           member: { name: "Notes", description: "", live: true, manage },
         }),
       ],
       "slice.example",
-      "me",
     );
     expect(tile).toMatchObject({ section: "shared", href: "https://notes.slice.example" });
   });
 
   it("puts each app on one shelf: yours, the firm's, or shared with you", () => {
-    const mine = { id: "mine", visibility: "private" as const, managers: ["me"], people: [] };
-    const shelf = (view: AppView) => memberTiles([view], "slice.example", "me")[0].section;
-    expect(shelf(told("mine", { canManage: true, settings: mine }))).toBe("yours");
-    // Open to everyone and run by you is still yours.
-    expect(shelf(told("mine", { canManage: true, visibility: "public", settings: mine }))).toBe(
-      "yours",
-    );
-    expect(shelf(told("notes", { visibility: "public" }))).toBe("firmwide");
+    const mine = {
+      id: "mine",
+      visibility: "private" as const,
+      managers: ["me"],
+      editors: [],
+      people: [],
+    };
+    const shelf = (view: AppView) => memberTiles([view], "slice.example")[0].section;
+    const owned = { canManage: true, role: "owner" as const, settings: mine };
+    expect(shelf(told("mine", owned))).toBe("yours");
+    // Open to everyone and owned by you is still yours.
+    expect(shelf(told("mine", { ...owned, visibility: "public" }))).toBe("yours");
+    expect(shelf(told("notes", { visibility: "public", role: null }))).toBe("firmwide");
     expect(shelf(told("notes"))).toBe("shared");
-    // Someone who may change an app's settings without being one of the people who run it.
+    // A Slice admin, who may change an app's settings without being one of its owners.
     const theirs = { ...mine, managers: ["ana"] };
-    expect(shelf(told("notes", { canManage: true, settings: theirs }))).toBe("shared");
+    expect(shelf(told("notes", { canManage: true, role: null, settings: theirs }))).toBe("shared");
   });
 
-  it("says whether the person runs the app, so the card can offer its settings", () => {
-    const tiles = (view: AppView) => memberTiles([view], "slice.example", "me")[0].canManage;
+  it("says whether the person manages the app, so the card can offer its settings", () => {
+    const tiles = (view: AppView) => memberTiles([view], "slice.example")[0].canManage;
     expect(tiles(told("notes"))).toBe(false);
     expect(tiles(told("notes", { canManage: true }))).toBe(true);
   });
 
   it("shows nothing while member apps are switched off", () => {
-    expect(memberTiles([told("notes")], null, "me")).toEqual([]);
+    expect(memberTiles([told("notes")], null)).toEqual([]);
   });
 
   it("sorts by name", () => {
@@ -150,12 +203,11 @@ describe("tiles for apps members made", () => {
         told("a", { member: { name: "apple", description: "", live: true } }),
       ],
       "slice.example",
-      "me",
     );
     expect(tiles.map((tile) => tile.app.name)).toEqual(["apple", "Zebra"]);
   });
 
-  it("lists for an owner the apps waiting for their OK", () => {
+  it("lists for a Slice admin the apps waiting for their OK", () => {
     const apps = [
       told("notes", {
         canManage: true,
@@ -171,8 +223,8 @@ describe("tiles for apps members made", () => {
         member: { name: "Ledger", description: "", live: true, manage },
       }),
     ];
-    expect(waitingForOwner(apps, true)).toEqual([{ id: "notes", name: "Notes", by: "Ana" }]);
-    expect(waitingForOwner(apps, false)).toEqual([]);
+    expect(waitingForAdmin(apps, true)).toEqual([{ id: "notes", name: "Notes", by: "Ana" }]);
+    expect(waitingForAdmin(apps, false)).toEqual([]);
   });
 });
 
@@ -201,21 +253,21 @@ describe("making a member app Public", () => {
       member: { name: "Notes", description: "", live: true, manage: { ...manage, ...overrides } },
     });
 
-  it("is free for a built-in app and for a member app an owner has approved", () => {
+  it("is free for a built-in app and for a member app a Slice admin has approved", () => {
     expect(publicRule(builtIn, false)).toBe("free");
     expect(publicRule(app({ publicApproved: true }), false)).toBe("free");
     expect(publicRule(app({ publicApproved: true }), true)).toBe("free");
   });
 
-  it("is a request from a manager and an approval from an owner", () => {
+  it("is a request from an owner and an approval from a Slice admin", () => {
     expect(publicRule(app({}), false)).toBe("ask");
     expect(publicRule(app({}), true)).toBe("approve");
   });
 
   it("says under Public what saving will do", () => {
     expect(publicNote("free", null)).toBe("Every active member of Slice");
-    expect(publicNote("ask", null)).toMatch(/needs the Slice owner's OK/);
-    expect(publicNote("ask", "Ana")).toMatch(/Waiting for the Slice owner's OK/);
+    expect(publicNote("ask", null)).toMatch(/needs a Slice admin's OK/);
+    expect(publicNote("ask", "Ana")).toMatch(/Waiting for a Slice admin's OK/);
     expect(publicNote("approve", "Ana")).toMatch(/Ana asked for this/);
     expect(publicNote("approve", null)).toMatch(/Every active member of Slice/);
   });

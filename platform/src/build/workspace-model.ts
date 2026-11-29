@@ -14,7 +14,7 @@ export interface WorkspaceFile {
 /** What /api/member-apps/<id>/files answers (src/member-apps/service.ts). */
 export interface WorkspaceFiles {
   id: string;
-  /** The version the people who run the app are looking at. Null before the first publish. */
+  /** The version the app's owners and editors are looking at. Null before the first publish. */
   version: number | null;
   at?: string;
   by?: string;

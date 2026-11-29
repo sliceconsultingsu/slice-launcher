@@ -450,7 +450,7 @@ describe("keeping a runaway AI from filling the launcher", () => {
 });
 
 describe("asking about apps", () => {
-  it("tells the people who run an app where it stands", async () => {
+  it("tells an app's owners and editors where it stands", async () => {
     const { apps, save } = await setup();
     await apps.create(who("ana"), notes);
     expect(await apps.status(who("ana"), "notes")).toEqual({
@@ -459,11 +459,12 @@ describe("asking about apps", () => {
       address: "https://notes.slice.example",
       page: "https://slice.example/about/notes",
       live: false,
+      yourRole: "owner",
       liveVersion: null,
       previewVersion: null,
       latestVersion: 0,
       visibility: "private",
-      waitingForOwner: false,
+      waitingForAdmin: false,
       people: 0,
       lastPublished: null,
     });
@@ -480,7 +481,7 @@ describe("asking about apps", () => {
       liveVersion: 1,
       latestVersion: 1,
       visibility: "private",
-      waitingForOwner: true,
+      waitingForAdmin: true,
       people: 1,
       lastPublished: { version: 1, by: "Ana" },
     });
@@ -491,7 +492,7 @@ describe("asking about apps", () => {
     expect(await status(() => apps.status(who("owner"), "alumni"))).toBe(404);
   });
 
-  it("lists the apps a person runs and how many more they can create", async () => {
+  it("lists the apps a person owns or edits and how many more they can create", async () => {
     const { apps } = await setup();
     await apps.create(who("ana"), notes);
     await apps.create(who("max"), { ...notes, id: "ledger", name: "Ledger" });
@@ -503,6 +504,7 @@ describe("asking about apps", () => {
           address: "https://notes.slice.example",
           page: "https://slice.example/about/notes",
           live: false,
+          yourRole: "owner",
         },
       ],
       canCreate: 4,
@@ -887,5 +889,91 @@ describe("an AI publishing after a change by hand", () => {
   it("tells someone who does not run the app nothing about it", async () => {
     const { apps } = await byHand();
     expect(await status(() => apps.publish(who("max"), "notes", bundle()))).toBe(403);
+  });
+});
+
+describe("an editor working on someone else's app", () => {
+  /** Ana's Notes with one version live, and Max named as its editor. */
+  async function shared() {
+    const made = await setup();
+    await made.apps.create(who("ana"), notes);
+    await made.apps.publish(who("ana"), "notes", bundle());
+    await made.save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    return made;
+  }
+
+  it("reads its files, saves a change by hand and publishes over what is live", async () => {
+    const { apps, repository } = await shared();
+    expect((await apps.files(who("max"), "notes", { paths: ["app.js"] })).contents).toEqual([
+      { path: "app.js", text: "1" },
+    ]);
+    expect(
+      await apps.edit(who("max"), "notes", { base: 1, changes: [{ path: "app.js", text: "2" }] }),
+    ).toMatchObject({ version: 2, preview: true });
+    expect((await repository.version("notes", 2))!.publishedBy).toBe("max-member");
+    expect(await apps.publish(who("max"), "notes", bundle(), { replaces: 2 })).toMatchObject({
+      version: 3,
+      live: true,
+    });
+    expect(await apps.setLive(who("max"), "notes", 1)).toMatchObject({ live: true });
+    expect((await repository.load()).memberApps[0].live).toBe(1);
+  });
+
+  it("is told it is an editor, and finds the app among its own", async () => {
+    const { apps } = await shared();
+    expect(await apps.status(who("max"), "notes")).toMatchObject({ yourRole: "editor" });
+    expect(await apps.list(who("max"))).toMatchObject({
+      apps: [{ id: "notes", yourRole: "editor" }],
+      // An app someone else created does not count toward the five a member can have.
+      canCreate: 5,
+    });
+  });
+
+  it("cannot take the app offline, or bring it back once an owner has", async () => {
+    const { apps, files, repository } = await shared();
+    expect(await status(() => apps.setLive(who("max"), "notes", null))).toBe(403);
+    await apps.setLive(who("ana"), "notes", null);
+    const stored = files.keys().length;
+    expect(await status(() => apps.publish(who("max"), "notes", bundle()))).toBe(403);
+    expect(await status(() => apps.setLive(who("max"), "notes", 1))).toBe(403);
+    // Refused before anything was stored.
+    expect(files.keys()).toHaveLength(stored);
+    expect((await repository.load()).memberApps[0].live).toBeNull();
+    // A preview is still theirs to publish, and an owner's to put live.
+    expect(await apps.publish(who("max"), "notes", bundle(), { preview: true })).toMatchObject({
+      version: 2,
+      preview: true,
+    });
+    expect(await apps.setLive(who("ana"), "notes", 2)).toMatchObject({ live: true });
+  });
+
+  it("stops being able to do any of it the moment an owner removes them", async () => {
+    const { apps, save } = await shared();
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: [],
+      people: [{ memberId: "max-member", powers: [] }],
+    });
+    // Now a viewer: none of an editor's reads or writes.
+    expect(await status(() => apps.files(who("max"), "notes"))).toBe(403);
+    expect(await status(() => apps.status(who("max"), "notes"))).toBe(403);
+    expect(await status(() => apps.upload(who("max"), "notes"))).toBe(403);
+    expect(
+      await status(() =>
+        apps.edit(who("max"), "notes", { base: 1, changes: [{ path: "app.js", text: "2" }] }),
+      ),
+    ).toBe(403);
+    expect(await status(() => apps.publish(who("max"), "notes", bundle()))).toBe(403);
+    expect(await apps.list(who("max"))).toMatchObject({ apps: [] });
   });
 });

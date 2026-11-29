@@ -24,7 +24,7 @@ const names = (list: string[]) =>
   new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
 
 /**
- * An app's settings form with what the last save said, for the people who run it. Used on the
+ * An app's settings form with what the last save said, for its owners. Used on the
  * app's page and in the launcher's Settings pop-up.
  */
 export function ManageBody({
@@ -50,7 +50,7 @@ export function ManageBody({
   error?: string;
   publicRule?: PublicRule;
   publicRequestedBy?: string | null;
-  /** More for the people who run the app, below its settings. */
+  /** More for the app's owners, below its settings. */
   children?: ReactNode;
 }) {
   return (
@@ -85,7 +85,7 @@ export function ManageBody({
 }
 
 /**
- * One app's page: its guide for everyone who can open it and, for the people who run it, its
+ * One app's page: its guide for everyone who can open it and, for its owners, its
  * settings. What is shown follows the membership view; the server enforces access on its own.
  */
 export function AboutContent({
@@ -115,7 +115,7 @@ export function AboutContent({
   /** For a member app: what saving as Public does, and whose request is waiting. */
   publicRule?: PublicRule;
   publicRequestedBy?: string | null;
-  /** More for the people who run the app, below its settings. */
+  /** More for the app's owners, below its settings. */
   children?: ReactNode;
 }) {
   const state = load.kind === "loaded" ? aboutState(load.view, app.id) : null;
@@ -162,7 +162,7 @@ export function AboutContent({
         <section className="account-card">
           <h1>{app.name}</h1>
           <p>This app is private.</p>
-          <p>Ask {state.managers.length ? names(state.managers) : "the Slice owner"} for access.</p>
+          <p>Ask {state.managers.length ? names(state.managers) : "a Slice admin"} for access.</p>
         </section>
       )}
       {open && (
@@ -170,7 +170,9 @@ export function AboutContent({
           <p className="about-summary">
             {open.visibility === "public" ? "Public" : "Private"}
             {" · "}
-            Run by {open.managers.length ? names(open.managers) : "the Slice owner"}
+            {open.managers.length
+              ? `Owned by ${names(open.managers)}`
+              : "Managed by Slice's admins"}
           </p>
           <article className="guide-content">{guide}</article>
           {open.canManage && open.settings && view && (

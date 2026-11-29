@@ -476,6 +476,44 @@ describe("a preview", () => {
     expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(page);
   });
 
+  it("is served to an editor, who is told they hold every power, until they stop being one", async () => {
+    const { door, enter, save } = await previewing();
+    const share = (role: "editor" | "viewer") =>
+      save("ana-sub", {
+        type: "app.update",
+        id: "notes",
+        visibility: "private",
+        managers: ["ana-member"],
+        editors: role === "editor" ? ["sam-member"] : [],
+        people: [
+          { memberId: "max-member", powers: ["edit"] },
+          ...(role === "viewer" ? [{ memberId: "sam-member", powers: [] }] : []),
+        ],
+      });
+    await share("editor");
+    const { cookie } = await enter("sam");
+    const inFrame = {
+      "Sec-Fetch-Site": "same-site",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "iframe",
+    };
+    const me = async () =>
+      (await door(request("notes", "/__slice/me", { cookie }), "notes")).json();
+    expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(next);
+    expect(await me()).toMatchObject({ manager: true, preview: true, powers: ["edit"] });
+    // Their workspace in the launcher shows it in a frame.
+    const framed = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(framed.status).toBe(200);
+    expect(await framed.text()).toBe(next);
+    // Made a viewer, the same browser gets what is live, no powers, and no frame.
+    await share("viewer");
+    expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(page);
+    expect(await me()).toMatchObject({ manager: false, preview: false, powers: [] });
+    expect((await door(request("notes", "/", { cookie, headers: inFrame }), "notes")).status).toBe(
+      403,
+    );
+  });
+
   it("of an app that has never been live opens for the people who run it and nobody else", async () => {
     const { door, enter, apps, save } = await setup();
     await apps.create(who("ana"), { id: "draft", name: "Draft", description: "Not ready." });

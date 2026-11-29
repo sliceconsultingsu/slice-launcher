@@ -1,7 +1,7 @@
 // What a member app's page in the launcher shows beyond the membership view: its guide and, for
-// the people who run it, its published versions. An app someone is not on is answered exactly
+// its owners and editors, its published versions. An app someone is not on is answered exactly
 // like one that does not exist.
-import { managesApp } from "../membership/app-access";
+import { editsApp } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
 import { effectivePermissions } from "../membership/domain";
@@ -10,7 +10,7 @@ import { authorizeMember } from "../platform/access";
 import { memberAppDescriptor, memberApps, shownVersion } from "./registry";
 
 export interface AppInfo {
-  /** Markdown from the live version, or from the latest for the people who run an offline app. */
+  /** Markdown from the live version, or from the latest for the people who work on an offline app. */
   guide: string;
   versions?: { version: number; at: string; by: string }[];
 }
@@ -23,7 +23,7 @@ export async function appInfo(
   const state = await repository.load();
   const member = authorizeMember(state, identity);
   const app = memberApps(state).find((item) => item.id === appId);
-  const runs = app ? managesApp(state, member, app.id) : false;
+  const runs = app ? editsApp(state, member, app.id) : false;
   if (
     !app ||
     !(
@@ -32,8 +32,8 @@ export async function appInfo(
     )
   )
     throw new MembershipError(404, "App not found.");
-  // The guide of the version this person is shown; for the people who run an offline app, the
-  // latest one.
+  // The guide of the version this person is shown; for the owners and editors of an offline app,
+  // the latest one.
   const shown = shownVersion(app, runs) ?? (runs && app.latest ? app.latest : null);
   const guide = shown === null ? "" : ((await repository.version(appId, shown))?.guide ?? "");
   if (!runs) return { guide };

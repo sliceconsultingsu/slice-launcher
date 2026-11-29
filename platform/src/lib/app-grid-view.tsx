@@ -35,9 +35,9 @@ export type AppGridState =
   | { kind: "join" }
   | {
       kind: "ready";
-      /** Every app this person can open or runs, built in or made by a member. */
+      /** Every app this person can open or works on, built in or made by a member. */
       apps: VisibleApp[];
-      /** For an owner: member apps whose managers asked to make them Public. */
+      /** For a Slice admin: member apps whose owners asked to make them Public. */
       waiting?: { id: string; name: string; by: string }[];
       /** Whether members can make their own apps: true while member apps are switched on. */
       canMake?: boolean;

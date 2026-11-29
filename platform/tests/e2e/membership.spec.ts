@@ -56,7 +56,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await accessible(member);
 
     await owner.getByRole("button", { name: "Continue", exact: true }).click();
-    await expect(owner.getByLabel("Your organization role")).toHaveText("Admin (owner)");
+    await expect(owner.getByLabel("Your organization role")).toHaveText("Slice admin");
     await accessible(owner);
     await owner.screenshot({ path: test.info().outputPath("owner-desktop.png"), fullPage: true });
     await owner.setViewportSize({ width: 390, height: 844 });

@@ -96,6 +96,28 @@ describe("what the app's page in the launcher shows", () => {
     expect(await appInfo(who("owner"), repository, "notes")).toHaveProperty("versions");
   });
 
+  it("gives an editor the versions too, and the preview's guide", async () => {
+    const { repository, save } = await setup();
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["sam-member"],
+      people: [{ memberId: "max-member", powers: [] }],
+    });
+    const apps = new MemberApps({
+      repository,
+      files: memoryFiles(),
+      origin: "https://slice.example",
+    });
+    await apps.publish(who("sam"), "notes", bundle("# Preview guide"), { preview: true });
+    const told = await appInfo(who("sam"), repository, "notes");
+    expect(told.guide).toBe("# Preview guide");
+    expect(told.versions!.map((item) => item.version)).toEqual([3, 2, 1]);
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
+  });
+
   it("gives someone on the app the live version's guide and nothing else", async () => {
     const { repository, save } = await setup();
     expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });

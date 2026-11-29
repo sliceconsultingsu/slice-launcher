@@ -26,14 +26,21 @@ export interface BuildApp {
   line: string;
   /** Its own address, or null while member apps are off. */
   address: string | null;
-  /** The version only the people who run it are shown, if there is one. */
+  /** The version only its owners and editors are shown, if there is one. */
   preview: number | null;
   /**
-   * The version the people who run it are looking at: its preview, else what is live, else the
+   * The version its owners and editors are looking at: its preview, else what is live, else the
    * latest one while it is offline. Null before the first publish.
    */
   shown: number | null;
   brief: AppBrief | null;
+  /** Whether this person may share it, which only an owner may. */
+  canShare: boolean;
+  /**
+   * Whether this person may put a version live now. An editor may once something is live; only an
+   * owner puts an app live while nothing is.
+   */
+  canGoLive: boolean;
 }
 
 export const STAGE_LABEL: Record<Stage, string> = {
@@ -51,6 +58,9 @@ export const STAGE_BADGE: Record<Stage, string> = {
   offline: "",
 };
 
+/** An editor may choose which version is live, but only an owner puts one live when none is. */
+const canGoLive = (view: AppView) => view.canManage || view.member!.manage!.liveVersion !== null;
+
 function standing(view: AppView): { stage: Stage; line: string } {
   const manage = view.member!.manage!;
   if (manage.latest === 0)
@@ -60,20 +70,22 @@ function standing(view: AppView): { stage: Stage; line: string } {
       stage: "preview",
       line:
         manage.liveVersion === null
-          ? `Version ${manage.preview} is a preview only the people who run it can see.`
+          ? `Version ${manage.preview} is a preview only its owners and editors can see.${canGoLive(view) ? "" : " An owner makes it live."}`
           : `Version ${manage.preview} is a preview. Everyone else still gets version ${manage.liveVersion}.`,
     };
   if (manage.liveVersion === null)
     return { stage: "offline", line: "Offline. Nobody can open it." };
-  const others = view.settings?.people.length ?? 0;
+  const live = `Version ${manage.liveVersion} is live`;
+  if (view.visibility === "public") return { stage: "live", line: `${live} for every member.` };
+  // Who a private app is shared with is told only to its owners.
+  if (!view.settings) return { stage: "live", line: `${live}.` };
+  const viewers = view.settings.people.length;
   return {
     stage: "live",
     line:
-      view.visibility === "public"
-        ? `Version ${manage.liveVersion} is live for every member.`
-        : others === 0
-          ? `Version ${manage.liveVersion} is live, and private to the people who run it.`
-          : `Version ${manage.liveVersion} is live, shared with ${others} ${others === 1 ? "person" : "people"}.`,
+      viewers === 0
+        ? `${live}, and private to its owners and editors.`
+        : `${live}, shared with ${viewers} ${viewers === 1 ? "person" : "people"}.`,
   };
 }
 
@@ -88,12 +100,14 @@ function buildApp(view: View, app: AppView): BuildApp {
     preview: manage.preview,
     shown: manage.preview ?? manage.liveVersion ?? (manage.latest > 0 ? manage.latest : null),
     brief: manage.brief,
+    canShare: app.canManage,
+    canGoLive: canGoLive(app),
   };
 }
 
 /**
- * One app for its workspace, for anyone who runs it: the people named on it and Slice's owners.
- * Null for an app this person does not run, which is answered like one that does not exist.
+ * One app for its workspace, for anyone who may edit it: its owners and editors, and Slice's
+ * admins. Null for any other app, which is answered like one that does not exist.
  */
 export function workspaceApp(view: View, id: string): BuildApp | null {
   const app = view.apps.find((item) => item.id === id && item.member?.manage);
@@ -103,7 +117,7 @@ export function workspaceApp(view: View, id: string): BuildApp | null {
 const AUDIENCE_SAID: Record<AppBrief["audience"], string> = {
   me: "just me",
   team: "my project team",
-  everyone: "every member of Slice, which needs the Slice owner's OK",
+  everyone: "every member of Slice, which needs a Slice admin's OK",
 };
 
 /**

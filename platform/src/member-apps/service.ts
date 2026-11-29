@@ -1,7 +1,7 @@
 // What a member's connected AI can do with member apps: create one, publish a version, and ask
 // where things stand. Every call starts from current membership, and every change goes through
 // the same commands and history as a change made in the launcher.
-import { settingsFor, managesApp } from "../membership/app-access";
+import { editsApp, managesApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type { Identity, MemberApp, State, VersionRecord } from "../membership/contracts";
 import { applyCommand } from "../membership/domain";
@@ -53,7 +53,7 @@ const SERVER_TYPE = "text/javascript; charset=utf-8";
 export const MAX_READ_BYTES = 300_000;
 
 /**
- * The version the people who run an app are looking at: its preview, else what is live, else the
+ * The version an app's owners and editors are looking at: its preview, else what is live, else the
  * latest one while it is offline. Null before the first publish.
  */
 const current = (app: MemberApp) => shownVersion(app, true) ?? (app.latest > 0 ? app.latest : null);
@@ -125,7 +125,7 @@ export class MemberApps {
     );
   }
 
-  /** Reserves the ID and records the caller as the app's first manager. */
+  /** Reserves the ID and records the caller as the app's first owner. */
   async create(identity: Identity, input: { id: string; name: string; description: string }) {
     const state = await this.load(identity);
     await this.pace(state, identity, "memberapp.create", CREATES_PER_DAY, 86400_000);
@@ -187,7 +187,7 @@ export class MemberApps {
         },
         stamp,
       );
-    // Refuses anyone who does not run the app, and anything invalid, before Cloudflare is asked
+    // Refuses anyone who may not change the app, and anything invalid, before Cloudflare is asked
     // for anything.
     apply(null);
     const before = this.find(state, id);
@@ -255,12 +255,12 @@ export class MemberApps {
     };
   }
 
-  /** An app and the version its runners are looking at, for someone who runs it. */
+  /** An app and the version its owners and editors are looking at, for one of them. */
   private async opened(identity: Identity, id: string) {
     const state = await this.load(identity);
     const app = this.find(state, id);
-    if (!managesApp(state, authorizeMember(state, identity), id))
-      throw new MembershipError(403, "Only the people who run this app can see its files.");
+    if (!editsApp(state, authorizeMember(state, identity), id))
+      throw new MembershipError(403, "Only this app's owners and editors can see its files.");
     const version = current(app);
     const record = version === null ? null : await this.deps.repository.version(id, version);
     return { state, app, record };
@@ -278,7 +278,7 @@ export class MemberApps {
   }
 
   /**
-   * The files of the version the people who run an app are looking at, and the text of the ones
+   * The files of the version an app's owners and editors are looking at, and the text of the ones
    * asked for: by path, or "changed" for those a person changed by hand since an AI last
    * published. `most` is how many bytes of text one answer may carry.
    */
@@ -411,13 +411,13 @@ export class MemberApps {
 
   /**
    * A one-time address the member's AI can send the app's files to from a terminal, for an app
-   * too large for a tool call. Only for the people who run the app.
+   * too large for a tool call. Only for the app's owners and editors.
    */
   async upload(identity: Identity, id: string, options: { preview?: boolean } = {}) {
     const state = await this.load(identity);
     const app = this.find(state, id);
-    if (!managesApp(state, authorizeMember(state, identity), app.id))
-      throw new MembershipError(403, "Only the people who run this app can change it.");
+    if (!editsApp(state, authorizeMember(state, identity), app.id))
+      throw new MembershipError(403, "Only this app's owners and editors can change it.");
     if (!this.deps.startUpload)
       throw new MembershipError(503, "Upload addresses are not available just now.");
     const token = await this.deps.startUpload(identity, id, options.preview === true);
@@ -443,21 +443,23 @@ export class MemberApps {
     return this.summary(this.find(mutation.state, id));
   }
 
-  /** Where one app stands, for the people who run it. */
+  /** Where one app stands, for its owners and editors. */
   async status(identity: Identity, id: string) {
     const state = await this.load(identity);
     const app = this.find(state, id);
-    if (!managesApp(state, authorizeMember(state, identity), id))
-      throw new MembershipError(403, "Only the people who run this app can see its status.");
+    const member = authorizeMember(state, identity);
+    if (!editsApp(state, member, id))
+      throw new MembershipError(403, "Only this app's owners and editors can see its status.");
     const settings = settingsFor(state, id);
     const last = app.latest ? await this.deps.repository.version(id, app.latest) : null;
     return {
       ...this.summary(app),
+      yourRole: managesApp(state, member, id) ? "owner" : "editor",
       liveVersion: app.live,
       previewVersion: app.preview ?? null,
       latestVersion: app.latest,
       visibility: settings.visibility,
-      waitingForOwner: app.publicRequestedBy !== null,
+      waitingForAdmin: app.publicRequestedBy !== null,
       people: settings.people.length,
       lastPublished: last
         ? {
@@ -469,15 +471,18 @@ export class MemberApps {
     };
   }
 
-  /** The member apps the caller runs, and how many more they can create (null: no limit). */
+  /** The member apps the caller owns or edits, and how many more they can create (null: no limit). */
   async list(identity: Identity) {
     const state = await this.load(identity);
     const member = authorizeMember(state, identity);
     const existing = memberApps(state);
     return {
       apps: existing
-        .filter((app) => managesApp(state, member, app.id))
-        .map((app) => this.summary(app)),
+        .filter((app) => editsApp(state, member, app.id))
+        .map((app) => ({
+          ...this.summary(app),
+          yourRole: managesApp(state, member, app.id) ? "owner" : "editor",
+        })),
       canCreate: member.owner
         ? null
         : Math.max(0, APP_LIMIT - existing.filter((app) => app.createdBy === member.id).length),

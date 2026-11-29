@@ -298,7 +298,7 @@ it("keeps an app's settings across a save and reload", async () => {
   await repo.commit(before, saved);
   const after = await repo.load();
   expect(after.apps).toEqual([
-    { id: "alumni", visibility: "public", managers: ["owner-member"], people: [] },
+    { id: "alumni", visibility: "public", managers: ["owner-member"], editors: [], people: [] },
   ]);
   expect((await repo.history()).filter((entry) => entry.action === "app.update")).toMatchObject([
     { id: "app-one", targetId: "alumni", before: null },
@@ -341,7 +341,7 @@ it("refuses the second of two saves made from the same starting point", async ()
   await repo.commit(before, first);
   await expect(repo.commit(before, second)).rejects.toMatchObject({ status: 409 });
   expect((await repo.load()).apps).toEqual([
-    { id: "alumni", visibility: "public", managers: [], people: [] },
+    { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
   ]);
 });
 

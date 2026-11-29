@@ -8,7 +8,7 @@ export type SectionId = "yours" | "firmwide" | "shared";
 export type VisibleApp = {
   app: LauncherApp;
   isPrivate: boolean;
-  /** Whether this person runs the app, so is offered its settings. */
+  /** Whether this person may do what an owner of the app does, so is offered its settings. */
   canManage: boolean;
   section: SectionId;
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */
@@ -27,12 +27,12 @@ export const SECTIONS: readonly { id: SectionId; title: string }[] = [
 ];
 
 /**
- * Where an app a member made belongs for one person: with their own apps when they are one of the
- * people who run it, otherwise with the firm's apps when it is open to everyone, otherwise with
- * the apps someone shared with them.
+ * Where an app a member made belongs for one person: with their own apps when they are one of its
+ * owners, otherwise with the firm's apps when it is open to everyone, otherwise with the apps
+ * someone shared with them, as an editor or a viewer.
  */
-export function memberSection(view: AppView, memberId: string): SectionId {
-  if (view.settings?.managers.includes(memberId)) return "yours";
+export function memberSection(view: AppView): SectionId {
+  if (view.role === "owner") return "yours";
   return view.visibility === "public" ? "firmwide" : "shared";
 }
 

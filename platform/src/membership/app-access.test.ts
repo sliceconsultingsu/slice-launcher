@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppDescriptor } from "../platform/contracts";
-import { appPermissions, managesApp, settingsFor } from "./app-access";
+import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
 import type { AppSettings, Member, State } from "./contracts";
 import { effectivePermissions } from "./domain";
 
@@ -54,6 +54,7 @@ const settings = (overrides: Partial<AppSettings> = {}): AppSettings => ({
   id: "notes",
   visibility: "private",
   managers: [],
+  editors: [],
   people: [],
   ...overrides,
 });
@@ -159,6 +160,97 @@ describe("who runs an app", () => {
   it("gives a suspended owner no say over an app", () => {
     const olu = member("olu", { owner: true, status: "suspended" });
     expect(managesApp(state([], [olu]), olu, "notes")).toBe(false);
+  });
+});
+
+describe("the three roles on an app", () => {
+  it("says what a person is named as, and nothing for someone who is not named", () => {
+    const [olu, max, eve, ana, sam] = [
+      member("olu", { owner: true }),
+      member("max"),
+      member("eve"),
+      member("ana"),
+      member("sam"),
+    ];
+    const s = state(
+      [
+        settings({
+          visibility: "public",
+          managers: ["max"],
+          editors: ["eve"],
+          people: [{ memberId: "ana", powers: [] }],
+        }),
+      ],
+      [olu, max, eve, ana, sam],
+    );
+    expect(roleOn(s, max, "notes")).toBe("owner");
+    expect(roleOn(s, eve, "notes")).toBe("editor");
+    expect(roleOn(s, ana, "notes")).toBe("viewer");
+    // Sam opens it because it is Public, and a Slice admin manages it, but neither is named.
+    expect(roleOn(s, sam, "notes")).toBeNull();
+    expect(roleOn(s, olu, "notes")).toBeNull();
+    expect(roleOn(s, max, "ledger")).toBeNull();
+  });
+
+  it("lets an editor change the app but not manage it, with every power it has", () => {
+    const eve = member("eve");
+    const s = state([settings({ editors: ["eve"] })], [eve]);
+    expect(editsApp(s, eve, "notes")).toBe(true);
+    expect(managesApp(s, eve, "notes")).toBe(false);
+    expect(editsApp(s, eve, "ledger")).toBe(false);
+    // Someone who can change the code could give themselves any power, so they hold them all.
+    expect(appOnly(effectivePermissions(s, eve, catalog))).toEqual([
+      "app.notes.admin",
+      "app.notes.open",
+      "app.notes.read",
+    ]);
+  });
+
+  it("counts everyone who manages an app as able to edit it, and no viewer", () => {
+    const [olu, max, ana] = [member("olu", { owner: true }), member("max"), member("ana")];
+    const s = state(
+      [settings({ managers: ["max"], people: [{ memberId: "ana", powers: ["admin"] }] })],
+      [olu, max, ana],
+    );
+    expect(editsApp(s, max, "notes")).toBe(true);
+    expect(editsApp(s, olu, "notes")).toBe(true);
+    expect(editsApp(s, ana, "notes")).toBe(false);
+  });
+
+  it("gives someone listed more than once the highest of their roles", () => {
+    const [max, eve] = [member("max"), member("eve")];
+    const s = state(
+      [
+        settings({
+          managers: ["max"],
+          editors: ["max", "eve"],
+          people: [
+            { memberId: "max", powers: [] },
+            { memberId: "eve", powers: [] },
+          ],
+        }),
+      ],
+      [max, eve],
+    );
+    expect(roleOn(s, max, "notes")).toBe("owner");
+    expect(roleOn(s, eve, "notes")).toBe("editor");
+  });
+
+  it("finds no editors in settings saved before editors existed", () => {
+    const eve = member("eve");
+    const old = { id: "notes", visibility: "private" as const, managers: [], people: [] };
+    const s = state([old], [eve]);
+    expect(settingsFor(s, "notes").editors).toEqual([]);
+    expect(editsApp(s, eve, "notes")).toBe(false);
+    expect(roleOn(s, eve, "notes")).toBeNull();
+  });
+
+  it.each(["pending", "invited", "suspended"] as const)("gives a %s editor nothing", (status) => {
+    const eve = member("eve", { status });
+    const s = state([settings({ editors: ["eve"] })], [eve]);
+    expect(roleOn(s, eve, "notes")).toBeNull();
+    expect(editsApp(s, eve, "notes")).toBe(false);
+    expect(effectivePermissions(s, eve, catalog)).toEqual([]);
   });
 });
 

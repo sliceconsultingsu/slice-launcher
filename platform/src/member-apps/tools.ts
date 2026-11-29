@@ -16,7 +16,7 @@ const GUIDE = `Read this first when a member asks for an app. It returns the bui
 
 const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id" (and with "replaces" if the member changed the app by hand), to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
 
-const CREATE = `Create a new Slice app for the signed-in member, who becomes the person who runs it. Call this once, before publishing, unless the member gives you the ID of an app they already started on Slice with the launcher's plus button: that app exists, so publish to it instead. The app is private to them until they share it from the launcher; you cannot share it for them.
+const CREATE = `Create a new Slice app for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of an app they already started on Slice with the launcher's plus button: that app exists, so publish to it instead. The app is private to them until they share it from the launcher; you cannot share it for them.
 
 The ID is permanent and becomes the app's address (https://<id>.<Slice's host>): 3 to 32 lower-case letters, digits and single hyphens, starting with a letter. Ask the member what to call the app if they have not said. Then call slice_app_publish.
 
@@ -27,15 +27,17 @@ const SCREENS_ONLY = `- Screens only: HTML, CSS, JavaScript and images, sent her
 const WITH_SERVER = `- Screens (HTML, CSS, JavaScript and images, sent here as files) and, when the app needs to save or share data, server code: one extra file named worker.js.
 - worker.js is an ES module: export default { async fetch(request, env) { ... } }. It answers every address under /api/; the launcher answers everything else from the app's files. Pages call it with fetch("/api/...").
 - env.DB is the app's own database, and the only thing worker.js can reach. It is SQLite (Cloudflare D1): await env.DB.prepare("SELECT ... WHERE id = ?").bind(id).all(), .first() or .run(). It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS before using them, and keep existing data working when you change them.
-- Every request to worker.js carries who is asking, set by the launcher: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager ("true" or "false") and X-Slice-Powers (comma-separated). Trust these and nothing else; there are no cookies. Decide in worker.js who may read or change what, and check it there, not only on the page.
+- Every request to worker.js carries who is asking, set by the launcher: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager ("true" for the app's owners and editors, otherwise "false") and X-Slice-Powers (comma-separated). Trust these and nothing else; there are no cookies. Decide in worker.js who may read or change what, and check it there, not only on the page.
 - worker.js cannot call any other service (fetch to another address is refused), holds no secrets, gets 50 ms of processing per request, and receives at most 1 MB per request. Changes (POST, PUT, DELETE) are accepted only from the app's own pages.
 - An app with nothing to save needs no worker.js. Do not use localStorage as if it were shared storage.`;
 
 const publish = (
   server: boolean,
-) => `Publish a version of an app the member runs. It goes live at once, at the app's own address, for the people the member has shared it with. Every version is kept, and publishing again replaces what is live.
+) => `Publish a version of an app the member owns or edits. It goes live at once, at the app's own address, for the people it is shared with. Every version is kept, and publishing again replaces what is live.
 
-Prefer "preview": true while the member is still deciding. A preview is shown only to the people who run the app, at the same address; everyone else keeps what is live (or sees nothing, if nothing is live yet). Ask the member to open the app from the launcher and try it, then publish again without "preview", or have them choose "Make it live" there.
+An editor can replace what is live, but only an owner can put an app live while nothing is: before its first version has gone live, or after an owner took it offline. A publish from an editor is then refused unless it is a preview, and an owner makes it live.
+
+Prefer "preview": true while the member is still deciding. A preview is shown only to the app's owners and editors, at the same address; everyone else keeps what is live (or sees nothing, if nothing is live yet). Ask the member to open the app from the launcher and try it, then publish again without "preview", or have them choose "Make it live" there.
 
 What an app is, in this release:
 ${server ? WITH_SERVER : SCREENS_ONLY}
@@ -43,8 +45,8 @@ ${server ? WITH_SERVER : SCREENS_ONLY}
 - Allowed file types: html, css, js, mjs, json, txt, md, csv, svg, png, jpg, jpeg, gif, webp, ico, woff2. Send text files as "text" and images or fonts as "base64".
 - Limits: 50 files, 512 KB per file, 1 MB in total.
 - Pages can load, call and post only to the app's own address. Nothing from other sites works: no CDN scripts, web fonts, outside images or outside APIs. Put everything the app needs in its files.
-- Only signed-in Slice members the member has shared the app with can open it. A page can fetch "/__slice/me" to learn who is using it: { id, name, manager, powers }. It never gets an email address.
-- "powers" are optional extra abilities the member can give to named people on the app's page (for example { "id": "edit", "label": "Edit entries" }); they appear in /__slice/me.
+- Only signed-in Slice members the member has shared the app with can open it. A page can fetch "/__slice/me" to learn who is using it: { id, name, manager, powers }, where "manager" is true for the app's owners and editors. It never gets an email address.
+- "powers" are optional extra abilities an owner can give to named viewers in the app's Settings (for example { "id": "edit", "label": "Edit entries" }); they appear in /__slice/me.
 
 The member can also change the app's text files by hand on Slice, under Code. A publish over a version they changed is refused until you have read it with slice_app_files and sent its number as "replaces"; keep their changes in what you publish.
 
@@ -52,11 +54,11 @@ The member can also change the app's text files by hand on Slice, under Code. A 
 
 slice_app_guide has a starter app and the way to work with the member; read it before the first publish.`;
 
-const STATUS = `Where one app stands, for the member who runs it: whether it is live, its address, its versions, who it is shared with in numbers, and whether it is waiting for the Slice owner's OK to be shown to every member.`;
+const STATUS = `Where one app stands, for a member who owns or edits it: whether they are its owner or an editor, whether it is live, its address, its versions, who it is shared with in numbers, and whether it is waiting for a Slice admin's OK to be shown to every member.`;
 
-const FILES = `The files of an app the member runs, as the people who run it see it now. The member can change an app's text files by hand on Slice, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
+const FILES = `The files of an app the member owns or edits, as its owners and editors see it now. The member can change an app's text files by hand on Slice, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
 
-const LIST = `The Slice apps the signed-in member runs, with their addresses, and how many more they can create.`;
+const LIST = `The Slice apps the signed-in member owns or edits, with their addresses and whether the member is an owner or an editor of each, and how many more they can create.`;
 
 const file = z
   .object({
@@ -104,7 +106,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
       description: UPLOAD,
       inputSchema: z
         .object({
-          id: z.string().describe("The ID of an app the member runs."),
+          id: z.string().describe("The ID of an app the member owns or edits."),
           preview: z.boolean().optional().describe("true: publish what is sent as a preview."),
         })
         .strict(),
@@ -133,7 +135,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
       description: publish(service.serverEnabled),
       inputSchema: z
         .object({
-          id: z.string().describe("The ID of an app the member runs."),
+          id: z.string().describe("The ID of an app the member owns or edits."),
           name: z.string(),
           description: z.string(),
           guide: z.string().describe(`Markdown, up to ${MAX_GUIDE} characters.`),
@@ -151,7 +153,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
             .boolean()
             .optional()
             .describe(
-              "true: store this version as a preview. Only the people who run the app see it; everyone else keeps what is live.",
+              "true: store this version as a preview. Only the app's owners and editors see it; everyone else keeps what is live.",
             ),
         })
         .strict(),
@@ -166,7 +168,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
       description: FILES,
       inputSchema: z
         .object({
-          id: z.string().describe("The ID of an app the member runs."),
+          id: z.string().describe("The ID of an app the member owns or edits."),
           paths: z
             .array(z.string())
             .max(50)

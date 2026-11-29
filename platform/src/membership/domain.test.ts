@@ -112,7 +112,7 @@ describe("membership authorization", () => {
         deny: [],
         owner: false,
       }),
-    ).toThrow(/owner/i);
+    ).toThrow(/Keep at least one active Slice admin/);
   });
   it("rejects self escalation, delegation above authority, and own-role editing", () => {
     let s = run(setup(), {
@@ -267,7 +267,7 @@ describe("membership mutation rejection invariants", () => {
     const joined = enroll(s, person, meta).state;
     expect(() => run(joined, { ...update, status: "invited" })).toThrow(/already signed in/);
     expect(() => run(joined, { ...update, status: "pending", owner: true })).toThrow(
-      /owner must be active/,
+      /A Slice admin must be active/,
     );
     expect(() =>
       enroll(s, { email: "invalid", subject: "person", emailManaged: true }, meta),
@@ -366,7 +366,7 @@ describe("removing a member", () => {
   it("lets only an owner remove an owner, and nobody remove access beyond their own", () => {
     let s = withManager();
     expect(() => run(s, remove(idOf(s, ownerIdentity.subject)), person.subject)).toThrow(
-      /Only an owner/,
+      /Only a Slice admin/,
     );
     // The other person now holds activity access, which the manager does not.
     s = run(s, {

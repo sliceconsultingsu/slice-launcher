@@ -176,7 +176,7 @@ export function MemberEditor({
         <p>
           Organization role: <strong>{organizationRole(member, effective)}</strong>
         </p>
-        {locked && <p className="notice">An owner must make changes to this member.</p>}
+        {locked && <p className="notice">A Slice admin must make changes to this member.</p>}
         <label>
           Status
           <select name="status" defaultValue={member.status}>
@@ -203,13 +203,13 @@ export function MemberEditor({
         {view.me.owner && (
           <label className="check-label">
             <input type="checkbox" name="owner" defaultChecked={member.owner} />
-            <span>Organization owner</span>
+            <span>Slice admin</span>
           </label>
         )}
         {member.owner ? (
           <p className="field-note">
-            Owners have full admin access. The base level and individual overrides do not limit an
-            active owner. At least one active owner must remain.
+            Slice admins have full access, and manage every app. The base level and individual
+            overrides do not limit an active admin. At least one active admin must remain.
           </p>
         ) : (
           <>
@@ -315,7 +315,7 @@ export function LevelEditor({
     >
       <fieldset disabled={busy || locked}>
         <legend>{level ? "Edit access level" : "Create access level"}</legend>
-        {locked && <p className="notice">An owner must change your assigned access level.</p>}
+        {locked && <p className="notice">A Slice admin must change your assigned access level.</p>}
         <label>
           Name
           <input name="name" defaultValue={level?.name ?? ""} required maxLength={80} />

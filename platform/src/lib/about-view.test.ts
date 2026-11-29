@@ -17,10 +17,11 @@ const app: LauncherApp = {
     { id: "refresh.run", label: "Run the refresh" },
   ],
 };
-const settings: AppSettings = {
+const settings: AppSettings & { editors: string[] } = {
   id: "alumni",
   visibility: "private",
   managers: ["max"],
+  editors: [],
   people: [
     { memberId: "ana", powers: ["admin"] },
     { memberId: "ivy-hidden", powers: [] },
@@ -57,6 +58,8 @@ function view(told: Partial<AppView>, status: View["me"]["status"] = "active"): 
         id: "alumni",
         canOpen: true,
         canManage: false,
+        canEdit: told.canManage ?? false,
+        role: told.canManage ? "owner" : "viewer",
         visibility: "private",
         managers: ["Max Example"],
         ...told,
@@ -108,13 +111,13 @@ describe("the app page", () => {
     expect(html).not.toContain("Manage this app");
   });
 
-  it("names the Slice owner when nobody runs the app", () => {
-    expect(loaded({ canOpen: false, managers: [] })).toContain("Ask the Slice owner for access.");
+  it("names a Slice admin when the app has no owner", () => {
+    expect(loaded({ canOpen: false, managers: [] })).toContain("Ask a Slice admin for access.");
   });
 
-  it("shows a member the guide, who runs the app and the way in, but no settings", () => {
+  it("shows a member the guide, who owns the app and the way in, but no settings", () => {
     const html = loaded({});
-    expect(html).toContain("Private · Run by Max Example");
+    expect(html).toContain("Private · Owned by Max Example");
     expect(html).toContain("How to use the alumni directory.");
     expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Open/);
     expect(html).toContain("Work in progress");
@@ -122,7 +125,7 @@ describe("the app page", () => {
     expect(html).not.toContain("Save changes");
   });
 
-  it("shows the people who run the app its settings below the guide", () => {
+  it("shows the app's owners its settings below the guide", () => {
     const html = loaded({ canManage: true, settings });
     expect(html.indexOf("How to use")).toBeLessThan(html.indexOf("Manage this app"));
     const choice = (value: string) =>
@@ -131,12 +134,24 @@ describe("the app page", () => {
     expect(choice("public")).not.toContain("checked");
     expect(html).toContain("Every active member of Slice");
     expect(html).toContain("Only the people you add below");
-    // Each person, with a tick box for each extra power and none for what comes with access.
-    expect(html).toContain("Ana Example");
-    expect(html).toContain("Manage alumni data");
-    expect(html).toContain("Run the refresh");
+    // Each person once, by name, with their role. A built-in app has no code to change on Slice,
+    // so nobody can be made its editor.
+    const row = (name: string) =>
+      html.match(/<li>.*?<\/li>/g)!.find((item) => item.includes(`manage-name">${name}<`))!;
+    expect(html.match(/<li>/g)).toHaveLength(3);
+    expect(row("Max Example")).toContain('<option value="owner" selected="">Owner</option>');
+    expect(row("Ana Example")).toContain('<option value="viewer" selected="">Viewer</option>');
+    expect(row("Ana Example")).toContain("Role for Ana Example");
+    expect(html).not.toContain('value="editor"');
+    expect(html).not.toContain("<dt>Editor</dt>");
+    expect(html).toContain("<dt>Owner</dt><dd>Also changes these settings. Slice");
+    // A viewer has a tick box for each extra power, and none for what comes with access; an
+    // owner holds them all, so has none.
+    expect(row("Ana Example")).toContain("Manage alumni data");
+    expect(row("Ana Example")).toContain("Run the refresh");
+    expect(row("Max Example")).not.toContain("checkbox");
     expect(html).not.toContain("Browse alumni");
-    // Someone the manager cannot see in the member list is never shown by ID.
+    // Someone the owner cannot see in the member list is never shown by ID.
     expect(html).toContain("Invited member");
     expect(html).not.toContain("ivy-hidden");
     // Only people not already listed are offered.
@@ -145,9 +160,9 @@ describe("the app page", () => {
     expect(html).not.toContain("@");
   });
 
-  it("says a public app is run by the Slice owner when it has no manager", () => {
+  it("says a public app is managed by Slice's admins when it has no owner", () => {
     expect(loaded({ visibility: "public", managers: [] })).toContain(
-      "Public · Run by the Slice owner",
+      "Public · Managed by Slice&#x27;s admins",
     );
   });
 

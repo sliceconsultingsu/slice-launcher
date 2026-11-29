@@ -20,9 +20,17 @@ const app = (managing: Partial<typeof manage> = {}): AppView => ({
   id: "kickoff",
   canOpen: true,
   canManage: true,
+  canEdit: true,
+  role: "owner",
   visibility: "private",
   managers: ["Ana Example"],
-  settings: { id: "kickoff", visibility: "private", managers: ["ana"], people: [] },
+  settings: {
+    id: "kickoff",
+    visibility: "private",
+    managers: ["ana"],
+    editors: [],
+    people: [],
+  },
   member: {
     name: "Kickoff checklist",
     description: "A checklist for kicking off a client project.",
@@ -90,6 +98,18 @@ const page = (load: BuildLoad, props: Props = {}) =>
 const shown = (managing: Partial<typeof manage>, props: Props = {}) =>
   page({ kind: "loaded", view: view([app(managing)]) }, props);
 const LIVE_BUTTON = /<button[^>]*>Make it live<\/button>/;
+/** The same app as someone named as its editor is told about it. */
+const edited = (managing: Partial<typeof manage>, props: Props = {}) => {
+  const item = app(managing);
+  delete item.settings;
+  return page(
+    {
+      kind: "loaded",
+      view: view([{ ...item, canManage: false, role: "editor" }]),
+    },
+    props,
+  );
+};
 const open: Texts = { "index.html": { saved: "<h1>Kickoff</h1>", now: "<h1>Kickoff</h1>" } };
 const coding = { codeOpen: true, files: files(), open: "index.html", texts: open };
 
@@ -117,6 +137,27 @@ describe("an app's workspace", () => {
     expect(html).toMatch(LIVE_BUTTON);
     expect(html).toContain(">Share</button>");
     expect(html).toContain('aria-label="More for Kickoff checklist"');
+  });
+
+  it("gives an editor the app and its code, with no way to share it", () => {
+    const html = edited({ latest: 3, preview: 3, liveVersion: 2 });
+    expect(html).toContain("<h1>Kickoff checklist</h1>");
+    expect(html).toContain('src="https://kickoff.slice.example"');
+    expect(html).toContain('aria-controls="build-code">Code</button>');
+    // They choose which version is live once something is.
+    expect(html).toMatch(LIVE_BUTTON);
+    expect(html).not.toContain(">Share</button>");
+  });
+
+  it("leaves putting an app live to an owner while nothing is live", () => {
+    const html = edited({ latest: 1, preview: 1 });
+    expect(html).toContain("An owner makes it live.");
+    expect(html).not.toMatch(LIVE_BUTTON);
+    expect(html).not.toContain(">Share</button>");
+    // An owner, looking at the same preview, is offered both.
+    const owned = shown({ latest: 1, preview: 1 });
+    expect(owned).toMatch(LIVE_BUTTON);
+    expect(owned).toContain(">Share</button>");
   });
 
   it("opens the code in a panel beside the app, with the first screen open", () => {
@@ -171,7 +212,8 @@ describe("an app's workspace", () => {
     expect(after).toContain('type="submit">Save as preview');
     expect(after).toContain("2 files changed and not saved.");
     expect(after).toContain("index.html: the first screen (changed, not saved)</option>");
-    expect(after).toContain("only the people who run Kickoff checklist see");
+    expect(after).toContain("only the owners and editors of Kickoff checklist see");
+    expect(after).toContain("until you choose Make it live.");
     const one = shown(
       { latest: 3, liveVersion: 3 },
       { ...coding, texts: { "index.html": { saved: "a", now: "b" } } },

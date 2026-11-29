@@ -6,9 +6,11 @@ export function organizationRole(
   permissions: readonly string[],
 ) {
   if (member.status !== "active") return "No organization access";
-  if (member.owner) return "Admin (owner)";
+  // "Owner" on screen means an owner of one app. The person with every permission across Slice
+  // is a Slice admin, and someone given members or levels to manage is told which kind they are.
+  if (member.owner) return "Slice admin";
   if (permissions.includes("members.manage") || permissions.includes("levels.manage"))
-    return "Admin";
+    return "Membership admin";
   if (permissions.includes("audit.read")) return "Activity reviewer";
   return "Member";
 }

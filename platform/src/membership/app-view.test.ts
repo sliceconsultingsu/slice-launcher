@@ -60,10 +60,18 @@ describe("what each person is told about an app", () => {
       id: "alumni",
       canOpen: false,
       canManage: false,
+      canEdit: false,
+      role: null,
       visibility: "private",
       managers: [],
     });
-    expect(alumni(state, "owner")).toMatchObject({ canOpen: true, canManage: true });
+    // A Slice admin manages every app without being named on it.
+    expect(alumni(state, "owner")).toMatchObject({
+      canOpen: true,
+      canManage: true,
+      canEdit: true,
+      role: null,
+    });
   });
 
   it("tells a member they can open an app they were added to, and who runs it", () => {
@@ -77,6 +85,8 @@ describe("what each person is told about an app", () => {
       id: "alumni",
       canOpen: true,
       canManage: false,
+      canEdit: false,
+      role: "viewer",
       visibility: "private",
       managers: ["max Example"],
     });
@@ -92,9 +102,17 @@ describe("what each person is told about an app", () => {
       id: "alumni",
       canOpen: true,
       canManage: true,
+      canEdit: true,
+      role: "owner",
       visibility: "private",
       managers: ["max Example"],
-      settings: { id: "alumni", visibility: "private", managers: [ids.max], people: [] },
+      settings: {
+        id: "alumni",
+        visibility: "private",
+        managers: [ids.max],
+        editors: [],
+        people: [],
+      },
     });
     // The owner, Ana and Max are active; Ivy is invited; Pat is pending and counted in neither.
     expect(view.counts).toEqual({ active: 3, invited: 1 });
@@ -108,6 +126,8 @@ describe("what each person is told about an app", () => {
       id: "alumni",
       canOpen: false,
       canManage: false,
+      canEdit: false,
+      role: null,
       visibility: "public",
       managers: [],
     });

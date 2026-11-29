@@ -7,7 +7,7 @@ export interface AppDescriptor {
   description: string;
   /**
    * `withAccess` marks a permission everyone who can open the app holds. The rest are extra
-   * powers the app's managers give to named people. The catalog check only accepts `true`.
+   * powers the app's owners give to named people. The catalog check only accepts `true`.
    */
   permissions: { id: string; label: string; withAccess?: boolean }[];
   /** Shows a "Work in progress" label on the launcher card and guide page. The catalog check
