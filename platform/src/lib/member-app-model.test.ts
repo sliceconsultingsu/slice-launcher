@@ -37,7 +37,7 @@ const builtIn: AppView = {
 
 describe("tiles for apps members made", () => {
   it("links a live app to its own address and to its page in the launcher", () => {
-    const tiles = memberTiles([builtIn, told("notes")], "slice.example");
+    const tiles = memberTiles([builtIn, told("notes")], "slice.example", "me");
     expect(tiles).toHaveLength(1);
     expect(tiles[0]).toMatchObject({
       app: { id: "notes", name: "notes app", description: "About notes" },
@@ -51,6 +51,7 @@ describe("tiles for apps members made", () => {
     const [tile] = memberTiles(
       [told("notes", { member: { name: "Notes", description: "", live: false } })],
       "slice.example",
+      "me",
     );
     expect(tile).toMatchObject({ href: null, unavailable: "Offline" });
   });
@@ -65,14 +66,35 @@ describe("tiles for apps members made", () => {
         manage: { ...manage, liveVersion: null, preview: 1 },
       },
     });
-    expect(memberTiles([draft], "slice.example")[0]).toMatchObject({
+    expect(memberTiles([draft], "slice.example", "me")[0]).toMatchObject({
       href: "https://notes.slice.example",
     });
-    expect(memberTiles([draft], "slice.example")[0]).not.toHaveProperty("unavailable");
+    expect(memberTiles([draft], "slice.example", "me")[0]).not.toHaveProperty("unavailable");
+  });
+
+  it("puts each app on one shelf: yours, the firm's, or shared with you", () => {
+    const mine = { id: "mine", visibility: "private" as const, managers: ["me"], people: [] };
+    const shelf = (view: AppView) => memberTiles([view], "slice.example", "me")[0].section;
+    expect(shelf(told("mine", { canManage: true, settings: mine }))).toBe("yours");
+    // Open to everyone and run by you is still yours.
+    expect(shelf(told("mine", { canManage: true, visibility: "public", settings: mine }))).toBe(
+      "yours",
+    );
+    expect(shelf(told("notes", { visibility: "public" }))).toBe("firmwide");
+    expect(shelf(told("notes"))).toBe("shared");
+    // Someone who may change an app's settings without being one of the people who run it.
+    const theirs = { ...mine, managers: ["ana"] };
+    expect(shelf(told("notes", { canManage: true, settings: theirs }))).toBe("shared");
+  });
+
+  it("says whether the person runs the app, so the card can offer its settings", () => {
+    const tiles = (view: AppView) => memberTiles([view], "slice.example", "me")[0].canManage;
+    expect(tiles(told("notes"))).toBe(false);
+    expect(tiles(told("notes", { canManage: true }))).toBe(true);
   });
 
   it("shows nothing while member apps are switched off", () => {
-    expect(memberTiles([told("notes")], null)).toEqual([]);
+    expect(memberTiles([told("notes")], null, "me")).toEqual([]);
   });
 
   it("sorts by name", () => {
@@ -82,6 +104,7 @@ describe("tiles for apps members made", () => {
         told("a", { member: { name: "apple", description: "", live: true } }),
       ],
       "slice.example",
+      "me",
     );
     expect(tiles.map((tile) => tile.app.name)).toEqual(["apple", "Zebra"]);
   });

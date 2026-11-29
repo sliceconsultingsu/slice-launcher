@@ -1,0 +1,185 @@
+"use client";
+// The pop-ups behind an app card's three dots: Details for everyone who can see the app, and
+// Settings for the people who run it. What is shown follows the membership view; the server
+// enforces access on its own.
+import Markdown, { type Components } from "react-markdown";
+import { CopyField } from "../connect-ai/copy-field";
+import { connectionAddress } from "../connect-ai/instructions";
+import type { AppView, Command, View } from "../membership/contracts";
+import { ManageBody } from "./about-view";
+import { AppDialog } from "./app-dialog";
+import type { AppPopupKind } from "./app-grid-view";
+import type { VisibleApp } from "./app-sections";
+import { getAppUrl } from "./apps";
+import { MemberAppPanel, type MemberAppInfo } from "./member-about-view";
+import { publicRule } from "./member-app-model";
+
+/** What is known about a member app beyond the membership view: its guide and versions. */
+export type MemberInfoLoad = { kind: "loading" } | { kind: "loaded"; info: MemberAppInfo | null };
+
+const names = (list: string[]) =>
+  new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
+
+// The pop-up's own title is the heading above the guide, so the guide's headings start lower.
+const guideHeadings: Components = { h1: "h3", h2: "h3", h3: "h4", h4: "h5" };
+
+/** A guide opens with the app's name as its title; the pop-up already has that as its own. */
+export const withoutTitle = (markdown: string) => markdown.replace(/^\s*# [^\n]*\n*/, "");
+
+function Guide({
+  told,
+  guide,
+  member,
+}: {
+  told: AppView;
+  guide: string | null;
+  member: MemberInfoLoad | null;
+}) {
+  if (told.member && !told.member.live && !told.canManage)
+    return <p>This app is offline. Ask the people who run it when it will be back.</p>;
+  if (member?.kind === "loading") return <p role="status">Loading the guide…</p>;
+  const markdown = member ? (member.info?.guide ?? null) : guide;
+  if (markdown === null) return <p>This app has no guide yet.</p>;
+  return (
+    // Raw HTML is never rendered; react-markdown also strips unsafe link protocols.
+    <Markdown skipHtml components={guideHeadings}>
+      {withoutTitle(markdown)}
+    </Markdown>
+  );
+}
+
+function Details({
+  tile,
+  told,
+  guide,
+  member,
+  address,
+}: {
+  tile: VisibleApp;
+  told: AppView;
+  guide: string | null;
+  member: MemberInfoLoad | null;
+  address: string | null;
+}) {
+  const { app } = tile;
+  const href = tile.href === undefined ? getAppUrl(app) : tile.href;
+  return (
+    <>
+      <p className="app-dialog-lead">{app.description}</p>
+      <p className="about-summary">
+        {told.visibility === "public" ? "Public" : "Private"}
+        {" · "}
+        Run by {told.managers.length ? names(told.managers) : "the Slice owner"}
+      </p>
+      {address && (
+        <p className="field-note">
+          Its address: <a href={address}>{address.replace("https://", "")}</a>
+        </p>
+      )}
+      <article className="guide-content">
+        <Guide told={told} guide={guide} member={member} />
+      </article>
+      <section className="app-dialog-section" aria-labelledby="app-dialog-ai">
+        <h3 id="app-dialog-ai">For your AI</h3>
+        <p>
+          {told.member && told.canManage
+            ? "An AI app connected to Slice can read this app's files and publish changes to it, with the access you have. Give it the app's ID."
+            : "An AI app connected to Slice works with the access you have and no more. When you ask it about this app, give it the app's ID."}
+        </p>
+        <CopyField id="app-dialog-id" label="App ID" value={app.id} buttonLabel="Copy app ID" />
+        <CopyField
+          id="app-dialog-address"
+          label="Slice MCP server address"
+          value={connectionAddress}
+          buttonLabel="Copy server address"
+        />
+        <p className="field-note">
+          Not connected yet? <a href="/connect-ai">Connect your AI</a>.
+        </p>
+      </section>
+      {href && (
+        <p className="app-dialog-actions">
+          <a className="primary-button" href={href}>
+            Open<span className="sr-only"> {app.name}</span>
+          </a>
+        </p>
+      )}
+    </>
+  );
+}
+
+export function AppPopup({
+  kind,
+  tile,
+  told,
+  view,
+  guide,
+  member,
+  address,
+  save,
+  reload,
+  busy = false,
+  notice = "",
+  error = "",
+  onClose,
+}: {
+  kind: AppPopupKind;
+  tile: VisibleApp;
+  told: AppView;
+  view: View;
+  /** A built-in app's guide, as Markdown. */
+  guide: string | null;
+  /** A member app's guide and versions; null for a built-in app. */
+  member: MemberInfoLoad | null;
+  /** A member app's own address. */
+  address: string | null;
+  save: (command: Command) => void;
+  reload: () => void;
+  busy?: boolean;
+  notice?: string;
+  error?: string;
+  onClose: () => void;
+}) {
+  const { app } = tile;
+  if (kind === "details")
+    return (
+      <AppDialog title={app.name} onClose={onClose}>
+        <Details tile={tile} told={told} guide={guide} member={member} address={address} />
+      </AppDialog>
+    );
+  return (
+    <AppDialog title={`Settings for ${app.name}`} onClose={onClose}>
+      {told.settings ? (
+        <ManageBody
+          app={app}
+          view={view}
+          settings={told.settings}
+          save={save}
+          reload={reload}
+          busy={busy}
+          notice={notice}
+          error={error}
+          {...(told.member
+            ? {
+                publicRule: publicRule(told, view.me.owner),
+                publicRequestedBy: told.member.manage?.publicRequestedBy ?? null,
+              }
+            : {})}
+        >
+          {member?.kind === "loading" && <p role="status">Loading versions…</p>}
+          {member?.kind === "loaded" && member.info && (
+            <MemberAppPanel
+              told={told}
+              info={member.info}
+              address={address}
+              save={save}
+              busy={busy}
+            />
+          )}
+        </ManageBody>
+      ) : (
+        <p>Only the people who run this app can change its settings.</p>
+      )}
+    </AppDialog>
+  );
+}

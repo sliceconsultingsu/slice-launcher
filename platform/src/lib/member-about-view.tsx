@@ -29,7 +29,7 @@ const day = (at: string) =>
   new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /** Versions, and the ways to take the app offline, put a version live, or delete it. */
-function MemberAppPanel({
+export function MemberAppPanel({
   told,
   info,
   address,

@@ -1,7 +1,7 @@
 // How apps members made (docs/member-apps.md) appear in the launcher, kept apart from React so it
 // can be tested directly. What anyone may do is decided by the server; this only words it.
 import type { AppView } from "../membership/contracts";
-import type { VisibleApp } from "./app-grid-view";
+import { memberSection, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
 /** Member apps share one icon: they have no icon file in this repository. */
@@ -24,8 +24,12 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Tiles for the member apps this person was told about, by name. */
-export function memberTiles(told: readonly AppView[], appHost: string | null): VisibleApp[] {
+/** Tiles for the member apps this person was told about, by name, each on its shelf. */
+export function memberTiles(
+  told: readonly AppView[],
+  appHost: string | null,
+  memberId: string,
+): VisibleApp[] {
   if (!appHost) return [];
   const tiles: VisibleApp[] = [];
   for (const view of told) {
@@ -36,6 +40,8 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     tiles.push({
       app,
       isPrivate: view.visibility === "private",
+      canManage: view.canManage,
+      section: memberSection(view, memberId),
       href: openable ? memberAppUrl(view.id, appHost) : null,
       ...(openable ? {} : { unavailable: "Offline" }),
     });

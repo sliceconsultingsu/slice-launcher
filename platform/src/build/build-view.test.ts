@@ -176,9 +176,9 @@ describe("moving between a person's apps and making one", () => {
     expect(html).toContain('<a href="/build" aria-current="page">Build</a>');
   });
 
-  it("is on the launcher's front page", () => {
+  it("is not on the launcher's front page, where the plus button leads to a new app", () => {
     const html = renderToStaticMarkup(createElement(Launcher));
-    expect(html).toContain('<a href="/" aria-current="page">Applications</a>');
-    expect(html).toContain('<a href="/build">Build</a>');
+    expect(html).not.toContain('aria-label="Sections"');
+    expect(html).not.toContain('<a href="/build">Build</a>');
   });
 });

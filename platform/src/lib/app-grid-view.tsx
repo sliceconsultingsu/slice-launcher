@@ -1,24 +1,29 @@
-// The launcher's tiles for one person: only the apps they can open or run.
+"use client";
+// The launcher's tiles for one person: only the apps they can open or run, on three shelves.
+import { useState } from "react";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
+import { AppCardMenu } from "./app-card-menu";
+import { shelve, type VisibleApp } from "./app-sections";
 import { getAboutUrl, getAppUrl, type LauncherApp } from "./apps";
 
-export type VisibleApp = {
-  app: LauncherApp;
-  isPrivate: boolean;
-  /** Where Open goes when it is not the built-in route; null when the app cannot be opened. */
-  href?: string | null;
-  /** Shown in place of Open when the app cannot be opened, e.g. "Offline". */
-  unavailable?: string;
-};
+export type { VisibleApp } from "./app-sections";
 
-/** Catalog apps this person can open or run, in catalog order. Anything unmentioned is hidden. */
+/**
+ * Built-in apps this person can open or run. They are the firm's apps, so they all sit on that
+ * shelf. Anything the membership view does not mention is hidden.
+ */
 export function visibleApps(catalog: readonly LauncherApp[], told: readonly AppView[]) {
   const shown: VisibleApp[] = [];
   for (const app of catalog) {
     const view = told.find((item) => item.id === app.id);
     if (view && (view.canOpen || view.canManage))
-      shown.push({ app, isPrivate: view.visibility === "private" });
+      shown.push({
+        app,
+        isPrivate: view.visibility === "private",
+        canManage: view.canManage,
+        section: "firmwide",
+      });
   }
   return shown;
 }
@@ -30,9 +35,8 @@ export type AppGridState =
   | { kind: "join" }
   | {
       kind: "ready";
+      /** Every app this person can open or runs, built in or made by a member. */
       apps: VisibleApp[];
-      /** Apps members made that this person can open or runs (docs/member-apps.md). */
-      made?: VisibleApp[];
       /** For an owner: member apps whose managers asked to make them Public. */
       waiting?: { id: string; name: string; by: string }[];
       /** Whether members can make their own apps: true while member apps are switched on. */
@@ -42,36 +46,75 @@ export type AppGridState =
 /** Where a member starts making an app of their own: the Build page. */
 export const MAKE_AN_APP_URL = "/build";
 
-/** The way in to making an app, shown under the apps a person already has. */
-function MakeAnAppLine() {
+/** Which pop-up a card's three dots can open. */
+export type AppPopupKind = "details" | "settings";
+
+function PlusIcon() {
   return (
-    <p className="grid-note">
-      Need something that is not here? <a href={MAKE_AN_APP_URL}>Make an app with your AI</a>.
-    </p>
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
   );
 }
 
-function Tiles({ apps }: { apps: VisibleApp[] }) {
+function Tiles({
+  apps,
+  onMenu,
+}: {
+  apps: VisibleApp[];
+  onMenu?: (kind: AppPopupKind, id: string) => void;
+}) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, isPrivate, href, unavailable }) => (
+      {apps.map(({ app, isPrivate, canManage, href, unavailable }) => (
         <AppCard
           key={app.id}
           name={app.name}
           description={app.description}
           icon={app.icon}
           href={href === undefined ? getAppUrl(app) : href}
-          detailsHref={getAboutUrl(app)}
           workInProgress={app.workInProgress}
           isPrivate={isPrivate}
           unavailableLabel={unavailable}
+          menu={
+            onMenu && (
+              <AppCardMenu
+                name={app.name}
+                items={[
+                  { label: "Details", onSelect: () => onMenu("details", app.id) },
+                  ...(canManage
+                    ? [{ label: "Settings", onSelect: () => onMenu("settings", app.id) }]
+                    : []),
+                ]}
+              />
+            )
+          }
         />
       ))}
     </div>
   );
 }
 
-export function AppGridView({ state }: { state: AppGridState }) {
+export function AppGridView({
+  state,
+  onMenu,
+  startingQuery = "",
+}: {
+  state: AppGridState;
+  /** Opens an app's details or settings. Without it the cards have no three dots. */
+  onMenu?: (kind: AppPopupKind, id: string) => void;
+  startingQuery?: string;
+}) {
+  const [query, setQuery] = useState(startingQuery);
   if (state.kind === "loading") return <div className="app-grid" aria-busy="true" />;
   if (state.kind === "error")
     return (
@@ -89,17 +132,32 @@ export function AppGridView({ state }: { state: AppGridState }) {
         </p>
       </div>
     );
-  const made = state.made ?? [];
   const waiting = state.waiting ?? [];
-  if (state.apps.length === 0 && made.length === 0)
-    return (
-      <div className="empty-catalog">
-        <h2>No apps have been shared with you yet.</h2>
-        {state.canMake && <MakeAnAppLine />}
-      </div>
-    );
+  const shelves = shelve(state.apps, query);
+  const found = shelves.reduce((count, shelf) => count + shelf.tiles.length, 0);
   return (
     <>
+      <div className="app-toolbar">
+        <label className="search-label">
+          <span className="sr-only">Search apps</span>
+          <input
+            type="search"
+            placeholder="Search apps"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        {state.canMake && (
+          <a
+            className="secondary-button icon-button"
+            href={MAKE_AN_APP_URL}
+            aria-label="New app"
+            title="New app"
+          >
+            <PlusIcon />
+          </a>
+        )}
+      </div>
       {waiting.length > 0 && (
         <div className="notice" role="status">
           <p>Waiting for your OK to be Public:</p>
@@ -112,16 +170,30 @@ export function AppGridView({ state }: { state: AppGridState }) {
           </ul>
         </div>
       )}
-      {state.apps.length > 0 && <Tiles apps={state.apps} />}
-      {made.length > 0 && (
-        <section aria-labelledby="made-by-members">
-          <h2 id="made-by-members" className="grid-heading">
-            Made by members
-          </h2>
-          <Tiles apps={made} />
-        </section>
+      {state.apps.length === 0 ? (
+        <div className="empty-catalog">
+          <h2>No apps have been shared with you yet.</h2>
+          {state.canMake && <p className="grid-note">Use the plus button to make one.</p>}
+        </div>
+      ) : (
+        <>
+          {/* Read out as the list changes, so a search says what it found. */}
+          <p className="sr-only" role="status">
+            {query.trim() ? `${found} ${found === 1 ? "app matches" : "apps match"}.` : ""}
+          </p>
+          {shelves.length === 0 && (
+            <p className="grid-note">No apps match “{query.trim()}”. Try another word.</p>
+          )}
+          {shelves.map((shelf) => (
+            <section key={shelf.id} aria-labelledby={`apps-${shelf.id}`}>
+              <h2 id={`apps-${shelf.id}`} className="grid-heading">
+                {shelf.title}
+              </h2>
+              <Tiles apps={shelf.tiles} onMenu={onMenu} />
+            </section>
+          ))}
+        </>
       )}
-      {state.canMake && <MakeAnAppLine />}
     </>
   );
 }

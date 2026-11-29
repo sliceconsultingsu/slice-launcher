@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AppView, View } from "../membership/contracts";
 import { AboutContent } from "./about-view";
 import { AppGridView } from "./app-grid-view";
+import { AppPopup, withoutTitle, type MemberInfoLoad } from "./app-popup";
 import { MemberAboutContent, type MemberAboutLoad } from "./member-about-view";
 import { memberLauncherApp, memberTiles, waitingForOwner } from "./member-app-model";
 import { confirmsPublic } from "./app-manage-model";
@@ -101,20 +102,26 @@ describe("the launcher grid with apps members made", () => {
       createElement(AppGridView, {
         state: {
           kind: "ready",
-          apps: [],
-          made: memberTiles(apps, "slice.example"),
+          apps: memberTiles(apps, "slice.example", "ana"),
           waiting: waitingForOwner(apps, owner),
         },
       }),
     );
 
-  it("shows them under their own heading, opening at their own address", () => {
+  it("shows one someone shared under Shared with you, opening at its own address", () => {
     const html = grid([notes({}, null)]);
-    expect(html).toContain("Made by members");
+    expect(html).toContain("Shared with you");
+    expect(html).not.toContain("Your apps");
+    expect(html).toContain('<a class="');
     expect(html).toContain('href="https://notes.slice.example"');
-    expect(html).toContain('href="/about/notes"');
     expect(html).toContain("Team notes");
     expect(html).not.toContain("No apps have been shared with you yet.");
+  });
+
+  it("shows one the person runs under Your apps", () => {
+    const html = grid([notes()]);
+    expect(html).toContain("Your apps");
+    expect(html).not.toContain("Shared with you");
   });
 
   it("marks an offline app instead of offering to open it", () => {
@@ -137,10 +144,10 @@ describe("the launcher grid with apps members made", () => {
 
   it("still says nothing has been shared when there are no apps of either kind", () => {
     const html = renderToStaticMarkup(
-      createElement(AppGridView, { state: { kind: "ready", apps: [], made: [] } }),
+      createElement(AppGridView, { state: { kind: "ready", apps: [] } }),
     );
     expect(html).toContain("No apps have been shared with you yet.");
-    expect(html).not.toContain("Made by members");
+    expect(html).not.toContain("Shared with you</h2>");
   });
 });
 
@@ -301,5 +308,171 @@ describe("asking before a member app is opened to everyone", () => {
     expect(confirmsPublic(saved, draft, "approve")).toBe(true);
     expect(confirmsPublic(saved, draft, "ask")).toBe(false);
     expect(confirmsPublic(saved, saved, "free")).toBe(false);
+  });
+});
+
+describe("an app's pop-ups, opened from its card's three dots", () => {
+  const loaded: MemberInfoLoad = { kind: "loaded", info };
+  const popup = (
+    kind: "details" | "settings",
+    app: AppView,
+    member: MemberInfoLoad | null = loaded,
+    extra: { notice?: string; error?: string } = {},
+  ) =>
+    renderToStaticMarkup(
+      createElement(AppPopup, {
+        kind,
+        tile: memberTiles([app], "slice.example", "ana")[0],
+        told: app,
+        view: view([app]),
+        guide: null,
+        member,
+        address: "https://notes.slice.example",
+        save: () => {},
+        reload: () => {},
+        onClose: () => {},
+        ...extra,
+      }),
+    );
+
+  it("names the pop-up after the app and can be closed", () => {
+    const html = popup("details", notes({}, null));
+    expect(html).toContain('<dialog class="app-dialog" aria-labelledby="app-dialog-title">');
+    expect(html).toContain('<h2 id="app-dialog-title">Team notes</h2>');
+    expect(html).toContain(">Close</button>");
+  });
+
+  it("shows in Details what the app is, who runs it, its address and the way in", () => {
+    const html = popup("details", notes({}, null));
+    expect(html).toContain("Notes the team shares.");
+    expect(html).toContain("Private · Run by Ana Example");
+    expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
+    expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);
+    expect(html).not.toContain("Save changes");
+  });
+
+  it("shows the app's guide without repeating its title, which the pop-up already has", () => {
+    const html = popup("details", notes({}, null));
+    expect(html).toContain("Write a note.");
+    expect(html).not.toContain("<h3>Team notes</h3>");
+    expect(html).not.toContain("<h1");
+    expect(html.match(/Team notes/g)).toHaveLength(2);
+  });
+
+  it("drops only a title at the very top of a guide", () => {
+    expect(withoutTitle("# Notes\n\nWrite.")).toBe("Write.");
+    expect(withoutTitle("\n# Notes\n\n## How\n\nWrite.")).toBe("## How\n\nWrite.");
+    expect(withoutTitle("Write.\n\n# Later")).toBe("Write.\n\n# Later");
+    expect(withoutTitle("## How\n\nWrite.")).toBe("## How\n\nWrite.");
+  });
+
+  it("gives what an AI needs: the app's ID and the address to connect to", () => {
+    const html = popup("details", notes({}, null));
+    expect(html).toContain("For your AI");
+    expect(html).toContain('value="notes"');
+    expect(html).toContain('value="https://sliceos.app/mcp"');
+    expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
+    expect(html).toContain("works with the access you have and no more");
+    // Only the people who run an app are told an AI can change it.
+    expect(html).not.toContain("publish changes");
+    expect(popup("details", notes())).toContain("publish changes to it");
+  });
+
+  it("says so while the guide loads, and when there is none", () => {
+    expect(popup("details", notes({}, null), { kind: "loading" })).toContain("Loading the guide…");
+    expect(popup("details", notes({}, null), { kind: "loaded", info: null })).toContain(
+      "This app has no guide yet.",
+    );
+  });
+
+  it("tells someone on an offline app that it is offline, and offers no way in", () => {
+    const html = popup(
+      "details",
+      notes({ member: { name: "Team notes", description: "", live: false } }, null),
+    );
+    expect(html).toContain("This app is offline.");
+    expect(html).not.toContain("Write a note.");
+    expect(html).not.toContain("primary-button");
+  });
+
+  it("shows in Settings the access form and the versions of an app the person runs", () => {
+    const html = popup("settings", notes());
+    expect(html).toContain('<h2 id="app-dialog-title">Settings for Team notes</h2>');
+    expect(html).toContain("Save changes");
+    expect(html).toContain("Versions");
+    expect(html).toContain("Version 2 is live");
+    expect(html).toContain("Delete this app");
+    expect(html).not.toContain("For your AI");
+  });
+
+  it("shows what the last save said, or what went wrong with a way to reload", () => {
+    expect(popup("settings", notes(), loaded, { notice: "Changes saved." })).toContain(
+      '<p class="notice" role="status">Changes saved.</p>',
+    );
+    const failed = popup("settings", notes(), loaded, { error: "Someone else changed this." });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("Someone else changed this.");
+    expect(failed).toContain(">Reload</button>");
+  });
+
+  it("keeps the access form usable while the versions load", () => {
+    const html = popup("settings", notes(), { kind: "loading" });
+    expect(html).toContain("Save changes");
+    expect(html).toContain("Loading versions…");
+    expect(html).not.toContain("Delete this app");
+  });
+
+  it("tells someone who does not run the app that they cannot change it", () => {
+    const html = popup("settings", notes({}, null));
+    expect(html).toContain("Only the people who run this app can change its settings.");
+    expect(html).not.toContain("Save changes");
+  });
+
+  it("shows a built-in app its own guide and route, and settings without versions", () => {
+    const alumni: AppView = {
+      id: "alumni",
+      canOpen: true,
+      canManage: true,
+      visibility: "public",
+      managers: [],
+      settings: { id: "alumni", visibility: "public", managers: [], people: [] },
+    };
+    const tile = {
+      app: {
+        id: "alumni",
+        name: "Alumni directory",
+        description: "Find Slice alumni.",
+        permissions: [],
+        icon: "/app-icons/alumni.svg",
+      },
+      isPrivate: false,
+      canManage: true,
+      section: "firmwide" as const,
+    };
+    const render = (kind: "details" | "settings") =>
+      renderToStaticMarkup(
+        createElement(AppPopup, {
+          kind,
+          tile,
+          told: alumni,
+          view: view([alumni]),
+          guide: "# Alumni directory\n\n## Find someone\n\nSearch by name.",
+          member: null,
+          address: null,
+          save: () => {},
+          reload: () => {},
+          onClose: () => {},
+        }),
+      );
+    const details = render("details");
+    expect(details).toContain("Public · Run by the Slice owner");
+    expect(details).toContain("<h3>Find someone</h3>");
+    expect(details).not.toContain("<h3>Alumni directory</h3>");
+    expect(details).toMatch(/class="primary-button" href="\/apps\/alumni">Open/);
+    expect(details).not.toContain("Its address");
+    const settings = render("settings");
+    expect(settings).toContain("Save changes");
+    expect(settings).not.toContain("Versions");
+    expect(settings).not.toContain("Loading versions");
   });
 });
