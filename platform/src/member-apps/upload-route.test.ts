@@ -238,3 +238,22 @@ describe("sending an app's files to a one-time upload address", () => {
     expect((await send(token, bundle())).status).toBe(200);
   });
 });
+
+describe("an upload after the member changed the app by hand", () => {
+  it("is refused until the files say which version they build on", async () => {
+    const { service, send } = await setup();
+    await service.publish(who("ana"), "notes", bundle());
+    await service.edit(who("ana"), "notes", {
+      base: 1,
+      changes: [{ path: "index.html", text: "<p>by hand</p>" }],
+    });
+    const address = async () =>
+      (await service.upload(who("ana"), "notes", { preview: false })).address.split("/").pop()!;
+    const refused = await send(await address(), bundle());
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: string }).error).toContain('"replaces": 2');
+    const accepted = await send(await address(), bundle({ replaces: 2 }));
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({ version: 3, live: true });
+  });
+});

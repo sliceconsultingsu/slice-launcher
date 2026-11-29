@@ -9,9 +9,12 @@ Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [t
 ## What a member does
 
 1. **Connect their AI** to Slice ([Connect your AI](connect-your-ai.md)).
-2. **Ask it for an app.** The **Connect your AI** page has a message to paste. The AI reads the builder's guide (`slice_app_guide`), asks what the member is trying to solve, calls `slice_app_create`, which reserves the app's ID and records the member as the person who runs it, then `slice_app_publish` with the app's files. Published as a preview, only the member sees it; published for real, it is live at once, still for the member alone.
-3. **Share it** from the app's page in the launcher (**Details** on its tile): add people by name, give them extra powers, add another manager.
-4. **Ask for Public** by choosing Public and saving. The app stays Private and the Slice owner is asked. When an owner saves it as Public, every active member gets it, and its managers can switch it either way from then on.
+2. **Start it on the Build page** (`/build`, beside Applications in the launcher). The member says what the app should help with, names it and says who it is for. That creates the app as a draft, reserving its ID and recording the member as the person who runs it, and the page writes a brief for their AI to paste. Or they skip the page and paste the general message from **Connect your AI**, and the AI creates the app itself with `slice_app_create`.
+3. **Their AI builds it.** It reads the builder's guide (`slice_app_guide`), asks what the member is trying to solve, and calls `slice_app_publish` with the app's files. Published as a preview, only the member sees it; published for real, it is live at once, still for the member alone.
+4. **Bring it live** from the Build page, which shows each of the member's apps as a draft, a preview, live or offline, with the next step beside it. ([Screenshots](images/build/README.md).)
+5. **Read and change it by hand** in the app's workspace, **See the code** on the Build page. See [the workspace](#the-workspace) below.
+6. **Share it** from the app's page in the launcher (**Details** on its tile): add people by name, give them extra powers, add another manager.
+7. **Ask for Public** by choosing Public and saving. The app stays Private and the Slice owner is asked. When an owner saves it as Public, every active member gets it, and its managers can switch it either way from then on.
 
 The same page shows every published version. The people who run the app can put an earlier version live, take the app offline (it keeps everything and opens for nobody), or delete it.
 
@@ -20,6 +23,18 @@ The same page shows every published version. The people who run the app can put 
 A preview is a published version that only the people who run the app are shown, at the app's usual address. Everyone else keeps the live version, or sees nothing if nothing is live yet, so a first publish as a preview is a private draft. There is one preview at a time. The app's page shows it with **Make version N live** and **Discard preview**; publishing for real also replaces it. Until it is made live the app keeps the name, description and powers of the live version.
 
 A preview's server code works on the app's real database. There is one database per app, not one per version.
+
+### The workspace
+
+Each app with at least one version has a workspace at `/build/<id>`, for the people who run it. It shows the app's code on one side and the running app on the other, and it fills the window: the page has no launcher header, tabs or footer, only one slim bar with the app's name, where it stands, **Make it live** and a link back to the Build page. ([Screenshots](images/build/README.md).)
+
+- **Code.** Every file of the version the people who run the app are looking at (its preview, else what is live, else the latest version of an offline app), in reading order, each with a line saying what it is in plain words. Text files open in a plain text editor; pictures and fonts are listed but cannot be read or changed there.
+- **App.** The app itself, at its own address, in a frame. It is the same thing **Open** shows, signed in the same way. Pop-up questions (`alert`, `confirm`) do not work inside a frame in most browsers, so the pane links to the app in a new tab.
+- **Save as preview.** Saving makes a new version: the one being shown with the changed files replaced and everything else carried over, including its name, guide, powers and server code. It is always a preview. What everyone else gets changes only when someone chooses **Make it live**.
+- **Nothing is saved over unseen.** A save names the version it started from. If the app has moved on since the page was opened, because the member's AI or another manager published, the save is refused and the page offers the newer version. The page also checks every 15 seconds while it is in view, shows a newer version at once when nothing is unsaved, and otherwise offers it.
+- **The member's AI is held to the same rule.** A version saved by hand records which files were changed by hand since an AI last published. While that version is the one being shown, `slice_app_publish` is refused unless it carries `"replaces"` with that version's number, and the refusal tells the AI to read the files with `slice_app_files` first. Every version is kept, so even a publish that ignored a hand change could be undone by putting the earlier version live.
+
+**Left out of this first version:** adding, renaming or deleting files, coloured code, and choosing which version to look at. A save counts toward the same 30 publishes an hour as an AI's.
 
 ## What an app can be
 
@@ -66,14 +81,15 @@ Offered to every active member's connected AI while member apps are on:
 | `slice_app_list`    | The apps the caller runs, and how many more they can create.                           |
 | `slice_app_guide`   | The builder's guide and a starter app. Changes nothing.                                |
 | `slice_app_upload`  | A one-time address to send a larger app's files to from a terminal.                    |
+| `slice_app_files`   | For the people who run an app: its files, and the text of those changed by hand.       |
 
-`slice_app_publish` takes `"preview": true`.
+`slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace). `slice_app_files` returns up to 300 KB of text a call.
 
 **The builder's guide** tells an AI how to work with someone who has never built an app: ask what problem they are solving and who will use it, say plainly what an app cannot do, start small, publish a preview, then explain how to share. It carries the limits (taken from the code, so they cannot drift), a recipe for sending a folder of files, and a starter app: a first screen, a style sheet, a script and, when server code is on, a `worker.js` that keeps a list in the app's database with the checks in the right place. The starter's server code is run against a real local database in the tests.
 
 **A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and who runs the app are checked again when it is used.
 
-The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. An AI cannot share an app, make it Public, take it offline or delete it: those are done by a person, on the app's page. Creating and publishing happen only through these tools; the membership API refuses both.
+The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. An AI cannot share an app, make it Public, take it offline or delete it: those are done by a person, on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person on the Build page, under the same limits: five apps at a time and ten new ones a day.
 
 ## How it is kept safe
 
@@ -81,8 +97,10 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 - **Every request is checked.** The launcher answers each app address itself. It signs the person in, then reloads membership and the app's settings on every request, so suspending someone, removing them, or taking them off an app applies on their next click.
 - **An app's address is its own.** The launcher's session cookie is bound to the launcher's address and is never sent to an app. A signed-in person is carried to an app by a one-time pass that lasts a minute, works once, only at that app, and only in the browser that started the sign-in. The app's session is a separate cookie that ends when the launcher session it came from ends.
 - **Apps cannot reach each other.** Another app's page, or any other site, can link to an app but cannot load, call or frame anything from it. A change is accepted only from the app's own pages.
+- **One page may frame an app: its workspace in the launcher.** The launcher's server cannot see which page is asking for a frame, so two rules do the work together. The browser is told, on the answer to a framed request and no other, that only the launcher's own address may frame it; a browser that sends no `Sec-Fetch` headers is told nothing may, and the pane stays empty. And the launcher answers a framed request only for the people who run the app, and only from a page of the same site. An app's own pages cannot frame another address at all. In the other direction, only `/build/<id>` pages are allowed to show a frame, and only of app addresses (signing in at an app passes through the launcher's own address, which is allowed for that step; the launcher's pages refuse to be framed). The frame cannot move the launcher's page or open windows.
+- **Reading and changing code is for the people who run the app.** The files route answers nobody else, accepts a change only from the launcher's own pages, and passes it through the same publish path as an AI's: the same size limits, the same hourly limit, the same history entry.
 - **Any other name under the launcher's host is nobody's.** `www.sliceos.app`, a name with a dot, a reserved name: all answer 404 and never reach the launcher's pages or sign-in.
-- **Browser rules.** Every response from an app address carries a content policy that limits loading, calling and posting to the app's own address and forbids framing.
+- **Browser rules.** Every response from an app address carries a content policy that limits loading, calling and posting to the app's own address and forbids framing, with the one exception above.
 - **Only what was published is served.** A request is answered only if the live version's saved record lists that file. Each publish's files are kept under a key of their own, so two publishes at the same moment cannot overwrite each other.
 - **Everything is recorded.** Creating, publishing, sharing, approving, taking offline and deleting each add an **Activity** entry.
 
@@ -104,6 +122,9 @@ A page can always send its viewer to another address, and a browser policy canno
 | The builder's guide and starter app   | `platform/src/member-apps/guide.ts`                                                                  |
 | Upload addresses                      | `platform/src/member-apps/uploads.ts`, `upload-route.ts`, `platform/migrations/0012_app_uploads.sql` |
 | The app's page and the tiles          | `platform/src/lib/member-about-view.tsx`, `member-app-model.ts`                                      |
+| The Build page                        | `platform/app/build/page.tsx`, `platform/src/build/build-view.tsx`, `model.ts`                       |
+| An app's workspace                    | `platform/app/build/[appId]/page.tsx`, `platform/src/build/workspace-view.tsx`, `workspace-model.ts` |
+| Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                            |
 
 A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, people, extra powers, managers.
 
@@ -151,6 +172,8 @@ Checked against production on November 24, 2026, with the first member app (ID `
 - **A signed-in person opening an app at its address.** The maintainer opened it signed in and confirmed that it opens and saves a note, which the app keeps in that browser. Which browser was not recorded, and only the person who runs the app has opened it.
 - **Requests without a sign-in are refused.** From a command line with no session, requests for the app's pages and for `/__slice/me` answered 401, and a request made the way a browser opens a page was sent to the launcher to sign in. A private browser window was not tried.
 
+The workspace was checked once by hand on November 28, 2026 against the built Worker run locally, in Chromium, with a made-up owner and a seeded app: the app appeared in the frame after signing in through the launcher, a change saved as a new preview, and the frame showed it. That check is not automated.
+
 Still not checked against production:
 
 - **The file store at production size.** One app of five small files says nothing about it.
@@ -161,5 +184,7 @@ Still not checked against production:
 - **Asking for Public** and an owner approving it.
 - **Taking an app offline, deleting it**, and the refusals for a member who is not on the app and for a suspended member.
 - **Everything about server code**, which is switched off: see the first paragraph of this section.
+- **The workspace on the deployed site**, and in Safari and Firefox, which should honour the framing rule the same way but were not tried.
+- **A real AI watched reading a hand change and building on it.**
 
 Publishing makes one store write per file. Cloudflare's documentation counts those as requests to its own services, limited to 1,000 for one request on the free plan and more on a paid one, so a 50-file publish fits. The file store's daily write allowance on the account's plan was not checked: on Cloudflare's free plan it is small enough that a day of heavy publishing could reach it.

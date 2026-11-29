@@ -3,6 +3,7 @@
 import { AccountNav } from "../membership/account-nav";
 import { SignInCard } from "../membership/sign-in-card";
 import { ConnectionStatus } from "../ai-connections/connection-status";
+import { SectionNav } from "../build/build-view";
 import { AppGrid } from "./app-grid";
 import { apps } from "./apps";
 
@@ -45,11 +46,11 @@ export function Footer() {
       <nav className="project-links" aria-label="Project resources">
         <a href="/connect-ai">Connect your AI</a>
         <a
-          href="https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/adding-an-app.md"
+          href="https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/building-an-app.md"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Contributor guide<span className="sr-only"> (opens in a new tab)</span>
+          Making an app<span className="sr-only"> (opens in a new tab)</span>
         </a>
         <a
           href="https://github.com/sliceconsultingsu/slice-launcher"
@@ -103,6 +104,7 @@ export function Launcher() {
         <AccountNav />
       </header>
       <main id="main" className="workspace-main">
+        <SectionNav current="applications" />
         <section aria-labelledby="applications-title">
           <h1 id="applications-title">Applications</h1>
           {apps.length === 0 ? (

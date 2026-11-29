@@ -4,6 +4,7 @@
 import { errorResponse, json } from "../membership/api";
 import { MembershipError } from "../membership/contracts";
 import { readUpTo } from "./front-door";
+import { takeReplaces } from "./publish";
 import type { MemberApps } from "./service";
 import { takeUpload } from "./uploads";
 
@@ -42,10 +43,13 @@ export async function uploadRequest(
         "Send JSON: the same name, description, guide and files as slice_app_publish. Ask for a new address first.",
       );
     }
+    // "replaces" travels with the files: the version the sender read before building on it.
+    const { value, replaces } = takeReplaces(bundle);
     return json(
-      await deps.service.publish(claim.identity, claim.appId, bundle, {
+      await deps.service.publish(claim.identity, claim.appId, value, {
         preview: claim.preview,
         large: true,
+        replaces,
       }),
     );
   } catch (error) {

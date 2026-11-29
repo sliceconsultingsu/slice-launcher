@@ -1,4 +1,4 @@
-// The four tools a member's connected AI uses to make an app (docs/member-apps.md). Their
+// The tools a member's connected AI uses to make an app (docs/member-apps.md). Their
 // descriptions are the instructions the AI works from, so they say exactly what an app can be.
 // Sharing is not here on purpose: who can open an app is decided by a person, on the app's page.
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -7,16 +7,16 @@ import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
 import { builderGuide } from "./guide";
 import { LARGE, MAX_GUIDE } from "./publish";
-import type { MemberApps } from "./service";
+import { MAX_READ_BYTES, type MemberApps } from "./service";
 
 /** The largest request the AI connection reads when member apps are on: one publish. */
 export const MAX_PUBLISH_REQUEST_BYTES = 2_000_000;
 
 const GUIDE = `Read this first when a member asks for an app. It returns the builder's guide (how to work with someone who has never built an app, what a Slice app can and cannot be, the limits, and how to send a larger app from a folder) and a small starter app to adapt. It changes nothing.`;
 
-const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id", to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
+const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id" (and with "replaces" if the member changed the app by hand), to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
 
-const CREATE = `Create a new Slice app for the signed-in member, who becomes the person who runs it. Call this once, before publishing. The app is private to them until they share it from its page in the launcher; you cannot share it for them.
+const CREATE = `Create a new Slice app for the signed-in member, who becomes the person who runs it. Call this once, before publishing, unless the member gives you the ID of an app they already started on Slice's Build page: that app exists, so publish to it instead. The app is private to them until they share it from its page in the launcher; you cannot share it for them.
 
 The ID is permanent and becomes the app's address (https://<id>.<Slice's host>): 3 to 32 lower-case letters, digits and single hyphens, starting with a letter. Ask the member what to call the app if they have not said. Then call slice_app_publish.
 
@@ -46,11 +46,15 @@ ${server ? WITH_SERVER : SCREENS_ONLY}
 - Only signed-in Slice members the member has shared the app with can open it. A page can fetch "/__slice/me" to learn who is using it: { id, name, manager, powers }. It never gets an email address.
 - "powers" are optional extra abilities the member can give to named people on the app's page (for example { "id": "edit", "label": "Edit entries" }); they appear in /__slice/me.
 
+The member can also change the app's text files by hand on Slice's Build page. A publish over a version they changed is refused until you have read it with slice_app_files and sent its number as "replaces"; keep their changes in what you publish.
+
 "guide" is Markdown shown on the app's page in the launcher: what the app is for and how to use it, written for the people it will be shared with.
 
 slice_app_guide has a starter app and the way to work with the member; read it before the first publish.`;
 
 const STATUS = `Where one app stands, for the member who runs it: whether it is live, its address, its versions, who it is shared with in numbers, and whether it is waiting for the Slice owner's OK to be shown to every member.`;
+
+const FILES = `The files of an app the member runs, as the people who run it see it now. The member can change an app's text files by hand on Slice's Build page, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
 
 const LIST = `The Slice apps the signed-in member runs, with their addresses, and how many more they can create.`;
 
@@ -135,6 +139,14 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
           guide: z.string().describe(`Markdown, up to ${MAX_GUIDE} characters.`),
           powers: z.array(z.object({ id: z.string(), label: z.string() }).strict()).optional(),
           files: z.array(file),
+          replaces: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe(
+              'The "version" slice_app_files returned, when the member changed the app by hand.',
+            ),
           preview: z
             .boolean()
             .optional()
@@ -145,7 +157,26 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
         .strict(),
       annotations: writes,
     },
-    ({ id, preview, ...bundle }) => run(() => service.publish(identity, id, bundle, { preview })),
+    ({ id, preview, replaces, ...bundle }) =>
+      run(() => service.publish(identity, id, bundle, { preview, replaces })),
+  );
+  server.registerTool(
+    "slice_app_files",
+    {
+      description: FILES,
+      inputSchema: z
+        .object({
+          id: z.string().describe("The ID of an app the member runs."),
+          paths: z
+            .array(z.string())
+            .max(50)
+            .optional()
+            .describe('Text files to return, for example ["index.html"]. Leave out to start.'),
+        })
+        .strict(),
+      annotations: reads,
+    },
+    ({ id, paths }) => run(() => service.files(identity, id, { paths: paths ?? "changed" })),
   );
   server.registerTool(
     "slice_app_status",
