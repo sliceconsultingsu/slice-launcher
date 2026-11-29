@@ -86,7 +86,7 @@ async function setup(options: { memberApps?: boolean; server?: boolean } = {}) {
   };
   const call = async (name: string, tool: string, input: unknown) =>
     (await send(name, "tools/call", { name: tool, arguments: input })).body.result!;
-  return { repository, files, send, call };
+  return { repository, files, send, call, memberApps };
 }
 type Reply = {
   result?: {
@@ -108,11 +108,12 @@ const version = (extra: Record<string, unknown> = {}) => ({
 const said = (result: NonNullable<Reply["result"]>) => result.content?.[0]?.text ?? "";
 
 describe("the tools a builder's AI gets", () => {
-  it("offers the four app tools to an active member, each saying what it does", async () => {
+  it("offers the app tools to an active member, each saying what it does", async () => {
     const { send } = await setup();
     const listed = (await send("ana", "tools/list", {})).body.result!.tools!;
     expect(listed.map((tool) => tool.name).sort()).toEqual([
       "slice_app_create",
+      "slice_app_files",
       "slice_app_guide",
       "slice_app_list",
       "slice_app_publish",
@@ -199,6 +200,38 @@ describe("the tools a builder's AI gets", () => {
     expect((await repository.load()).memberApps).toMatchObject([{ live: 1, preview: 2 }]);
     const status = await call("ana", "slice_app_status", { id: "notes" });
     expect(status.structuredContent).toMatchObject({ liveVersion: 1, previewVersion: 2 });
+  });
+
+  it("lets an AI read what a member changed by hand, and holds a publish until it has", async () => {
+    const { call, memberApps } = await setup();
+    await call("ana", "slice_app_create", notes);
+    await call("ana", "slice_app_publish", version());
+    await memberApps.edit(who("ana"), "notes", {
+      base: 1,
+      changes: [{ path: "index.html", text: "<p>by hand</p>" }],
+    });
+    const refused = await call("ana", "slice_app_publish", version());
+    expect(refused.isError).toBe(true);
+    expect(said(refused)).toContain("slice_app_files");
+    expect(said(refused)).toContain('"replaces": 2');
+    // With no paths it returns what was changed by hand; with paths, those files.
+    const read = await call("ana", "slice_app_files", { id: "notes" });
+    expect(read.structuredContent).toMatchObject({
+      version: 2,
+      byHand: true,
+      changedByHand: ["index.html"],
+      files: [{ path: "index.html", text: true }],
+      contents: [{ path: "index.html", text: "<p>by hand</p>" }],
+    });
+    expect(
+      (await call("ana", "slice_app_files", { id: "notes", paths: ["index.html"] }))
+        .structuredContent,
+    ).toMatchObject({ contents: [{ path: "index.html", text: "<p>by hand</p>" }] });
+    expect(
+      (await call("ana", "slice_app_publish", version({ replaces: 2 }))).structuredContent,
+    ).toMatchObject({ version: 3 });
+    // Only for the people who run the app.
+    expect((await call("max", "slice_app_files", { id: "notes" })).isError).toBe(true);
   });
 
   it("hands over the builder's guide and a starter app that the launcher would accept", async () => {

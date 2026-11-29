@@ -9,7 +9,7 @@ import {
   type OAuthProviderOptions,
 } from "@cloudflare/workers-oauth-provider";
 import type { Identity, State } from "../membership/contracts";
-import { appHost, movedTo, type AddressEnv } from "../platform/address";
+import { appHost, movedTo, workspaceFrames, type AddressEnv } from "../platform/address";
 import { withSecurityHeaders } from "../platform/security-headers";
 import { ActivityStore } from "./activity";
 import { returnTarget } from "./supported-apps";
@@ -227,7 +227,10 @@ export function createSliceWorker<Env extends SliceWorkerEnv>(deps: {
         !response.headers.get("content-type")
       )
         response = signInRequired(response);
-      return withSecurityHeaders(privatePath(url.pathname) ? secure(response) : response);
+      return withSecurityHeaders(
+        privatePath(url.pathname) ? secure(response) : response,
+        workspaceFrames(url, env),
+      );
     },
   };
 }

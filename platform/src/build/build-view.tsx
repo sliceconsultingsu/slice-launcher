@@ -178,7 +178,7 @@ function StartForm({
 }
 
 /** The profile's status badges: a preview is waiting on its maker, a live app is active. */
-const STAGE_BADGE: Record<BuildApp["stage"], string> = {
+export const STAGE_BADGE: Record<BuildApp["stage"], string> = {
   draft: "",
   preview: "status-pending",
   live: "status-active",
@@ -227,6 +227,11 @@ function AppRow({
         {app.stage === "live" && app.address && (
           <a className="secondary-button" href={app.address}>
             Open<span className="sr-only"> {app.name}</span>
+          </a>
+        )}
+        {app.shown !== null && (
+          <a className="secondary-button" href={`/build/${app.id}`}>
+            See the code<span className="sr-only"> of {app.name}</span>
           </a>
         )}
         <a className="secondary-button" href={getAboutUrl(app)}>

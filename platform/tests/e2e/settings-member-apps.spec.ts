@@ -338,3 +338,197 @@ test("a member starts an app on the Build page, hands it to their AI, and brings
     await noor.context.close();
   }
 });
+
+test("a member reads an app's code beside the running app, changes it by hand and saves a preview", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const noor = await signIn(browser, "noor@example.test");
+  const page = riley.page;
+  const address = "https://rate-card.apps.slice-e2e-only.test";
+  const screen = (title: string) =>
+    [
+      "<!doctype html>",
+      '<html lang="en">',
+      "<head>",
+      "  <title>Rate card</title>",
+      '  <link rel="stylesheet" href="style.css">',
+      "</head>",
+      "<body>",
+      `  <h1>${title}</h1>`,
+      "  <p>Day rates for the spring projects.</p>",
+      '  <ul id="rates"></ul>',
+      '  <script src="app.js"></script>',
+      "</body>",
+      "</html>",
+      "",
+    ].join("\n");
+  const style = [
+    "body {",
+    "  font-family: system-ui, sans-serif;",
+    "  margin: 32px;",
+    "}",
+    "",
+  ].join("\n");
+  const script = [
+    "const rates = { Analyst: 400, Lead: 650 };",
+    "for (const [role, rate] of Object.entries(rates)) {",
+    '  const item = document.createElement("li");',
+    '  item.textContent = role + ": $" + rate + " a day";',
+    '  document.getElementById("rates").append(item);',
+    "}",
+    "",
+  ].join("\n");
+  const version = (title: string, extra: Record<string, unknown> = {}) => ({
+    id: "rate-card",
+    name: "Rate card",
+    description: "Day rates for the spring projects.",
+    guide: "Look up a day rate.",
+    files: [
+      { path: "index.html", text: screen(title) },
+      { path: "style.css", text: style },
+      { path: "app.js", text: script },
+      { path: "img/dot.png", base64: "iVBORw0KGgo=" },
+    ],
+    ...extra,
+  });
+  const publish = (data: Record<string, unknown>) =>
+    riley.context.request.post("/__e2e/member-app", { headers: { origin: origin() }, data });
+  // slice-e2e-only: the harness serves nothing at an app's address, so this stands in for the
+  // launcher answering it, with whatever the app's first screen says at the time.
+  let showing = "";
+  await riley.context.route(`${address}/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/style.css") return route.fulfill({ contentType: "text/css", body: style });
+    if (path === "/app.js") return route.fulfill({ contentType: "text/javascript", body: script });
+    return route.fulfill({ contentType: "text/html", body: showing });
+  });
+  const editor = page.getByLabel("index.html The first screen");
+  const running = page.frameLocator("iframe.build-frame");
+  const frame = page.locator("iframe.build-frame");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    await member(owner.context, noor.context, "Noor Example");
+    showing = screen("Rate card");
+    expect((await publish(version("Rate card"))).status()).toBe(200);
+
+    // From the Build page, the code is one step away.
+    await page.goto("/build");
+    await page.getByRole("link", { name: "See the code of Rate card" }).click();
+    await expect(page).toHaveURL(/\/build\/rate-card$/);
+    await expect(page.getByRole("heading", { name: "Rate card", level: 1 })).toBeVisible();
+    await expect(page.getByText("Version 1, published by Riley Example")).toBeVisible();
+    // The workspace is the page: no launcher tabs, and the two panes take most of the window.
+    await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
+    const filled = await page.evaluate(() => {
+      const box = document.querySelector(".build-workspace")!.getBoundingClientRect();
+      return (box.width * box.height) / (innerWidth * innerHeight);
+    });
+    expect(filled).toBeGreaterThan(0.8);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(900);
+
+    // The files, in reading order, each with what it is; the first screen is open.
+    const files = page.getByRole("list", { name: "Files" }).getByRole("button");
+    await expect(files).toHaveText([
+      /index\.html.*The first screen/,
+      /style\.css.*Colors, sizes and spacing/,
+      /app\.js.*What happens when you click or type/,
+      /img\/dot\.png.*A picture/,
+    ]);
+    await expect(editor).toHaveValue(screen("Rate card"));
+    await expect(page.getByRole("button", { name: "Save as preview" })).toBeDisabled();
+
+    // The app itself runs beside it, at its own address, and cannot move this page.
+    await expect(frame).toHaveAttribute("src", address);
+    await expect(frame).toHaveAttribute("title", "Rate card, running");
+    expect(await frame.getAttribute("sandbox")).not.toContain("allow-top-navigation");
+    await expect(running.getByText("Lead: $650 a day")).toBeVisible();
+    await accessible(page);
+    // The window as a person sees it: the workspace fills it.
+    await page.screenshot({ path: test.info().outputPath("workspace-desktop.png") });
+
+    // Another file opens when chosen; a picture says why it cannot be changed here.
+    await files.filter({ hasText: "app.js" }).click();
+    await expect(page.getByLabel("app.js What happens when you click or type")).toHaveValue(script);
+    await files.filter({ hasText: "img/dot.png" }).click();
+    await expect(page.getByText("is not text (8 bytes)")).toBeVisible();
+    await files.filter({ hasText: "index.html" }).click();
+
+    // Riley changes the heading and saves. It becomes a preview; what is live is untouched.
+    await editor.fill(screen("Spring rate card"));
+    await expect(page.getByText("1 file changed and not saved.")).toBeVisible();
+    await expect(files.first()).toContainText("Changed, not saved");
+    showing = screen("Spring rate card");
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("status").first()).toContainText("Saved as version 2");
+    await expect(page.getByText("Version 2, changed by hand by Riley Example")).toBeVisible();
+    await expect(page.getByText("Preview", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Version 2 is a preview. Everyone else still gets version 1."),
+    ).toBeVisible();
+    await expect(running.getByRole("heading", { name: "Spring rate card" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save as preview" })).toBeDisabled();
+    await accessible(page);
+    // The window as a person sees it: the workspace fills it.
+    await page.screenshot({ path: test.info().outputPath("workspace-saved-desktop.png") });
+
+    // Riley's AI cannot publish over that unseen: it is told to read version 2 first.
+    const refused = await publish(version("Rate card", { preview: true }));
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).error).toContain('"replaces": 2');
+
+    // Riley starts another change. Meanwhile the AI, having read version 2, publishes version 3.
+    await editor.fill(screen("Rates"));
+    showing = screen("Spring rate card, by role");
+    const built = await publish(
+      version("Spring rate card, by role", { preview: true, replaces: 2 }),
+    );
+    expect(built.status()).toBe(200);
+    // Saving now would put Riley's version on top of one Riley has not seen, so it is refused
+    // and the newer version is offered.
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("alert")).toContainText("it now shows version 3");
+    await expect(
+      page.getByText("Version 3 has been published since you opened this page."),
+    ).toBeVisible();
+    await accessible(page);
+    await page.getByRole("button", { name: "Load version 3" }).click();
+    await expect(editor).toHaveValue(screen("Spring rate card, by role"));
+    await expect(page.getByText("Version 3, published by Riley Example")).toBeVisible();
+
+    await expect(running.getByRole("heading", { name: "Spring rate card, by role" })).toBeVisible();
+
+    // On a phone the two halves stack, and the page never scrolls sideways.
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await accessible(page);
+    // A full-page capture leaves a frame below the fold unpainted, so bring it into view first.
+    await frame.scrollIntoViewIfNeeded();
+    await expect(running.getByRole("heading", { name: "Spring rate card, by role" })).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("workspace-mobile.png"),
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The preview goes live from here.
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByRole("status").first()).toContainText("It is live.");
+    await expect(page.getByText("Live", { exact: true })).toBeVisible();
+
+    // The workspace is only for the people who run the app.
+    await noor.page.goto("/build/rate-card");
+    await expect(noor.page.getByRole("heading", { name: "App not found" })).toBeVisible();
+    const peek = await noor.context.request.get("/api/member-apps/rate-card/files");
+    expect(peek.status()).toBe(403);
+  } finally {
+    await send(riley.context, { type: "memberapp.delete", id: "rate-card" }).catch(() => {});
+    await owner.context.close();
+    await riley.context.close();
+    await noor.context.close();
+  }
+});

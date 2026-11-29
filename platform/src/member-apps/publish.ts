@@ -34,6 +34,17 @@ const BINARY_TYPES: Record<string, string> = {
 };
 const allowed = [...Object.keys(TEXT_TYPES), ...Object.keys(BINARY_TYPES)].join(", ");
 
+/** Whether a stored file is text a person can read and change, going by the type it is served as. */
+export const isText = (type: string) => Object.values(TEXT_TYPES).includes(type);
+
+/** What one publish may hold: through a tool call, or through an upload address (`large`). */
+export const limits = (large: boolean) =>
+  large ? LARGE : { files: MAX_FILES, fileBytes: MAX_FILE_BYTES, bundleBytes: MAX_BUNDLE_BYTES };
+
+/** A size limit in words: "512 KB", "2 MB". */
+export const megabytes = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${bytes / (1024 * 1024)} MB` : `${bytes / 1024} KB`;
+
 // Folders and names of letters, digits, dots, hyphens and underscores. Each starts with a letter
 // or digit, so nothing can be hidden (".env"), climb out ("..") or start from the root.
 export const pathPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
@@ -83,11 +94,7 @@ export function readBundle(
   value: unknown,
   options: { server?: boolean; large?: boolean } = {},
 ): Bundle {
-  const most = options.large
-    ? LARGE
-    : { files: MAX_FILES, fileBytes: MAX_FILE_BYTES, bundleBytes: MAX_BUNDLE_BYTES };
-  const megabytes = (bytes: number) =>
-    bytes >= 1024 * 1024 ? `${bytes / (1024 * 1024)} MB` : `${bytes / 1024} KB`;
+  const most = limits(options.large === true);
   const parsed = input.safeParse(value);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -137,4 +144,15 @@ export function readBundle(
   if (!files.some((file) => file.path === "index.html"))
     refuse("An app needs an index.html: it is the first screen.");
   return { name, description, guide, powers, files, server };
+}
+
+/**
+ * Takes "replaces" out of what was sent to publish: the version the sender says it has read and
+ * is building on (see MemberApps.publish). Everything else is returned for readBundle.
+ */
+export function takeReplaces(value: unknown): { value: unknown; replaces?: number } {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !("replaces" in value))
+    return { value };
+  const { replaces, ...rest } = value as Record<string, unknown>;
+  return { value: rest, ...(typeof replaces === "number" ? { replaces } : {}) };
 }

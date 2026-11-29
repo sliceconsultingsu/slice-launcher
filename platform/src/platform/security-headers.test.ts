@@ -22,6 +22,16 @@ describe("withSecurityHeaders", () => {
     expect(await response.text()).toBe("<p>page</p>");
   });
 
+  it("lets a page frame only what it is told it may, and still nothing may frame it", () => {
+    const policy =
+      withSecurityHeaders(html(), "'self' https://*.slice.example").headers.get(
+        "Content-Security-Policy",
+      ) ?? "";
+    expect(policy).toContain("frame-src 'self' https://*.slice.example;");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(PAGE_POLICY).not.toContain("frame-src");
+  });
+
   it("keeps a stricter policy that a route set itself", () => {
     const own = "default-src 'none'; frame-ancestors 'none'";
     const response = withSecurityHeaders(

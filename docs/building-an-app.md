@@ -22,7 +22,8 @@ This page says which kind of app to make and where the work happens. [Member app
 2. **Start it on the Build page.** Choose **Build** beside Applications in the launcher. Say what the app should help with, give it a name and an address, and choose **Create draft**. The page writes a brief for your AI.
 3. **Hand the brief to your AI.** Paste it into Claude or ChatGPT. Your AI reads the builder's guide (`slice_app_guide`), asks what you need, and publishes a preview that only you can see (`slice_app_publish`).
 4. **Try it and make it live.** The Build page shows the preview. Open it, ask your AI for changes, and choose **Make it live** when it is right.
-5. **Share it** from its page in the launcher: **Share** on the Build page, or **Details** on its tile.
+5. **Change small things yourself.** **See the code** opens the app's workspace: its code on the left, the running app on the right. Change a word, a color or a number, choose **Save as preview**, and look at the result beside it. Your AI is told when you have changed something by hand, and builds on your version.
+6. **Share it** from its page in the launcher: **Share** on the Build page, or **Details** on its tile.
 
 No Git, pull request, build tool or Cloudflare account is involved, and you do not need a copy of this repository. Keep the app's files in a folder of your own.
 

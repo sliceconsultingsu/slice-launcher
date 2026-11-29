@@ -19,6 +19,11 @@ export interface BuildApp {
   address: string | null;
   /** The version only the people who run it are shown, if there is one. */
   preview: number | null;
+  /**
+   * The version the people who run it are looking at: its preview, else what is live, else the
+   * latest one while it is offline. Null before the first publish.
+   */
+  shown: number | null;
   brief: AppBrief | null;
 }
 
@@ -57,6 +62,20 @@ function standing(view: AppView): { stage: Stage; line: string } {
   };
 }
 
+function buildApp(view: View, app: AppView): BuildApp {
+  const manage = app.member!.manage!;
+  return {
+    id: app.id,
+    name: app.member!.name,
+    purpose: app.member!.description,
+    ...standing(app),
+    address: memberAppUrl(app.id, view.appHost),
+    preview: manage.preview,
+    shown: manage.preview ?? manage.liveVersion ?? (manage.latest > 0 ? manage.latest : null),
+    brief: manage.brief,
+  };
+}
+
 /**
  * The apps this person is named as running, earliest stage first. An owner runs every app, and
  * listing them all here would bury the owner's own, so being an owner is not enough.
@@ -66,20 +85,21 @@ export function myApps(view: View): BuildApp[] {
     .filter(
       (app) => app.member?.manage && app.settings && app.settings.managers.includes(view.me.id),
     )
-    .map((app) => ({
-      id: app.id,
-      name: app.member!.name,
-      purpose: app.member!.description,
-      ...standing(app),
-      address: memberAppUrl(app.id, view.appHost),
-      preview: app.member!.manage!.preview,
-      brief: app.member!.manage!.brief,
-    }))
+    .map((app) => buildApp(view, app))
     .sort(
       (a, b) =>
         ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) ||
         a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
     );
+}
+
+/**
+ * One app for its workspace, for anyone who runs it: the people named on it and Slice's owners.
+ * Null for an app this person does not run, which is answered like one that does not exist.
+ */
+export function workspaceApp(view: View, id: string): BuildApp | null {
+  const app = view.apps.find((item) => item.id === id && item.member?.manage);
+  return app ? buildApp(view, app) : null;
 }
 
 /**

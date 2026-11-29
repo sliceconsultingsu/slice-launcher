@@ -9,10 +9,21 @@ import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
 import { appAddress } from "../platform/address";
 import type { AppCloud } from "./cloud";
-import type { AppFiles } from "./files";
+import { z } from "zod";
+import type { AppFiles, StoredFile } from "./files";
 import { liveCommand } from "./live";
-import { LARGE, readBundle } from "./publish";
-import { memberApps } from "./registry";
+import {
+  isText,
+  LARGE,
+  limits,
+  MAX_BUNDLE_BYTES,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  megabytes,
+  readBundle,
+  type Bundle,
+} from "./publish";
+import { memberApps, shownVersion } from "./registry";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
 
 export { CREATES_PER_DAY };
@@ -32,6 +43,40 @@ export type MemberAppsDeps = {
 export const PUBLISHES_PER_HOUR = 30;
 
 const meta = () => ({ id: crypto.randomUUID(), now: new Date().toISOString() });
+
+/** An app's server code: what a person calls it, and where a version keeps it in the file store. */
+const SERVER_PATH = "worker.js";
+const SERVER_STORE = "__server/worker.js";
+const SERVER_TYPE = "text/javascript; charset=utf-8";
+
+/** The most text slice_app_files returns in one call, so an answer always fits. */
+export const MAX_READ_BYTES = 300_000;
+
+/**
+ * The version the people who run an app are looking at: its preview, else what is live, else the
+ * latest one while it is offline. Null before the first publish.
+ */
+const current = (app: MemberApp) => shownVersion(app, true) ?? (app.latest > 0 ? app.latest : null);
+
+/** A version's files as a person meets them: its screens, then its server code if it has any. */
+const listing = (record: VersionRecord) => [
+  ...record.files.map((file) => ({ ...file, text: isText(file.type), server: false })),
+  ...(record.server
+    ? [{ path: SERVER_PATH, type: SERVER_TYPE, size: null, text: true, server: true }]
+    : []),
+];
+
+/** A member's name for the record of who published a version. */
+const nameOf = (state: State, memberId: string) =>
+  state.members.find((member) => member.id === memberId)?.name || "A former member";
+
+const editInput = z.strictObject({
+  base: z.number().int().positive(),
+  changes: z
+    .array(z.strictObject({ path: z.string().max(200), text: z.string() }))
+    .min(1)
+    .max(LARGE.files),
+});
 
 export class MemberApps {
   constructor(private deps: MemberAppsDeps) {}
@@ -95,19 +140,36 @@ export class MemberApps {
   }
 
   /**
-   * Publishes a version and puts it live. The files are stored before the change is saved, so a
-   * version is never live without its files. They are stored under a key unique to this publish:
-   * if the save is refused (someone else published first), these files are simply never served.
+   * Publishes a version and puts it live, or stores it as a preview. A version a person saved by
+   * hand on the Build page is never published over unseen: the caller says which version it has
+   * read (`replaces`), and anything else is refused with what to do.
    */
   async publish(
     identity: Identity,
     id: string,
     value: unknown,
-    options: { preview?: boolean; large?: boolean } = {},
+    options: { preview?: boolean; large?: boolean; replaces?: number } = {},
   ) {
-    const preview = options.preview === true;
     const bundle = readBundle(value, { server: this.serverEnabled, large: options.large });
-    const state = await this.load(identity);
+    return this.store(identity, id, bundle, {
+      preview: options.preview === true,
+      replaces: options.replaces,
+    });
+  }
+
+  /**
+   * Saves a version. The files are stored before the change is saved, so a version is never live
+   * without its files. They are stored under a key unique to this publish: if the save is
+   * refused (someone else published first), these files are simply never served.
+   */
+  private async store(
+    identity: Identity,
+    id: string,
+    bundle: Bundle,
+    options: { preview: boolean; replaces?: number; edit?: VersionRecord["edit"]; state?: State },
+  ) {
+    const { preview } = options;
+    const state = options.state ?? (await this.load(identity));
     await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
     const stamp = meta();
     const apply = (database: string | null) =>
@@ -128,7 +190,17 @@ export class MemberApps {
     // Refuses anyone who does not run the app, and anything invalid, before Cloudflare is asked
     // for anything.
     apply(null);
-    let database = this.find(state, id).database;
+    const before = this.find(state, id);
+    if (!options.edit) {
+      const shown = current(before);
+      const last = shown === null ? null : await this.deps.repository.version(id, shown);
+      if (last?.edit && options.replaces !== last.version)
+        throw new MembershipError(
+          409,
+          `Version ${last.version} of this app was changed by hand on Slice's Build page (${last.edit.paths.join(", ")}). Call slice_app_files to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+        );
+    }
+    let database = before.database;
     let server: VersionRecord["server"] = null;
     if (bundle.server !== null && this.deps.cloud) {
       // One database per app, made by its first version with server code. One Worker per
@@ -156,6 +228,7 @@ export class MemberApps {
         type: file.type,
         size: file.body.byteLength,
       })),
+      ...(options.edit ? { edit: options.edit } : {}),
     };
     await this.deps.files.put(id, version.store, [
       ...bundle.files,
@@ -164,8 +237,8 @@ export class MemberApps {
         ? []
         : [
             {
-              path: "__server/worker.js",
-              type: "text/javascript; charset=utf-8",
+              path: SERVER_STORE,
+              type: SERVER_TYPE,
               body: new TextEncoder().encode(bundle.server),
             },
           ]),
@@ -180,6 +253,160 @@ export class MemberApps {
       files: bundle.files.length,
       server: server !== null,
     };
+  }
+
+  /** An app and the version its runners are looking at, for someone who runs it. */
+  private async opened(identity: Identity, id: string) {
+    const state = await this.load(identity);
+    const app = this.find(state, id);
+    if (!managesApp(state, authorizeMember(state, identity), id))
+      throw new MembershipError(403, "Only the people who run this app can see its files.");
+    const version = current(app);
+    const record = version === null ? null : await this.deps.repository.version(id, version);
+    return { state, app, record };
+  }
+
+  /** One stored file of a version, as it was published. */
+  private async body(record: VersionRecord, file: { path: string; server: boolean }) {
+    const stored = await this.deps.files.get(
+      record.appId,
+      record.store,
+      file.server ? SERVER_STORE : file.path,
+    );
+    if (!stored) throw new MembershipError(500, "This version's files could not be read.");
+    return new Uint8Array(stored.body);
+  }
+
+  /**
+   * The files of the version the people who run an app are looking at, and the text of the ones
+   * asked for: by path, or "changed" for those a person changed by hand since an AI last
+   * published. `most` is how many bytes of text one answer may carry.
+   */
+  async files(
+    identity: Identity,
+    id: string,
+    options: { paths?: readonly string[] | "changed"; most?: number } = {},
+  ) {
+    const { state, record } = await this.opened(identity, id);
+    if (!record)
+      return { id, version: null, byHand: false, changedByHand: [], files: [], contents: [] };
+    const files = listing(record);
+    const changedByHand = record.edit?.paths ?? [];
+    const contents: { path: string; text: string }[] = [];
+    let total = 0;
+    for (const path of new Set(options.paths === "changed" ? changedByHand : options.paths)) {
+      const file = files.find((item) => item.path === path);
+      if (!file?.text)
+        throw new MembershipError(404, `"${path.slice(0, 80)}" is not a text file in this app.`);
+      const body = await this.body(record, file);
+      total += body.byteLength;
+      if (total > (options.most ?? MAX_READ_BYTES))
+        throw new MembershipError(413, "That is too much to read at once. Ask for fewer files.");
+      contents.push({ path, text: new TextDecoder().decode(body) });
+    }
+    return {
+      id,
+      version: record.version,
+      at: record.at,
+      by: nameOf(state, record.publishedBy),
+      byHand: Boolean(record.edit),
+      changedByHand,
+      files: files.map(({ path, size, text }) => ({ path, size, text })),
+      contents,
+    };
+  }
+
+  /**
+   * Saves a person's own changes to an app's text files as a new preview: the version they were
+   * looking at, with those files replaced and nothing else touched. What is live stays live.
+   * Refused if the app has moved on since they opened it, so nothing is saved over unseen.
+   */
+  async edit(identity: Identity, id: string, value: unknown) {
+    const parsed = editInput.safeParse(value);
+    if (!parsed.success)
+      throw new MembershipError(
+        400,
+        "Send the version you started from and the files you changed.",
+      );
+    const { state, record } = await this.opened(identity, id);
+    if (!record)
+      throw new MembershipError(
+        409,
+        "Nothing has been published yet. Ask your AI for a first preview.",
+      );
+    if (parsed.data.base !== record.version)
+      throw new MembershipError(
+        409,
+        `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`,
+      );
+    if (record.server && !this.deps.cloud)
+      throw new MembershipError(
+        409,
+        "This app has server code, which is switched off just now, so it cannot be changed here.",
+      );
+    const files = listing(record);
+    const changes = new Map(parsed.data.changes.map((change) => [change.path, change.text]));
+    for (const path of changes.keys())
+      if (!files.find((file) => file.path === path)?.text)
+        throw new MembershipError(
+          400,
+          `"${path.slice(0, 80)}" is not a text file in this version. Ask your AI to add or rename files.`,
+        );
+    // A version that came through an upload address may be larger than a tool call allows; it
+    // keeps the limits it was published under.
+    const most = limits(
+      Math.max(
+        record.files.length / MAX_FILES,
+        record.files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
+        ...record.files.map((file) => file.size / MAX_FILE_BYTES),
+      ) > 1,
+    );
+    const bodies = await Promise.all(files.map((file) => this.body(record, file)));
+    const changed: string[] = [];
+    const screens: StoredFile[] = [];
+    let server: string | null = null;
+    let total = 0;
+    for (const [index, file] of files.entries()) {
+      const text = changes.get(file.path);
+      const body = text === undefined ? bodies[index] : new TextEncoder().encode(text);
+      if (text !== undefined && text !== new TextDecoder().decode(bodies[index]))
+        changed.push(file.path);
+      if (body.byteLength > most.fileBytes)
+        throw new MembershipError(
+          400,
+          `"${file.path}" is larger than ${megabytes(most.fileBytes)}.`,
+        );
+      total += body.byteLength;
+      if (file.server) server = new TextDecoder().decode(body);
+      else screens.push({ path: file.path, type: file.type, body });
+    }
+    if (changed.length === 0)
+      throw new MembershipError(400, "Nothing has changed since this version.");
+    if (total > most.bundleBytes)
+      throw new MembershipError(
+        400,
+        `The files add up to more than ${megabytes(most.bundleBytes)}.`,
+      );
+    return this.store(
+      identity,
+      id,
+      {
+        name: record.name,
+        description: record.description,
+        guide: record.guide,
+        powers: record.powers,
+        files: screens,
+        server,
+      },
+      {
+        preview: true,
+        state,
+        edit: {
+          base: record.version,
+          paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
+        },
+      },
+    );
   }
 
   /**
@@ -236,9 +463,7 @@ export class MemberApps {
         ? {
             version: last.version,
             at: last.at,
-            by:
-              state.members.find((member) => member.id === last.publishedBy)?.name ||
-              "A former member",
+            by: nameOf(state, last.publishedBy),
           }
         : null,
     };
