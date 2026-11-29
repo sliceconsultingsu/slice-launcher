@@ -5,23 +5,29 @@
  * The policy for Slice's own pages. The page framework writes page data into inline scripts, so
  * inline scripts stay allowed: this policy limits where a page can load from, send data to and be
  * framed by, but it is not a defence against script injected into a page.
+ *
+ * `frames` is what a page may show in a frame. Only the Build page's workspace is given any: the
+ * addresses of member apps, so an app can be shown beside its code (docs/member-apps.md).
  */
-export const PAGE_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+export const pagePolicy = (frames: string | null = null) =>
+  [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    ...(frames ? [`frame-src ${frames}`] : []),
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+export const PAGE_POLICY = pagePolicy();
 
 /**
  * Adds the headers a response lacks. A route that sets its own, stricter value (the AI approval
  * page does) keeps it.
  */
-export function withSecurityHeaders(response: Response): Response {
+export function withSecurityHeaders(response: Response, frames: string | null = null): Response {
   const headers = new Headers(response.headers);
   const fallback = (name: string, value: string) => {
     if (!headers.has(name)) headers.set(name, value);
@@ -29,7 +35,7 @@ export function withSecurityHeaders(response: Response): Response {
   fallback("Strict-Transport-Security", "max-age=31536000");
   fallback("X-Content-Type-Options", "nosniff");
   if (/^text\/html\b/i.test(headers.get("Content-Type") ?? "")) {
-    fallback("Content-Security-Policy", PAGE_POLICY);
+    fallback("Content-Security-Policy", pagePolicy(frames));
     fallback("X-Frame-Options", "DENY");
     // Not no-referrer: that makes browsers send "Origin: null" with same-origin form posts.
     fallback("Referrer-Policy", "same-origin");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appAddress, appHost, movedTo } from "./address";
+import { appAddress, appHost, movedTo, workspaceFrames } from "./address";
 
 const env = { LAUNCHER_ORIGIN: "https://slice.example", FORMER_HOSTS: "old.slice.example" };
 const at = (address: string, config: Parameters<typeof movedTo>[1] = env) =>
@@ -104,5 +104,31 @@ describe("telling a member app's address from the launcher's", () => {
   it("builds an app's address from the launcher's", () => {
     expect(appAddress("https://slice.example", "notes")).toBe("https://notes.slice.example");
     expect(appAddress("https://localhost:8787", "notes")).toBe("https://notes.localhost:8787");
+  });
+});
+
+describe("what a launcher page may show in a frame", () => {
+  const frames = (address: string, config = env) => workspaceFrames(new URL(address), config);
+  it("is any member app's address, on an app's workspace and nowhere else", () => {
+    expect(frames("https://slice.example/build/notes")).toBe("'self' https://*.slice.example");
+    // A port is part of an address: without it the rule would only match the usual one.
+    expect(
+      frames("https://slice.example:8443/build/notes", {
+        ...env,
+        LAUNCHER_ORIGIN: "https://slice.example:8443",
+      }),
+    ).toBe("'self' https://*.slice.example:8443");
+    for (const path of ["/", "/build", "/about/notes", "/account", "/builder/notes"])
+      expect(frames(`https://slice.example${path}`)).toBeNull();
+  });
+
+  it("is nothing while the launcher's address is missing or wrong", () => {
+    expect(frames("https://slice.example/build/notes", { ...env, LAUNCHER_ORIGIN: "" })).toBeNull();
+    expect(
+      frames("https://slice.example/build/notes", {
+        ...env,
+        LAUNCHER_ORIGIN: "http://slice.example",
+      }),
+    ).toBeNull();
   });
 });
