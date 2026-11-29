@@ -48,7 +48,15 @@ Health returns `{ "status": "ok", "release": "<40-character source SHA>" }` with
 3. An anonymous request to membership receives HTTP 401 and JSON with no-store. Forward deployments also require this denial from a `tools/list` call to `/mcp` (`SLICE_MCP_REQUIRED=true`).
 4. Wrangler reports the uploaded Worker version serving 100 percent of traffic.
 
-Only explicit transient health statuses (404/502/503/504), local startup connection refusal, and an old health release identity retry for up to 30 seconds. Protected membership/MCP route probes allow the same bounded 404 propagation retry. Other authentication responses, exposed membership data, malformed responses, bad assets, or a failed sign-in boundary fail immediately. Checks never follow redirects or leave the launcher origin.
+A release takes a few seconds to switch over, and during that time the old and the new version both answer. Three things are therefore tried again, each for up to 30 seconds:
+
+- **Health:** a 404, 502, 503 or 504, a refused connection at local startup, or the previous release's identity.
+- **The page and its files:** when a stylesheet or script the page names answers 404, the check reads the page again and checks the files that read names. This covers a page written by one version naming a file that only the other version has. The check passes only when a single read of the page has every file it names, and the log says which file was missing.
+- **The membership and MCP probes:** a 404 while the route is not there yet.
+
+Everything else fails at once: any other sign-in response, exposed membership data, a malformed response, a file with the wrong type or no content, a file that answers anything other than 200 or 404, or a failed sign-in boundary. A file that is still missing when its 30 seconds end fails then. Checks never follow redirects or leave the launcher origin.
+
+The page retry was added after the release of `0c4ee9c` on 2026-11-29 failed on a missing script while the new version was already serving, and passed when run again seconds later. That explanation was read from the log; it has not been reproduced against a real release.
 
 After all verification succeeds, the workflow stores `verified-release.json`, the manifest, and deployment status for 90 days. Together they link source SHA, GitHub run, immutable artifact ID/service digest, content digest, Worker version, deployment ID, and verification time. Failed smoke checks remain failed runs and cannot create verified provenance. GitHub Actions job failures are the notification mechanism; no external messaging integration is used.
 

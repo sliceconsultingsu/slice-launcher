@@ -64,7 +64,8 @@ test("fails a build whose pages lack security headers when they are required", a
 });
 
 test("fails a release when health works but a page asset is missing", async (t) => {
-  await assert.rejects(checkLauncher(await serve(t, true)), /Asset failed/);
+  // The window is already over, so the first missing asset is final.
+  await assert.rejects(checkLauncher(await serve(t, true), { timeoutMs: 0 }), /Asset failed/);
 });
 
 test("sends no credentials to the page, health and assets", async (t) => {
@@ -146,6 +147,116 @@ async function probeServer(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+/**
+ * A launcher whose page can change between reads, as it does for a few seconds while the old and
+ * new release both answer. `pages` are served in order and the last one repeats.
+ */
+async function changingLauncher(t, pages, files) {
+  const seen = [];
+  const url = await probeServer(t, (request, response) => {
+    seen.push(request.url);
+    if (request.url === "/api/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      return response.end('{"status":"ok"}');
+    }
+    if (request.url === "/") {
+      const read = seen.filter((path) => path === "/").length;
+      response.writeHead(200, { "content-type": "text/html" });
+      return response.end(pages[Math.min(read, pages.length) - 1]);
+    }
+    const file = files.get(request.url);
+    if (!file) {
+      response.writeHead(404);
+      return response.end("Not found");
+    }
+    response.writeHead(file.status ?? 200, file.headers);
+    response.end(file.body);
+  });
+  return { url, seen, pageReads: () => seen.filter((path) => path === "/").length };
+}
+
+const pageNaming = (scriptPath) =>
+  `<h1>App Launcher</h1><link rel="stylesheet" href="/app.css"><script src="${scriptPath}"></script>`;
+const stylesheet = ["/app.css", { headers: { "content-type": "text/css" }, body: "body {}" }];
+const script = (path) => [
+  path,
+  { headers: { "content-type": "text/javascript" }, body: "void 0;" },
+];
+
+test("reads the page again when the first read names a script the new release dropped", async (t) => {
+  // The old release wrote the page; the new release answers for the script and does not have it.
+  const launcher = await changingLauncher(
+    t,
+    [pageNaming("/chunks/index-old.js"), pageNaming("/chunks/index-new.js")],
+    new Map([stylesheet, script("/chunks/index-new.js")]),
+  );
+  await checkLauncher(launcher.url, { retryDelayMs: 1 });
+  assert.equal(launcher.pageReads(), 2);
+  assert.deepEqual(
+    launcher.seen.filter((path) => path.startsWith("/chunks/")),
+    ["/chunks/index-old.js", "/chunks/index-new.js"],
+  );
+});
+
+test("passes only when one read of the page has every asset it names", async (t) => {
+  // The stylesheet is there on the first read and the script is not: both are checked again.
+  let scriptReads = 0;
+  const launcher = await changingLauncher(t, [pageNaming("/app.js")], {
+    get(path) {
+      if (path === "/app.css") return stylesheet[1];
+      if (path === "/app.js") return ++scriptReads > 1 ? script(path)[1] : undefined;
+    },
+  });
+  await checkLauncher(launcher.url, { retryDelayMs: 1 });
+  assert.deepEqual(launcher.seen.slice(1), [
+    "/",
+    "/app.css",
+    "/app.js",
+    "/",
+    "/app.css",
+    "/app.js",
+  ]);
+});
+
+test("fails a script that is still missing when the window ends, and not before", async (t) => {
+  const launcher = await changingLauncher(t, [pageNaming("/gone.js")], new Map([stylesheet]));
+  const started = Date.now();
+  await assert.rejects(
+    checkLauncher(launcher.url, { timeoutMs: 150, retryDelayMs: 10 }),
+    /Asset failed: \/gone\.js/,
+  );
+  assert.ok(Date.now() - started >= 150, "The check gave up before its window ended");
+});
+
+test("fails a wrong type, an empty file, a redirect and a server error at once", async (t) => {
+  const broken = {
+    "Wrong asset type": { headers: { "content-type": "text/plain" }, body: "void 0;" },
+    "Empty asset": { headers: { "content-type": "text/javascript" }, body: "" },
+    "fetch failed": { status: 302, headers: { location: "/app.css" }, body: "" },
+    "Asset failed": { status: 500, headers: { "content-type": "text/javascript" }, body: "x" },
+  };
+  for (const [message, file] of Object.entries(broken)) {
+    const launcher = await changingLauncher(
+      t,
+      [pageNaming("/app.js")],
+      new Map([stylesheet, ["/app.js", file]]),
+    );
+    // The full default window is available; none of these may use it.
+    await assert.rejects(checkLauncher(launcher.url, { retryDelayMs: 1 }), new RegExp(message));
+    assert.equal(launcher.pageReads(), 1, message);
+  }
+});
+
+test("a second read of the page may not name another origin either", async (t) => {
+  const launcher = await changingLauncher(
+    t,
+    [pageNaming("/chunks/index-old.js"), pageNaming("/\\evil.invalid/app.js")],
+    new Map([stylesheet]),
+  );
+  await assert.rejects(checkLauncher(launcher.url, { retryDelayMs: 1 }), /same origin/);
+  assert.equal(launcher.pageReads(), 2);
+});
+
 test("a stale release never passes production verification", async (t) => {
   let calls = 0;
   const url = await probeServer(t, (_request, response) => {
@@ -174,7 +285,10 @@ test("an auth failure during rollout is not retried", async (t) => {
 
 test("smoke checks inspect uppercase HTML asset tags", async (t) => {
   await checkLauncher(await serve(t, false, () => {}, false, true));
-  await assert.rejects(checkLauncher(await serve(t, true, () => {}, false, true)), /Asset failed/);
+  await assert.rejects(
+    checkLauncher(await serve(t, true, () => {}, false, true), { timeoutMs: 0 }),
+    /Asset failed/,
+  );
 });
 
 test("MCP release checks require the route to refuse anonymous requests", async (t) => {
