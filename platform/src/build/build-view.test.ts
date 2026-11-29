@@ -98,6 +98,10 @@ describe("the Build page for someone who can make apps", () => {
       expect(html).toContain(`>${label}</span>`);
     expect(html.match(/Make it live/g)).toHaveLength(1);
     expect(html.match(/Copy the brief for/g)).toHaveLength(1);
+    // Every app with a version has its workspace; a draft has no code to see yet.
+    for (const id of ["rates", "notes", "old"])
+      expect(html).toContain(`<a class="secondary-button" href="/build/${id}">See the code`);
+    expect(html).not.toContain('href="/build/kickoff"');
   });
 
   it("opens the brief of the app just created, and keeps the others closed", () => {

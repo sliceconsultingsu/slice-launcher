@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppView, View } from "../membership/contracts";
 import { appIdProblem } from "../member-apps/rules";
-import { briefFor, myApps, suggestId } from "./model";
+import { briefFor, myApps, suggestId, workspaceApp } from "./model";
 
 const manage = {
   powers: [],
@@ -67,6 +67,7 @@ describe("where each of a person's apps stands", () => {
         line: "Waiting for your AI to publish a first preview.",
         address: "https://notes.slice.example",
         preview: null,
+        shown: null,
         brief: null,
       },
     ]);
@@ -220,5 +221,28 @@ describe("the brief that hands an app to a member's AI", () => {
     expect(brief).toContain("App ID: kickoff-checklist");
     expect(brief).not.toContain("Who it is for");
     expect(brief).not.toContain("Saved data");
+  });
+});
+
+describe("one app for its workspace", () => {
+  it("is found for anyone who runs it, an owner included, and nobody else", () => {
+    const notes = app("notes", { latest: 2, liveVersion: 2 });
+    // Someone who is not named on it but was shown how to run it: an owner.
+    expect(workspaceApp(view([notes], "owner"), "notes")).toMatchObject({ id: "notes" });
+    expect(myApps(view([notes], "owner"))).toEqual([]);
+    expect(workspaceApp(view([notes]), "other")).toBeNull();
+    // Shared with this person, who is told nothing about running it.
+    const shared = app("notes", {}, { canManage: false });
+    delete shared.member!.manage;
+    expect(workspaceApp(view([shared]), "notes")).toBeNull();
+  });
+
+  it("shows the preview, else what is live, else the latest version of an offline app", () => {
+    const shown = (managing: Partial<typeof manage>) =>
+      workspaceApp(view([app("notes", managing)]), "notes")!.shown;
+    expect(shown({})).toBeNull();
+    expect(shown({ latest: 3, preview: 3, liveVersion: 2 })).toBe(3);
+    expect(shown({ latest: 3, liveVersion: 2 })).toBe(2);
+    expect(shown({ latest: 3 })).toBe(3);
   });
 });
