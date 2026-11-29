@@ -12,8 +12,18 @@ import { memberAppDescriptor, memberApps, shownVersion } from "./registry";
 export interface AppInfo {
   /** Markdown from the live version, or from the latest for the people who work on an offline app. */
   guide: string;
-  versions?: { version: number; at: string; by: string }[];
+  /** The latest versions, newest first, for the app's owners and editors. */
+  versions?: {
+    version: number;
+    at: string;
+    by: string;
+    /** Whether a person saved it by hand in the app's view; otherwise an AI published it. */
+    byHand: boolean;
+  }[];
 }
+
+/** How many versions an app's History lists. Every version is kept; older ones are not listed. */
+export const HISTORY_LENGTH = 30;
 
 export async function appInfo(
   identity: Identity,
@@ -41,10 +51,11 @@ export async function appInfo(
     state.members.find((item) => item.id === memberId)?.name || "A former member";
   return {
     guide,
-    versions: (await repository.versions(appId, 20)).map((record) => ({
+    versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({
       version: record.version,
       at: record.at,
       by: name(record.publishedBy),
+      byHand: Boolean(record.edit),
     })),
   };
 }

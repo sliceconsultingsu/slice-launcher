@@ -135,6 +135,7 @@ describe("an app's workspace", () => {
     expect(html).not.toContain('role="separator"');
     expect(html).not.toContain("<textarea");
     expect(html).toMatch(LIVE_BUTTON);
+    expect(html).toContain(">History</button>");
     expect(html).toContain(">Share</button>");
     expect(html).toContain('aria-label="More for Kickoff checklist"');
   });
@@ -144,8 +145,9 @@ describe("an app's workspace", () => {
     expect(html).toContain("<h1>Kickoff checklist</h1>");
     expect(html).toContain('src="https://kickoff.slice.example"');
     expect(html).toContain('aria-controls="build-code">Code</button>');
-    // They choose which version is live once something is.
+    // They choose which version is live once something is, and see every version.
     expect(html).toMatch(LIVE_BUTTON);
+    expect(html).toContain(">History</button>");
     expect(html).not.toContain(">Share</button>");
   });
 
@@ -255,7 +257,7 @@ describe("an app's workspace", () => {
 
   it("offers a newer version without dropping unsaved work unasked", () => {
     const html = shown({ latest: 4, preview: 4, liveVersion: 2 }, { ...coding, newer: 4 });
-    expect(html).toContain("Version 4 has been published since you opened this page.");
+    expect(html).toContain("This app now shows version 4, not the one you opened.");
     expect(html).toContain('<button class="text-button" type="button">Load version 4</button>');
     expect(html).toContain("Your unsaved changes will be dropped");
   });

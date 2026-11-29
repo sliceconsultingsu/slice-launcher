@@ -207,13 +207,13 @@ describe("a member app's page", () => {
     expect(html).toContain("https://notes.slice.example");
     expect(html).toContain("Take offline");
     expect(html).toContain("Delete this app");
-    expect(html).toContain("Version 1");
-    expect(html).toContain("Make version 1 live");
-    expect(html).not.toContain("Make version 2 live");
+    // Its versions are in History, in the app's own view, not listed here.
+    expect(html).not.toContain("Make version 1 live");
+    expect(html).toContain('choose <strong>History</strong> in <a href="/build/notes">');
     expect(html).toContain("needs a Slice admin&#x27;s OK");
   });
 
-  it("says an offline app is offline and offers to put its latest version back", () => {
+  it("says an offline app is offline, and where to bring a version back", () => {
     const html = shown(
       notes({
         member: {
@@ -225,19 +225,19 @@ describe("a member app's page", () => {
       }),
     );
     expect(html).toContain("Offline. Nobody can open it.");
-    expect(html).toContain("Make version 2 live");
+    expect(html).toContain("choose <strong>History</strong>");
     expect(html).not.toContain("Take offline");
     expect(html).not.toContain(">Open<");
   });
 
-  it("shows a preview with the ways to make it live or discard it", () => {
+  it("says which version its owners and editors are being shown in place of the live one", () => {
     const html = shown(notes({}, { liveVersion: 1, preview: 2 }));
     expect(html).toContain("Version 1 is live");
-    expect(html).toContain("Version 2 is a preview");
-    expect(html).toContain("Only this app&#x27;s owners and editors see it");
-    expect(html).toContain("Make version 2 live");
-    expect(html).toContain("Discard preview");
-    expect(html).toContain("· Preview");
+    expect(html).toContain(
+      "Version 2 is being shown to this app&#x27;s owners and editors in place of it.",
+    );
+    expect(html).toContain("works on the app&#x27;s real data");
+    expect(html).toContain("Take offline");
   });
 
   it("lets an owner open a draft that has never been live", () => {
@@ -251,7 +251,8 @@ describe("a member app's page", () => {
         },
       }),
     );
-    expect(html).toContain("Version 1 is a preview");
+    expect(html).toContain("Nothing is live yet.");
+    expect(html).toContain("Version 1 is being shown to this app&#x27;s owners and editors");
     expect(html).toContain('href="https://notes.slice.example"');
     expect(html).not.toContain("Take offline");
   });
@@ -319,10 +320,10 @@ describe("asking before a member app is opened to everyone", () => {
   });
 });
 
-describe("an app's pop-ups, opened from its card's three dots", () => {
+describe("an app's pop-ups", () => {
   const loaded: MemberInfoLoad = { kind: "loaded", info };
   const popup = (
-    kind: "details" | "settings",
+    kind: "details" | "settings" | "history",
     app: AppView,
     member: MemberInfoLoad | null = loaded,
     extra: { notice?: string; error?: string; here?: boolean } = {},
@@ -415,14 +416,86 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(html).not.toContain("primary-button");
   });
 
-  it("shows in Settings the access form and the versions of an app the person runs", () => {
+  it("shows in Settings the access form and where an app the person owns stands", () => {
     const html = popup("settings", notes());
     expect(html).toContain('<h2 id="app-dialog-title">Settings for Team notes</h2>');
     expect(html).toContain("Save changes");
-    expect(html).toContain("Versions");
+    expect(html).toContain("Live or offline");
     expect(html).toContain("Version 2 is live");
+    expect(html).toContain("Take offline");
     expect(html).toContain("Delete this app");
     expect(html).not.toContain("For your AI");
+  });
+
+  it("lists every version in History, with a way to look at each one that is not live", () => {
+    const html = popup("history", notes());
+    expect(html).toContain('<h2 id="app-dialog-title">History of Team notes</h2>');
+    const row = (version: number) =>
+      html.match(/<li>.*?<\/li>/g)!.find((item) => item.includes(`>Version ${version}<`))!;
+    expect(html.match(/<li>/g)).toHaveLength(2);
+    expect(html.indexOf("Version 2<")).toBeLessThan(html.indexOf("Version 1<"));
+    // What is live says so and needs no button; an earlier one can be looked at.
+    expect(row(2)).toContain(">Live</span>");
+    expect(row(2)).not.toContain("<button");
+    expect(row(1)).toContain("Nov 18, 2026 · Ana Example");
+    expect(row(1)).toContain('>View<span class="sr-only"> version 1</span></button>');
+    expect(row(1)).not.toContain("Make it live");
+    expect(html).toContain("Every version is kept.");
+    expect(html).not.toContain("Save changes");
+  });
+
+  it("offers Make it live and Stop viewing on the version being looked at", () => {
+    const html = popup("history", notes({}, { liveVersion: 2, preview: 1 }));
+    const row = (version: number) =>
+      html.match(/<li>.*?<\/li>/g)!.find((item) => item.includes(`>Version ${version}<`))!;
+    expect(row(1)).toContain(">Viewing</span>");
+    expect(row(1)).toContain('>Make it live<span class="sr-only">: version 1</span></button>');
+    expect(row(1)).toContain('>Stop viewing<span class="sr-only"> version 1</span></button>');
+    expect(row(1)).not.toContain(">View<");
+    expect(row(2)).toContain(">Live</span>");
+  });
+
+  it("says a version was changed by hand, and when older versions are not listed", () => {
+    const html = popup("history", notes({}, { latest: 40 }), {
+      kind: "loaded",
+      info: {
+        guide: "",
+        versions: [
+          { version: 40, at: "2026-11-20T12:00:00.000Z", by: "Max Example", byHand: true },
+        ],
+      },
+    });
+    expect(html).toContain("Nov 20, 2026 · Max Example · changed by hand");
+    expect(html).toContain("These are the latest 1 of 40 versions.");
+  });
+
+  it("leaves putting a version live to an owner while nothing is live", () => {
+    const edited = notes({ canManage: false, role: "editor" }, { liveVersion: null, preview: 2 });
+    delete edited.settings;
+    const html = popup("history", edited);
+    expect(html).toContain(">Stop viewing<");
+    expect(html).not.toContain(">Make it live<span");
+    expect(html).toContain("Nothing is live, so an owner is the one who makes it live.");
+    // Its owner, looking at the same version, is offered it.
+    expect(popup("history", notes({}, { liveVersion: null, preview: 2 }))).toContain(
+      ">Make it live<span",
+    );
+  });
+
+  it("says so while the versions load, when they cannot be, and when there are none", () => {
+    expect(popup("history", notes(), { kind: "loading" })).toContain("Loading versions…");
+    expect(popup("history", notes(), { kind: "loaded", info: null })).toContain(
+      "versions could not be loaded",
+    );
+    expect(
+      popup("history", notes({}, { latest: 0, liveVersion: null }), {
+        kind: "loaded",
+        info: { guide: "", versions: [] },
+      }),
+    ).toContain("Nothing has been published yet");
+    const failed = popup("history", notes(), loaded, { error: "Membership changed." });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain(">Reload</button>");
   });
 
   it("shows what the last save said, or what went wrong with a way to reload", () => {
@@ -435,11 +508,11 @@ describe("an app's pop-ups, opened from its card's three dots", () => {
     expect(failed).toContain(">Reload</button>");
   });
 
-  it("keeps the access form usable while the versions load", () => {
+  it("shows the whole of Settings without waiting for the versions to load", () => {
     const html = popup("settings", notes(), { kind: "loading" });
     expect(html).toContain("Save changes");
-    expect(html).toContain("Loading versions…");
-    expect(html).not.toContain("Delete this app");
+    expect(html).toContain("Delete this app");
+    expect(html).not.toContain("Loading versions…");
   });
 
   it("tells someone who does not own the app that they cannot change its settings", () => {

@@ -61,6 +61,47 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
   return tiles.sort((a, b) => a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" }));
 }
 
+/** One version in an app's History, with what can be done to it now. */
+export type HistoryRow = {
+  version: number;
+  /** When, by whom and how it was made, in one line. */
+  line: string;
+  /** What everyone the app is shared with gets. */
+  live: boolean;
+  /** What the app's owners and editors are being shown in place of the live version. */
+  viewed: boolean;
+  /** Whether this person can be offered View, Stop viewing and Make it live. */
+  can: { view: boolean; stop: boolean; live: boolean };
+};
+
+const day = (at: string) =>
+  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/**
+ * The rows of an app's History, newest first, for someone who may edit it. Looking at a version
+ * shows it to the app's owners and editors only; making it live is what brings it back for
+ * everyone, and only an owner does that while nothing is live. The server decides; this words it.
+ */
+export function historyRows(
+  told: AppView,
+  versions: readonly { version: number; at: string; by: string; byHand?: boolean }[],
+): HistoryRow[] {
+  const manage = told.member?.manage;
+  if (!manage) return [];
+  const mayGoLive = told.canManage || manage.liveVersion !== null;
+  return versions.map((item) => {
+    const live = item.version === manage.liveVersion;
+    const viewed = item.version === manage.preview;
+    return {
+      version: item.version,
+      line: `${day(item.at)} · ${item.by}${item.byHand ? " · changed by hand" : ""}`,
+      live,
+      viewed,
+      can: { view: !viewed && !live, stop: viewed, live: viewed && !live && mayGoLive },
+    };
+  });
+}
+
 /** For a Slice admin: the member apps whose owners asked to make them Public. */
 export function waitingForAdmin(told: readonly AppView[], admin: boolean) {
   if (!admin) return [];

@@ -1088,6 +1088,26 @@ button.member-row:hover,
   min-height: 44px;
   font-size: 14px;
 }
+/* An app's History (src/lib/app-history.tsx): its versions as rows, each with when and by whom
+   on a second line under its number. */
+.app-history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 15px;
+}
+.app-history p {
+  margin: 0;
+}
+.app-history-line {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+.app-history .manage-list li {
+  justify-content: space-between;
+}
+
 /* A named person's role, chosen in their row: the same control as the select that adds them. */
 .manage-role select {
   background: white;

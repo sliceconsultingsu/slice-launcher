@@ -1,6 +1,6 @@
 "use client";
 // The launcher's page for an app a member made (docs/member-apps.md): the same page every app
-// has, plus, for its owners, its versions and the ways to take it offline or delete it.
+// has, plus, for its owners, where it stands and the ways to take it offline or delete it.
 import { useCallback, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import type { AppView, Command, View } from "../membership/contracts";
@@ -12,11 +12,11 @@ import {
 } from "../membership/membership-client";
 import { SignInCard } from "../membership/sign-in-card";
 import { AboutContent } from "./about-view";
-import { memberAppUrl, memberLauncherApp, publicRule } from "./member-app-model";
+import { memberAppUrl, memberLauncherApp, publicRule, workspaceUrl } from "./member-app-model";
 
 export type MemberAppInfo = {
   guide: string;
-  versions?: { version: number; at: string; by: string }[];
+  versions?: { version: number; at: string; by: string; byHand?: boolean }[];
 };
 export type MemberAboutLoad =
   | { kind: "loading" }
@@ -25,19 +25,14 @@ export type MemberAboutLoad =
   /** `info` is null when the membership view does not mention the app. */
   | { kind: "loaded"; view: View | NeedsProfile; info: MemberAppInfo | null };
 
-const day = (at: string) =>
-  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-/** Versions, and the ways to take the app offline, put a version live, or delete it. */
+/** Where the app stands, and the ways to take it offline or delete it. For its owners. */
 export function MemberAppPanel({
   told,
-  info,
   address,
   save,
   busy,
 }: {
   told: AppView;
-  info: MemberAppInfo;
   address: string | null;
   save: (command: Command) => void;
   busy: boolean;
@@ -45,10 +40,9 @@ export function MemberAppPanel({
   const [deleting, setDeleting] = useState(false);
   const manage = told.member?.manage;
   if (!manage) return null;
-  const live = (version: number | null) => save({ type: "memberapp.live", id: told.id, version });
   return (
     <div className="member-panel">
-      <h3>Versions</h3>
+      <h3>Live or offline</h3>
       {manage.latest === 0 ? (
         <p>
           Nothing has been published yet. Ask your AI to publish it; it uses the{" "}
@@ -56,31 +50,6 @@ export function MemberAppPanel({
         </p>
       ) : (
         <>
-          {manage.preview !== null && (
-            <div className="notice">
-              <p>
-                Version {manage.preview} is a preview. Only this app&apos;s owners and editors see
-                it
-                {address && (
-                  <>
-                    {" at "}
-                    <a href={address}>{address}</a>
-                  </>
-                )}
-                ; everyone else sees{" "}
-                {manage.liveVersion === null ? "nothing yet" : "the live version"}. Its server code,
-                if it has any, works on the app&apos;s real data.
-              </p>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={busy}
-                onClick={() => save({ type: "memberapp.preview", id: told.id, version: null })}
-              >
-                Discard preview
-              </button>
-            </div>
-          )}
           <p>
             {manage.liveVersion === null
               ? manage.preview === null
@@ -95,33 +64,22 @@ export function MemberAppPanel({
             )}
             {manage.liveVersion !== null && "."}
           </p>
-          <ul className="manage-list">
-            {(info.versions ?? []).map((item) => (
-              <li key={item.version}>
-                <span>
-                  Version {item.version} · {day(item.at)} · {item.by}
-                  {item.version === manage.liveVersion && " · Live"}
-                  {item.version === manage.preview && " · Preview"}
-                </span>
-                {item.version !== manage.liveVersion && (
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => live(item.version)}
-                  >
-                    Make version {item.version} live
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          {manage.preview !== null && (
+            <p>
+              Version {manage.preview} is being shown to this app&apos;s owners and editors in place
+              of it. Its server code, if it has any, works on the app&apos;s real data.
+            </p>
+          )}
+          <p className="field-note">
+            Every version is kept. To look at one or bring it back, choose <strong>History</strong>{" "}
+            in <a href={workspaceUrl(told.id)}>the app&apos;s view</a>.
+          </p>
           {manage.liveVersion !== null && (
             <button
               className="secondary-button"
               type="button"
               disabled={busy}
-              onClick={() => live(null)}
+              onClick={() => save({ type: "memberapp.live", id: told.id, version: null })}
             >
               Take offline
             </button>
@@ -261,7 +219,7 @@ export function MemberAboutContent({
         </>
       }
     >
-      <MemberAppPanel told={told} info={info} address={address} save={save} busy={busy} />
+      <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );
 }

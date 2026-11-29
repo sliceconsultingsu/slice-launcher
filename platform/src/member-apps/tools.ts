@@ -48,7 +48,7 @@ ${server ? WITH_SERVER : SCREENS_ONLY}
 - Only signed-in Slice members the member has shared the app with can open it. A page can fetch "/__slice/me" to learn who is using it: { id, name, manager, powers }, where "manager" is true for the app's owners and editors. It never gets an email address.
 - "powers" are optional extra abilities an owner can give to named viewers in the app's Settings (for example { "id": "edit", "label": "Edit entries" }); they appear in /__slice/me.
 
-The member can also change the app's text files by hand on Slice, under Code. A publish over a version they changed is refused until you have read it with slice_app_files and sent its number as "replaces"; keep their changes in what you publish.
+The member can also change the app's text files by hand on Slice, under Code, and go back to an earlier version there, under History. A publish over a version they changed by hand, or over an earlier version they went back to, is refused until you have read it with slice_app_files and sent its number as "replaces"; build on what they chose and keep their changes in what you publish.
 
 "guide" is Markdown shown on the app's page in the launcher: what the app is for and how to use it, written for the people it will be shared with.
 
@@ -56,7 +56,7 @@ slice_app_guide has a starter app and the way to work with the member; read it b
 
 const STATUS = `Where one app stands, for a member who owns or edits it: whether they are its owner or an editor, whether it is live, its address, its versions, who it is shared with in numbers, and whether it is waiting for a Slice admin's OK to be shown to every member.`;
 
-const FILES = `The files of an app the member owns or edits, as its owners and editors see it now. The member can change an app's text files by hand on Slice, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
+const FILES = `The files of an app the member owns or edits, as its owners and editors see it now. The member can change an app's text files by hand on Slice, or go back to an earlier version, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand or is showing an earlier version. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
 
 const LIST = `The Slice apps the signed-in member owns or edits, with their addresses and whether the member is an owner or an editor of each, and how many more they can create.`;
 

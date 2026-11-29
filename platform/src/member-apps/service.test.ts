@@ -892,6 +892,88 @@ describe("an AI publishing after a change by hand", () => {
   });
 });
 
+describe("an AI publishing after someone went back to an earlier version", () => {
+  /** Three versions an AI published, the third live. */
+  const three = async () => {
+    const made = await setup();
+    await made.apps.create(who("ana"), notes);
+    for (let version = 1; version <= 3; version += 1)
+      await made.apps.publish(who("ana"), "notes", bundle());
+    return made;
+  };
+  const said = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (error) {
+      return `${(error as { status?: number }).status}: ${(error as Error).message}`;
+    }
+    return "";
+  };
+
+  it("is refused once version 1 is put back live, and told which version to read", async () => {
+    const { apps, save, files, repository } = await three();
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: 1 });
+    const stored = files.keys().length;
+    const refusal = await said(() => apps.publish(who("ana"), "notes", bundle()));
+    expect(refusal).toMatch(/^409: /);
+    expect(refusal).toContain("showing version 1");
+    expect(refusal).toContain("version 3");
+    expect(refusal).toContain("slice_app_files");
+    expect(refusal).toContain('"replaces": 1');
+    // Naming the version it last published is not having read the one that is shown.
+    expect(await status(() => apps.publish(who("ana"), "notes", bundle(), { replaces: 3 }))).toBe(
+      409,
+    );
+    expect(files.keys()).toHaveLength(stored);
+    expect((await repository.load()).memberApps[0]).toMatchObject({ live: 1, latest: 3 });
+  });
+
+  it("goes through once it names the version being shown, and the next publish needs nothing", async () => {
+    const { apps, save } = await three();
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: 1 });
+    expect(await apps.publish(who("ana"), "notes", bundle(), { replaces: 1 })).toMatchObject({
+      version: 4,
+      live: true,
+    });
+    expect(await apps.publish(who("ana"), "notes", bundle())).toMatchObject({ version: 5 });
+  });
+
+  it("is refused while an earlier version is only being looked at as a preview", async () => {
+    const { apps, save } = await three();
+    await save("ana-sub", { type: "memberapp.preview", id: "notes", version: 2 });
+    expect(await said(() => apps.publish(who("ana"), "notes", bundle()))).toContain(
+      '"replaces": 2',
+    );
+    // They stop looking: version 3, the latest, is what is shown again.
+    await save("ana-sub", { type: "memberapp.preview", id: "notes", version: null });
+    expect(await apps.publish(who("ana"), "notes", bundle())).toMatchObject({ version: 4 });
+  });
+
+  it("is refused after a preview it published was put aside", async () => {
+    const { apps, save } = await three();
+    await apps.publish(who("ana"), "notes", bundle(), { preview: true });
+    await save("ana-sub", { type: "memberapp.preview", id: "notes", version: null });
+    expect(await said(() => apps.publish(who("ana"), "notes", bundle()))).toContain(
+      '"replaces": 3',
+    );
+  });
+
+  it("leaves a person's own save by hand alone: that always starts from what is shown", async () => {
+    const { apps, save } = await three();
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: 1 });
+    expect(
+      await apps.edit(who("ana"), "notes", { base: 1, changes: [{ path: "app.js", text: "2" }] }),
+    ).toMatchObject({ version: 4, preview: true });
+  });
+
+  it("does not ask anything of the first publish to an app taken offline", async () => {
+    const { apps, save } = await three();
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
+    // Offline, what its owners look at is the latest version, which is the one the AI published.
+    expect(await apps.publish(who("ana"), "notes", bundle())).toMatchObject({ version: 4 });
+  });
+});
+
 describe("an editor working on someone else's app", () => {
   /** Ana's Notes with one version live, and Max named as its editor. */
   async function shared() {

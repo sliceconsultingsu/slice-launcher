@@ -60,7 +60,7 @@ export function useAppPopup({
     };
   }, [memberId, view]);
 
-  const save = async (command: Command) => {
+  const save = async (command: Command, after?: () => void) => {
     if (!view) return;
     setBusy(true);
     setNotice("");
@@ -68,6 +68,7 @@ export function useAppPopup({
     try {
       onView(await saveCommand(view.revision, command));
       setNotice("Changes saved.");
+      after?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save changes.");
     } finally {
@@ -95,7 +96,10 @@ export function useAppPopup({
         guide={findGuide(popup.id)?.markdown ?? null}
         member={memberId ? (member?.id === memberId ? member.load : { kind: "loading" }) : null}
         address={memberId ? memberAppUrl(memberId, view.appHost) : null}
-        save={(command) => void save(command)}
+        // A choice made in History is seen in the app behind it, so the pop-up gets out of the way.
+        save={(command) =>
+          void save(command, popup.kind === "history" ? () => setPopup(null) : undefined)
+        }
         reload={() => {
           clear();
           reload();
