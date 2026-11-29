@@ -114,7 +114,11 @@ describe("an app's workspace", () => {
     expect(html).toContain('title="Kickoff checklist, running"');
     expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"');
     expect(html).not.toContain("allow-top-navigation");
-    expect(html).toContain("Version 3, the preview, as you see it.");
+    expect(html).toContain("Version 3, the preview, as you see it");
+    // One slim bar and the two panes make up the page: no launcher header or tabs.
+    expect(html.startsWith('<div class="build-stage"><header class="build-bar">')).toBe(true);
+    expect(html).toContain('<a class="build-back" href="/build">All your apps</a>');
+    expect(html).not.toContain("account-tabs");
     expect(html).toContain("(opens in a new tab)");
     expect(html).toMatch(LIVE_BUTTON);
     expect(html).toContain("Ask your AI for a bigger change");

@@ -153,8 +153,8 @@ function Code({
               {changed.length === 0
                 ? "Change the text, then save. "
                 : `${changed.length === 1 ? "1 file" : `${changed.length} files`} changed and not saved. `}
-              Saving makes a new preview that only the people who run {app.name} see. What everyone
-              else gets stays as it is until you choose Make it live.
+              A save is a preview only the people who run {app.name} see. Everyone else keeps what
+              is live until you choose Make it live.
             </p>
           </form>
         )}
@@ -175,35 +175,38 @@ function Running({
   frame: number;
   actions: Actions;
 }) {
+  const showing = app.address !== null && app.stage !== "offline";
   return (
     <section className="build-pane build-preview" aria-labelledby="build-preview-title">
       <div className="build-pane-head">
         <h2 id="build-preview-title">App</h2>
-        <button className="secondary-button" type="button" onClick={actions.onReloadFrame}>
-          Reload<span className="sr-only"> the app</span>
-        </button>
+        <p className="field-note">
+          Version {files.version}
+          {app.stage === "preview" ? ", the preview" : ""}, as you see it
+        </p>
+        {showing && (
+          <button className="secondary-button" type="button" onClick={actions.onReloadFrame}>
+            Reload<span className="sr-only"> the app</span>
+          </button>
+        )}
       </div>
-      <p className="field-note">
-        Version {files.version}
-        {app.stage === "preview" ? ", the preview" : ""}, as you see it.
-      </p>
-      {app.address && app.stage !== "offline" ? (
+      {showing ? (
         <>
           {/* A new key loads the frame again: after a save, and when Reload is chosen. */}
           <iframe
             key={frame}
             className="build-frame"
             title={`${app.name}, running`}
-            src={app.address}
+            src={app.address!}
             sandbox={FRAME_RULES}
           />
           <p className="field-note">
-            If nothing shows here,{" "}
-            <a href={app.address} target="_blank" rel="noreferrer">
-              open {app.name} in a new tab
+            Nothing here, or a pop-up question that does not appear?{" "}
+            <a href={app.address!} target="_blank" rel="noreferrer">
+              Open {app.name} in a new tab
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
-            . Some things, such as pop-up questions, only work there.
+            .
           </p>
         </>
       ) : (
@@ -267,20 +270,17 @@ export function WorkspaceContent({
         </a>
       </Message>
     );
+  // One slim bar in place of the launcher's header: the workspace is the page.
   const head = (
     <>
-      <p className="build-back">
-        <a href="/build">All your apps</a>
-      </p>
-      <div className="build-workspace-head">
-        <div>
+      <header className="build-bar">
+        <a className="build-back" href="/build">
+          All your apps
+        </a>
+        <div className="build-bar-title">
           <h1>{app.name}</h1>
-          <p className="build-standing">
-            <span className={`status-badge ${STAGE_BADGE[app.stage]}`}>
-              {STAGE_LABEL[app.stage]}
-            </span>
-            <span>{app.line}</span>
-          </p>
+          <span className={`status-badge ${STAGE_BADGE[app.stage]}`}>{STAGE_LABEL[app.stage]}</span>
+          <span className="build-standing">{app.line}</span>
         </div>
         <div className="build-app-actions">
           <a className="secondary-button" href={getAboutUrl(app)}>
@@ -297,7 +297,7 @@ export function WorkspaceContent({
             </button>
           )}
         </div>
-      </div>
+      </header>
       {notice && (
         <p className="notice" role="status">
           {notice}
@@ -348,10 +348,13 @@ export function WorkspaceContent({
     );
   return (
     <>
-      {head}
-      <div className="build-workspace">
-        <Code app={app} files={files} open={open} texts={texts} busy={busy} actions={actions} />
-        <Running app={app} files={files} frame={frame} actions={actions} />
+      {/* The bar and the two panes fill the window; the message for an AI sits below it. */}
+      <div className="build-stage">
+        {head}
+        <div className="build-workspace">
+          <Code app={app} files={files} open={open} texts={texts} busy={busy} actions={actions} />
+          <Running app={app} files={files} frame={frame} actions={actions} />
+        </div>
       </div>
       <details className="build-brief">
         <summary>Ask your AI for a bigger change</summary>

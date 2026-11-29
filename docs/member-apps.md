@@ -26,7 +26,7 @@ A preview's server code works on the app's real database. There is one database 
 
 ### The workspace
 
-Each app with at least one version has a workspace at `/build/<id>`, for the people who run it. It shows the app's code on one side and the running app on the other. ([Screenshots](images/build/README.md).)
+Each app with at least one version has a workspace at `/build/<id>`, for the people who run it. It shows the app's code on one side and the running app on the other, and it fills the window: the page has no launcher header, tabs or footer, only one slim bar with the app's name, where it stands, **Make it live** and a link back to the Build page. ([Screenshots](images/build/README.md).)
 
 - **Code.** Every file of the version the people who run the app are looking at (its preview, else what is live, else the latest version of an offline app), in reading order, each with a line saying what it is in plain words. Text files open in a plain text editor; pictures and fonts are listed but cannot be read or changed there.
 - **App.** The app itself, at its own address, in a frame. It is the same thing **Open** shows, signed in the same way. Pop-up questions (`alert`, `confirm`) do not work inside a frame in most browsers, so the pane links to the app in a new tab.

@@ -420,6 +420,14 @@ test("a member reads an app's code beside the running app, changes it by hand an
     await expect(page).toHaveURL(/\/build\/rate-card$/);
     await expect(page.getByRole("heading", { name: "Rate card", level: 1 })).toBeVisible();
     await expect(page.getByText("Version 1, published by Riley Example")).toBeVisible();
+    // The workspace is the page: no launcher tabs, and the two panes take most of the window.
+    await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
+    const filled = await page.evaluate(() => {
+      const box = document.querySelector(".build-workspace")!.getBoundingClientRect();
+      return (box.width * box.height) / (innerWidth * innerHeight);
+    });
+    expect(filled).toBeGreaterThan(0.8);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(900);
 
     // The files, in reading order, each with what it is; the first screen is open.
     const files = page.getByRole("list", { name: "Files" }).getByRole("button");
@@ -438,10 +446,8 @@ test("a member reads an app's code beside the running app, changes it by hand an
     expect(await frame.getAttribute("sandbox")).not.toContain("allow-top-navigation");
     await expect(running.getByText("Lead: $650 a day")).toBeVisible();
     await accessible(page);
-    await page.screenshot({
-      path: test.info().outputPath("workspace-desktop.png"),
-      fullPage: true,
-    });
+    // The window as a person sees it: the workspace fills it.
+    await page.screenshot({ path: test.info().outputPath("workspace-desktop.png") });
 
     // Another file opens when chosen; a picture says why it cannot be changed here.
     await files.filter({ hasText: "app.js" }).click();
@@ -465,10 +471,8 @@ test("a member reads an app's code beside the running app, changes it by hand an
     await expect(running.getByRole("heading", { name: "Spring rate card" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save as preview" })).toBeDisabled();
     await accessible(page);
-    await page.screenshot({
-      path: test.info().outputPath("workspace-saved-desktop.png"),
-      fullPage: true,
-    });
+    // The window as a person sees it: the workspace fills it.
+    await page.screenshot({ path: test.info().outputPath("workspace-saved-desktop.png") });
 
     // Riley's AI cannot publish over that unseen: it is told to read version 2 first.
     const refused = await publish(version("Rate card", { preview: true }));

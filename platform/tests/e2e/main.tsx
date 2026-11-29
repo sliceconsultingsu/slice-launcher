@@ -4,7 +4,6 @@ import Home from "../../app/page";
 import Account from "../../app/account/page";
 import Build from "../../app/build/page";
 import ConnectAi from "../../app/connect-ai/page";
-import { SectionNav } from "../../src/build/build-view";
 import { WorkspaceView } from "../../src/build/workspace-view";
 import { AboutView } from "../../src/lib/about-view";
 import { findGuide } from "../../src/lib/guides";
@@ -29,9 +28,8 @@ function About({ appId }: { appId: string }) {
 /** One app's workspace as the real route renders it, without the server-only header parts. */
 function Workspace({ appId }: { appId: string }) {
   return (
-    <div className="workspace-shell">
-      <main id="main" className="workspace-main build-page">
-        <SectionNav current="build" />
+    <div className="workspace-shell build-stage-shell">
+      <main id="main" className="workspace-main build-page build-stage-main">
         <WorkspaceView appId={appId} />
       </main>
     </div>

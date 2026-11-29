@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ConnectionStatus } from "../../../src/ai-connections/connection-status";
-import { SectionNav } from "../../../src/build/build-view";
 import { WorkspaceView } from "../../../src/build/workspace-view";
-import { Footer } from "../../../src/lib/home-views";
 import { validAppId } from "../../../src/member-apps/rules";
-import { AccountNav } from "../../../src/membership/account-nav";
 
 export const metadata: Metadata = { title: "Build | Slice Consulting" };
 
@@ -15,30 +11,16 @@ export const metadata: Metadata = { title: "Build | Slice Consulting" };
 export default async function WorkspacePage({ params }: { params: Promise<{ appId: string }> }) {
   const { appId } = await params;
   if (!validAppId(appId)) notFound();
+  // No launcher header, tabs or footer here: the workspace is a tool that fills the window, with
+  // one slim bar of its own that leads back to the Build page.
   return (
-    <div className="workspace-shell">
+    <div className="workspace-shell build-stage-shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="site-header">
-        <a className="brand" href="/" aria-label="Slice Consulting home">
-          <img
-            src="/brand/slice-logo.png"
-            alt="Slice Consulting — Syracuse University"
-            width="180"
-            height="100"
-          />
-        </a>
-        <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label">App Launcher</span>
-        <ConnectionStatus />
-        <AccountNav />
-      </header>
-      <main id="main" className="workspace-main build-page">
-        <SectionNav current="build" />
+      <main id="main" className="workspace-main build-page build-stage-main">
         <WorkspaceView appId={appId} />
       </main>
-      <Footer />
     </div>
   );
 }
