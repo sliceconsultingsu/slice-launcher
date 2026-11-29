@@ -57,3 +57,14 @@ export function appHost(url: URL, env: AddressEnv): string | null {
 export function appAddress(launcherOrigin: string, appId: string): string {
   return `https://${appId}.${new URL(launcherOrigin).host}`;
 }
+
+/**
+ * What the Build page's workspace may show in a frame: any member app's address. The launcher's
+ * own address is named too, because signing in at an app passes through it on the way back to
+ * the app; the launcher's pages themselves refuse to be framed, so none is ever shown. Null for
+ * every other page, and while the launcher's address is not configured.
+ */
+export function workspaceFrames(url: URL, env: AddressEnv): string | null {
+  const home = launcher(env.LAUNCHER_ORIGIN);
+  return home && url.pathname.startsWith("/build/") ? `'self' https://*.${home.host}` : null;
+}
