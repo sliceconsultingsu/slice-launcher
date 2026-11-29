@@ -116,9 +116,31 @@ describe("the address a new app gets", () => {
   });
 
   it("is made only from signs that are not misread and spell nothing", () => {
-    const every = neutralId(() => Uint8Array.from([0, 26, 27, 53, 255, 18]));
-    expect(every).toBe("p-b9b9rz");
+    // 27 and 255 point past the last sign, so they are thrown away and more is asked for.
+    const rounds = [[0, 26, 27, 53, 255, 18], [12, 31], [58]];
+    const asked: number[] = [];
+    const every = neutralId((count) => {
+      asked.push(count);
+      return Uint8Array.from(rounds.shift() ?? []);
+    });
+    expect(every).toBe("p-b94zr9");
+    expect(asked).toEqual([6, 2, 1]);
     expect(every).not.toMatch(/[aeiouyl01]/);
+  });
+
+  it("gives every sign the same chance", () => {
+    // Every value a byte can hold, in order: each of the 27 signs must come out equally often.
+    let next = 0;
+    const inOrder = (count: number) =>
+      Uint8Array.from({ length: count }, () => {
+        next += 1;
+        return (next - 1) % 256;
+      });
+    const signs = Array.from({ length: 36 }, () => neutralId(inOrder).slice(2)).join("");
+    const counts = new Map<string, number>();
+    for (const sign of signs) counts.set(sign, (counts.get(sign) ?? 0) + 1);
+    expect(next).toBeLessThanOrEqual(256);
+    expect([...counts.values()]).toEqual(Array.from({ length: 27 }, () => 8));
   });
 
   it("differs from one press to the next", () => {

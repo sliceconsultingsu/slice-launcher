@@ -30,7 +30,13 @@ const SIGNS = "bcdfghjkmnpqrstvwxz23456789";
 export function neutralId(
   random: (count: number) => Uint8Array = (count) => crypto.getRandomValues(new Uint8Array(count)),
 ): string {
-  return `p-${[...random(6)].map((value) => SIGNS[value % SIGNS.length]).join("")}`;
+  let signs = "";
+  while (signs.length < 6) {
+    // Five bits of a byte pick a sign, and a byte that points past the last sign is thrown away,
+    // so every sign is as likely as any other. A remainder would favor the first few.
+    for (const value of random(6 - signs.length)) signs += SIGNS[value & 31] ?? "";
+  }
+  return `p-${signs}`;
 }
 
 /** The apps this person is named as running, which is what "theirs" means on the launcher. */
