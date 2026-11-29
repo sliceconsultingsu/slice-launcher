@@ -1,24 +1,27 @@
-# Build page screenshots
+# An app's workspace: screenshots
 
-Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/tests/e2e/settings-member-apps.spec.ts`) with a made-up member, Riley Example. No real member data appears. The harness stands in for Riley's AI when a preview is published.
+Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/tests/e2e/settings-member-apps.spec.ts`) with a made-up member, Riley Example. No real member data appears. The harness stands in for Riley's AI when a version is published, and for the launcher answering the app's address: the test server serves nothing there, so the test answers it with the app's own first screen.
 
-| View                                                   | Screenshot                                        |
-| ------------------------------------------------------ | ------------------------------------------------- |
-| Starting an app, with the saved-data notice, desktop   | ![Starting an app](build-start-desktop.png)       |
-| A draft just created, with its brief, desktop (1280px) | ![A draft and its brief](build-draft-desktop.png) |
-| A preview ready to make live, mobile (390px)           | ![A preview ready](build-preview-mobile.png)      |
+## A new app
 
-## An app's workspace
+What the plus button on the launcher opens: an empty app with the message for the member's own AI.
 
-The app in the right-hand pane is a stand-in: the test server serves nothing at an app's address, so the test answers it with the app's own first screen.
+| View                                 | Screenshot                                             |
+| ------------------------------------ | ------------------------------------------------------ |
+| An app nobody has built yet, desktop | ![An empty app](workspace-blank-desktop.png)           |
+| An app nobody has built yet, mobile  | ![An empty app on a phone](workspace-blank-mobile.png) |
+
+## An app that has been built
 
 | View                                                  | Screenshot                                                  |
 | ----------------------------------------------------- | ----------------------------------------------------------- |
-| Code beside the running app, desktop (1280px)         | ![The workspace](workspace-desktop.png)                     |
+| The app under its bar, code closed, desktop (1280px)  | ![The app in its workspace](workspace-desktop.png)          |
+| The code open in its panel, desktop                   | ![The code beside the app](workspace-code-desktop.png)      |
 | After a change by hand is saved as a preview, desktop | ![A change saved as a preview](workspace-saved-desktop.png) |
-| The two halves stacked, mobile (390px)                | ![The workspace on a phone](workspace-mobile.png)           |
+| The app, mobile (390px)                               | ![The app on a phone](workspace-mobile.png)                 |
+| The code in the app's place, mobile                   | ![The code on a phone](workspace-code-mobile.png)           |
 
-One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 28, 2026. Here the right-hand pane is the launcher really answering the app's address inside the frame, after a change was saved by hand.
+One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 29, 2026. Here the app is the launcher really answering the app's address inside the frame, after the code's edge was dragged wider and a change was saved by hand.
 
 ![The workspace against the built Worker](workspace-built-worker.png)
 
