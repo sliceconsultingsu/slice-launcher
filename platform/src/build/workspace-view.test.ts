@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppView, View } from "../membership/contracts";
-import type { BuildLoad } from "./build-view";
+import type { BuildLoad } from "./model";
+import { BLANK_PURPOSE } from "./new-app";
 import type { Texts, WorkspaceFiles } from "./workspace-model";
 import { WorkspaceContent } from "./workspace-view";
 
@@ -75,6 +76,10 @@ const actions = {
   onLive: () => {},
   onRefresh: () => {},
   onReloadFrame: () => {},
+  onCode: () => {},
+  onResize: () => {},
+  onPopup: () => {},
+  onAsk: () => {},
   reload: () => {},
 };
 type Props = Partial<Parameters<typeof WorkspaceContent>[0]>;
@@ -86,55 +91,77 @@ const shown = (managing: Partial<typeof manage>, props: Props = {}) =>
   page({ kind: "loaded", view: view([app(managing)]) }, props);
 const LIVE_BUTTON = /<button[^>]*>Make it live<\/button>/;
 const open: Texts = { "index.html": { saved: "<h1>Kickoff</h1>", now: "<h1>Kickoff</h1>" } };
+const coding = { codeOpen: true, files: files(), open: "index.html", texts: open };
 
 describe("an app's workspace", () => {
-  it("shows the code beside the running app, with the first screen open", () => {
-    const html = shown(
-      { latest: 3, preview: 3, liveVersion: 2 },
-      { files: files(), open: "index.html", texts: open },
-    );
+  it("is the app itself under one slim bar, with the code closed", () => {
+    const html = shown({ latest: 3, preview: 3, liveVersion: 2 }, { files: files() });
+    // One slim bar and the app make up the page: no launcher header or tabs.
+    expect(html.startsWith('<div class="build-stage"><header class="build-bar">')).toBe(true);
+    expect(html).toContain('<a class="build-back" href="/">Applications</a>');
+    expect(html).not.toContain("account-tabs");
     expect(html).toContain("<h1>Kickoff checklist</h1>");
     expect(html).toContain(">Preview</span>");
     expect(html).toContain("Version 3 is a preview. Everyone else still gets version 2.");
-    expect(html).toContain("Version 3, published by Ana Example");
-    // Files in reading order, each with what it is in plain words.
-    const order = ["index.html", "app.js", "img/logo.png"].map((path) =>
-      html.indexOf(`<span class="build-file-name">${path}</span>`),
-    );
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order.every((at) => at > 0)).toBe(true);
-    expect(html).toContain("The first screen");
-    expect(html).toContain("What happens when you click or type");
-    expect(html).toContain('aria-pressed="true"');
-    // The open file, ready to change.
-    expect(html).toContain("&lt;h1&gt;Kickoff&lt;/h1&gt;</textarea>");
-    expect(html).toContain('<label for="build-editor">');
-    // The app itself, at its own address, unable to move this page elsewhere.
+    // The app, at its own address, unable to move this page elsewhere.
     expect(html).toContain('src="https://kickoff.slice.example"');
     expect(html).toContain('title="Kickoff checklist, running"');
     expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"');
     expect(html).not.toContain("allow-top-navigation");
-    expect(html).toContain("Version 3, the preview, as you see it");
-    // One slim bar and the two panes make up the page: no launcher header or tabs.
-    expect(html.startsWith('<div class="build-stage"><header class="build-bar">')).toBe(true);
-    expect(html).toContain('<a class="build-back" href="/build">All your apps</a>');
-    expect(html).not.toContain("account-tabs");
-    expect(html).toContain("(opens in a new tab)");
+    // The code is one press away and not on the page until then.
+    expect(html).toContain('aria-expanded="false" aria-controls="build-code">Code</button>');
+    expect(html).toContain('data-code="closed"');
+    expect(html).not.toContain('id="build-code"');
+    expect(html).not.toContain('role="separator"');
+    expect(html).not.toContain("<textarea");
     expect(html).toMatch(LIVE_BUTTON);
-    expect(html).toContain("Ask your AI for a bigger change");
-    expect(html).toContain("Call slice_app_files first");
+    expect(html).toContain(">Share</button>");
+    expect(html).toContain('aria-label="More for Kickoff checklist"');
+  });
+
+  it("opens the code in a panel beside the app, with the first screen open", () => {
+    const html = shown({ latest: 3, preview: 3, liveVersion: 2 }, coding);
+    expect(html).toContain('aria-expanded="true" aria-controls="build-code">Code</button>');
+    expect(html).toContain('data-code="open" style="--code-width:420px"');
+    expect(html).toContain(
+      '<aside id="build-code" class="build-code-panel" aria-labelledby="build-code-title">',
+    );
+    expect(html).toContain("Version 3, published by Ana Example");
+    // Files in reading order, each with what it is in plain words.
+    const order = [
+      "index.html: the first screen",
+      "app.js: what happens",
+      "img/logo.png: a pic",
+    ].map((text) => html.indexOf(`>${text}`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(html).toContain('<option value="index.html" selected="">');
+    // The open file, ready to change, beside the app that is still running.
+    expect(html).toContain("&lt;h1&gt;Kickoff&lt;/h1&gt;</textarea>");
+    expect(html).toContain('<label class="sr-only" for="build-editor">The text of index.html');
+    expect(html).toContain('src="https://kickoff.slice.example"');
+    expect(html).toContain('Close<span class="sr-only"> the code</span>');
+  });
+
+  it("lets the edge between the app and its code be moved without a mouse", () => {
+    const html = shown({ latest: 1, liveVersion: 1 }, { ...coding, codeWidth: 600 });
+    expect(html).toContain('role="separator"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-orientation="vertical"');
+    expect(html).toContain('aria-label="Width of the code"');
+    expect(html).toContain('aria-valuenow="600" aria-valuemin="320" aria-valuemax="960"');
+    expect(html).toContain("--code-width:600px");
   });
 
   it("offers saving only once something has changed, and says what saving does", () => {
-    const loaded = { files: files(), open: "index.html" };
-    const before = shown({ latest: 3, liveVersion: 3 }, { ...loaded, texts: open });
+    const before = shown({ latest: 3, liveVersion: 3 }, coding);
     expect(before).toContain('type="submit" disabled="">Save as preview');
     expect(before).toContain("Change the text, then save.");
     expect(before).not.toMatch(LIVE_BUTTON);
     const after = shown(
       { latest: 3, liveVersion: 3 },
       {
-        ...loaded,
+        ...coding,
         texts: {
           "index.html": { saved: "<h1>Kickoff</h1>", now: "<h1>Project kickoff</h1>" },
           "app.js": { saved: "1", now: "2" },
@@ -143,27 +170,30 @@ describe("an app's workspace", () => {
     );
     expect(after).toContain('type="submit">Save as preview');
     expect(after).toContain("2 files changed and not saved.");
-    expect(after).toContain("The first screen. Changed, not saved");
+    expect(after).toContain("index.html: the first screen (changed, not saved)</option>");
     expect(after).toContain("only the people who run Kickoff checklist see");
     const one = shown(
       { latest: 3, liveVersion: 3 },
-      { ...loaded, texts: { "index.html": { saved: "a", now: "b" } } },
+      { ...coding, texts: { "index.html": { saved: "a", now: "b" } } },
     );
     expect(one).toContain("1 file changed and not saved.");
     // Nothing can be saved twice at once.
-    expect(shown({ latest: 3, liveVersion: 3 }, { ...loaded, texts: open, busy: true })).toContain(
+    expect(shown({ latest: 3, liveVersion: 3 }, { ...coding, busy: true })).toContain(
       'type="submit" disabled="">Save as preview',
     );
   });
 
   it("says a picture cannot be changed here, and waits for a file that is still loading", () => {
     const base = { latest: 1, liveVersion: 1 };
-    const picture = shown(base, { files: files(), open: "img/logo.png" });
+    const picture = shown(base, { ...coding, open: "img/logo.png" });
     expect(picture).toContain("<strong>img/logo.png</strong> is not text (2 KB)");
     expect(picture).not.toContain('id="build-editor"');
-    expect(shown(base, { files: files(), open: "app.js" })).toContain("Loading app.js…");
-    expect(shown(base, { files: files(), open: null })).toContain("Choose a file to read it.");
+    expect(shown(base, { ...coding, open: "app.js" })).toContain("Loading app.js…");
+    const none = shown(base, { ...coding, open: null });
+    expect(none).toContain("Choose a file to read it.");
+    expect(none).toContain('<option value="" selected="">Choose a file</option>');
     const server = shown(base, {
+      ...coding,
       files: files({ files: [{ path: "worker.js", size: null, text: false }] }),
       open: "worker.js",
     });
@@ -173,19 +203,16 @@ describe("an app's workspace", () => {
   it("says who changed a version by hand", () => {
     const html = shown(
       { latest: 4, preview: 4, liveVersion: 2 },
-      { files: files({ version: 4, byHand: true }), open: "index.html", texts: open },
+      { ...coding, files: files({ version: 4, byHand: true }) },
     );
     expect(html).toContain("Version 4, changed by hand by Ana Example");
-    expect(shown({ latest: 4, preview: 4 }, { files: files({ by: undefined }) })).toContain(
-      '<p class="field-note">Version 3</p>',
-    );
+    expect(
+      shown({ latest: 4, preview: 4 }, { ...coding, files: files({ by: undefined }) }),
+    ).toContain('<p class="field-note">Version 3</p>');
   });
 
   it("offers a newer version without dropping unsaved work unasked", () => {
-    const html = shown(
-      { latest: 4, preview: 4, liveVersion: 2 },
-      { files: files(), open: "index.html", texts: open, newer: 4 },
-    );
+    const html = shown({ latest: 4, preview: 4, liveVersion: 2 }, { ...coding, newer: 4 });
     expect(html).toContain("Version 4 has been published since you opened this page.");
     expect(html).toContain('<button class="text-button" type="button">Load version 4</button>');
     expect(html).toContain("Your unsaved changes will be dropped");
@@ -201,34 +228,96 @@ describe("an app's workspace", () => {
   });
 
   it("keeps the code of an offline app and says why there is nothing running", () => {
-    const html = shown({ latest: 2 }, { files: files(), open: "index.html", texts: open });
+    const html = shown({ latest: 2 }, coding);
     expect(html).toContain(">Offline</span>");
     expect(html).toContain("Kickoff checklist is offline, so there is nothing to show.");
     expect(html).not.toContain("<iframe");
     expect(html).toContain('id="build-editor"');
-    expect(html).toContain('href="/about/kickoff">Details');
-  });
-
-  it("gives a draft its brief, since there is no code yet", () => {
-    const html = shown({ brief: { audience: "team", saves: true } });
-    expect(html).toContain("Nothing to show yet");
-    expect(html).toContain("App ID: kickoff");
-    expect(html).toContain("Slice apps cannot do that yet");
-    expect(html).not.toContain("<iframe");
-    expect(html).not.toContain('<textarea id="build-editor"');
   });
 
   it("waits for the code of an app that has a version", () => {
-    expect(shown({ latest: 1, liveVersion: 1 })).toContain("Loading the code…");
-    expect(shown({ latest: 1, liveVersion: 1 }, { files: files({ version: null }) })).toContain(
+    const base = { latest: 1, liveVersion: 1 };
+    expect(shown(base, { codeOpen: true })).toContain('<p role="status">Loading the code…</p>');
+    expect(shown(base, { codeOpen: true, files: files({ version: null }) })).toContain(
       "Loading the code…",
     );
+    // The app does not wait for its code.
+    expect(shown(base)).toContain("<iframe");
   });
 
-  it("shares a live app from its page", () => {
-    expect(shown({ latest: 1, liveVersion: 1 }, { files: files() })).toContain(
-      'href="/about/kickoff">Share',
+  it("holds the message that asks the person's AI for a larger change", () => {
+    const base = { latest: 1, liveVersion: 1 };
+    expect(shown(base, { files: files() })).not.toContain("Ask your AI for a change");
+    const html = shown(base, { files: files(), asking: true });
+    expect(html).toContain('<h2 id="app-dialog-title">Ask your AI for a change</h2>');
+    expect(html).toContain("Call slice_app_files first");
+    expect(html).toContain("app ID: kickoff");
+  });
+
+  it("shows the app's details or settings over the page when one is open", () => {
+    const html = shown(
+      { latest: 1, liveVersion: 1 },
+      { popup: createElement("p", { id: "over" }, "Settings for Kickoff checklist") },
     );
+    expect(html).toContain('<p id="over">Settings for Kickoff checklist</p>');
+  });
+});
+
+describe("the workspace of an app nobody has built yet", () => {
+  const blank = (props: Props = {}) =>
+    page(
+      {
+        kind: "loaded",
+        view: view([
+          {
+            ...app(),
+            member: {
+              name: "Untitled Project 1",
+              description: BLANK_PURPOSE,
+              live: false,
+              manage,
+            },
+          },
+        ]),
+      },
+      props,
+    );
+
+  it("is an empty grid holding the message for the person's own AI", () => {
+    const html = blank();
+    expect(html).toContain("<h1>Untitled Project 1</h1>");
+    expect(html).toContain(">Draft</span>");
+    expect(html).toContain("Empty. Waiting for your AI to publish a first preview.");
+    expect(html).toContain('<svg class="build-grid" aria-hidden="true">');
+    expect(html).toContain('<h2 id="build-blank-title">Nothing here yet</h2>');
+    expect(html).toContain("Your own AI builds this app.");
+    expect(html).toContain("App ID: kickoff");
+    expect(html).toContain("what the app should help with, who will use it and what to call it");
+    expect(html).toContain(">Copy the message</button>");
+    expect(html).toContain("checks for a first version every 15 seconds");
+    expect(html).not.toContain("<iframe");
+    expect(html).not.toMatch(LIVE_BUTTON);
+  });
+
+  it("says when their AI is not connected, and nothing when that is unknown", () => {
+    expect(blank()).not.toContain("not connected");
+    expect(blank({ connected: true })).not.toContain("not connected");
+    const html = blank({ connected: false });
+    expect(html).toContain("Your AI is not connected to Slice yet, so it cannot build here.");
+    expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
+  });
+
+  it("has a code panel that says there is nothing in it yet", () => {
+    const html = blank({ codeOpen: true });
+    expect(html).toContain("There is no code yet.");
+    expect(html).toContain('<p class="field-note">No version yet</p>');
+    expect(html).not.toContain('id="build-editor"');
+  });
+
+  it("carries what its maker said on the old Build page, for an app started there", () => {
+    const html = shown({ brief: { audience: "team", saves: true } });
+    expect(html).toContain("Name: Kickoff checklist");
+    expect(html).toContain("Slice apps cannot do that yet");
   });
 });
 
@@ -243,7 +332,7 @@ describe("an app's workspace for everyone else", () => {
     ] as BuildLoad[]) {
       const html = page(load);
       expect(html).toContain("<h1>App not found</h1>");
-      expect(html).toContain('href="/build"');
+      expect(html).toContain('<a class="primary-button" href="/">Go to your apps</a>');
       expect(html).not.toContain("Kickoff checklist");
     }
   });
@@ -251,8 +340,9 @@ describe("an app's workspace for everyone else", () => {
   it("offers sign-in to a visitor, says when it is loading, and offers another try", () => {
     expect(page({ kind: "signed-out" })).toContain("Sign in with Google");
     expect(page({ kind: "loading" })).toContain('<p role="status">Loading this app…</p>');
-    const failed = page({ kind: "failed", message: "This app could not be loaded." });
-    expect(failed).toContain('role="alert">This app could not be loaded.</p>');
+    const failed = page({ kind: "failed", message: "Check your connection, then try again." });
+    expect(failed).toContain("<h1>This app could not be loaded</h1>");
+    expect(failed).toContain('role="alert">Check your connection, then try again.</p>');
     expect(failed).toContain("Try again");
   });
 });

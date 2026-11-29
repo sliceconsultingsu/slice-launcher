@@ -96,12 +96,12 @@ export interface MemberApp {
    */
   preview: number | null;
   /**
-   * What its maker said when they started it on the Build page, so the message for their AI can
-   * be written again at any time. Missing or null for an app an AI created.
+   * What its maker said when they started it on the Build page the launcher once had, so the
+   * message for their AI can be written again at any time. Missing or null for every other app.
    */
   brief?: AppBrief | null;
 }
-/** The two answers the Build page asks for beyond an app's name and what it is for. */
+/** The two answers the former Build page asked for beyond an app's name and what it is for. */
 export interface AppBrief {
   audience: "me" | "team" | "everyone";
   /** Whether it has to remember what people enter, or show people each other's entries. */
@@ -128,7 +128,7 @@ export interface VersionRecord {
   powers: { id: string; label: string }[];
   files: { path: string; type: string; size: number }[];
   /**
-   * Set when a person saved this version by hand on the Build page: the version they started
+   * Set when a person saved this version by hand in the app's workspace: the version they started
    * from, and every file changed by hand since an AI last published. Missing for a version an AI
    * published.
    */
@@ -198,7 +198,7 @@ export interface AppView {
       publicApproved: boolean;
       /** The name of the manager waiting for an owner's OK to make it Public, if any. */
       publicRequestedBy: string | null;
-      /** What its maker said when they started it on the Build page, if they did. */
+      /** What its maker said when they started it on the former Build page, if they did. */
       brief: AppBrief | null;
     };
   };
@@ -310,7 +310,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     id: z.string().max(80),
     name,
     description: appDescription,
-    /** Set when a person starts the app on the Build page. */
+    /** Set by the former Build page. The plus button, which replaced it, sends none. */
     brief: z
       .strictObject({ audience: z.enum(["me", "team", "everyone"]), saves: z.boolean() })
       .optional(),

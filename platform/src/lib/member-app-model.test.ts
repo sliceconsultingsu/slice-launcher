@@ -11,7 +11,7 @@ import {
 
 const manage = {
   powers: [{ id: "edit", label: "Edit notes" }],
-  liveVersion: 1,
+  liveVersion: 1 as number | null,
   preview: null as number | null,
   latest: 1,
   publicApproved: false,
@@ -70,6 +70,52 @@ describe("tiles for apps members made", () => {
       href: "https://notes.slice.example",
     });
     expect(memberTiles([draft], "slice.example", "me")[0]).not.toHaveProperty("unavailable");
+  });
+
+  it("opens an app this person runs in its workspace, built or not", () => {
+    const mine = { id: "notes", visibility: "private" as const, managers: ["me"], people: [] };
+    const tile = (managing: Partial<typeof manage>, live = false) =>
+      memberTiles(
+        [
+          told("notes", {
+            canManage: true,
+            settings: mine,
+            member: { name: "Notes", description: "", live, manage: { ...manage, ...managing } },
+          }),
+        ],
+        "slice.example",
+        "me",
+      )[0];
+    // Live, or with a preview: the workspace shows it, and the card says nothing more.
+    expect(tile({}, true)).toMatchObject({ section: "yours", href: "/build/notes" });
+    expect(tile({}, true)).not.toHaveProperty("standing");
+    expect(tile({ liveVersion: null, preview: 1 })).not.toHaveProperty("standing");
+    // Nothing published yet, and taken offline: still opens, and the card says where it stands.
+    expect(tile({ liveVersion: null, latest: 0 })).toMatchObject({
+      href: "/build/notes",
+      standing: "Not built yet",
+    });
+    expect(tile({ liveVersion: null, latest: 2 })).toMatchObject({
+      href: "/build/notes",
+      standing: "Offline",
+    });
+    expect(tile({ liveVersion: null, latest: 2 })).not.toHaveProperty("unavailable");
+  });
+
+  it("opens every other app at its own address, even for an owner who could change it", () => {
+    const theirs = { id: "notes", visibility: "private" as const, managers: ["ana"], people: [] };
+    const [tile] = memberTiles(
+      [
+        told("notes", {
+          canManage: true,
+          settings: theirs,
+          member: { name: "Notes", description: "", live: true, manage },
+        }),
+      ],
+      "slice.example",
+      "me",
+    );
+    expect(tile).toMatchObject({ section: "shared", href: "https://notes.slice.example" });
   });
 
   it("puts each app on one shelf: yours, the firm's, or shared with you", () => {

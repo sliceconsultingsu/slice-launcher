@@ -1,8 +1,17 @@
-// What the Build page (docs/member-apps.md) shows, kept apart from React so it can be tested
-// directly: where each of a person's apps stands, the address a name suggests, and the message
-// that hands an app to their AI. What anyone may do is decided by the server; this only words it.
+// What an app's workspace (docs/member-apps.md) says about the app, kept apart from React so it
+// can be tested directly: where the app stands, and the message that hands it to its maker's AI.
+// What anyone may do is decided by the server; this only words it.
 import type { AppBrief, AppView, View } from "../membership/contracts";
 import { memberAppUrl } from "../lib/member-app-model";
+import type { NeedsProfile } from "../membership/membership-client";
+import { isUntitled } from "./new-app";
+
+/** What a page that shows one person's membership has to go on. */
+export type BuildLoad =
+  | { kind: "loading" }
+  | { kind: "signed-out" }
+  | { kind: "failed"; message: string }
+  | { kind: "loaded"; view: View | NeedsProfile };
 
 /** Where an app stands, in the order a person meets the stages. */
 export type Stage = "draft" | "preview" | "live" | "offline";
@@ -34,12 +43,18 @@ export const STAGE_LABEL: Record<Stage, string> = {
   offline: "Offline",
 };
 
-const ORDER: Stage[] = ["draft", "preview", "live", "offline"];
+/** The profile's status badges: a preview is waiting on its maker, a live app is active. */
+export const STAGE_BADGE: Record<Stage, string> = {
+  draft: "",
+  preview: "status-pending",
+  live: "status-active",
+  offline: "",
+};
 
 function standing(view: AppView): { stage: Stage; line: string } {
   const manage = view.member!.manage!;
   if (manage.latest === 0)
-    return { stage: "draft", line: "Waiting for your AI to publish a first preview." };
+    return { stage: "draft", line: "Empty. Waiting for your AI to publish a first preview." };
   if (manage.preview !== null)
     return {
       stage: "preview",
@@ -77,23 +92,6 @@ function buildApp(view: View, app: AppView): BuildApp {
 }
 
 /**
- * The apps this person is named as running, earliest stage first. An owner runs every app, and
- * listing them all here would bury the owner's own, so being an owner is not enough.
- */
-export function myApps(view: View): BuildApp[] {
-  return view.apps
-    .filter(
-      (app) => app.member?.manage && app.settings && app.settings.managers.includes(view.me.id),
-    )
-    .map((app) => buildApp(view, app))
-    .sort(
-      (a, b) =>
-        ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) ||
-        a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
-    );
-}
-
-/**
  * One app for its workspace, for anyone who runs it: the people named on it and Slice's owners.
  * Null for an app this person does not run, which is answered like one that does not exist.
  */
@@ -102,53 +100,24 @@ export function workspaceApp(view: View, id: string): BuildApp | null {
   return app ? buildApp(view, app) : null;
 }
 
-/**
- * An address made from a name: "Kickoff checklist" gives "kickoff-checklist". It may still be
- * refused (too short, reserved, taken); the server says so when the draft is created.
- */
-export function suggestId(name: string): string {
-  return (
-    name
-      .normalize("NFKD")
-      // Accents come apart from their letters above; dropping them keeps "café" as "cafe".
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^[^a-z]+/, "")
-      .slice(0, 32)
-      .replace(/-+$/, "")
-  );
-}
-
-export const AUDIENCE_LABEL: Record<AppBrief["audience"], string> = {
-  me: "Just me",
-  team: "My project team",
-  everyone: "Every member of Slice",
-};
-
 const AUDIENCE_SAID: Record<AppBrief["audience"], string> = {
   me: "just me",
   team: "my project team",
   everyone: "every member of Slice, which needs the Slice owner's OK",
 };
 
-/** What the page says when someone wants saved data and apps cannot save any yet. */
-export const NO_SAVING =
-  "Apps cannot save or share data yet. Your AI can still build the part that works in one sitting, such as a checklist, a calculator or a reference page.";
-
 /**
  * The message that hands an app to a member's AI. It names the app that already exists, so the
- * AI publishes to it instead of creating another, and it asks for a preview first.
+ * AI publishes to it instead of creating another, and it asks for a preview first. An app that
+ * was started with the plus button has nothing to say about itself yet, so the AI asks.
  */
 export function briefFor(
   app: Pick<BuildApp, "id" | "name" | "purpose" | "brief">,
   options: { saves: boolean },
 ): string {
-  const told = [
-    `App ID: ${app.id}`,
-    `Name: ${app.name}`,
-    `What it should help with: ${app.purpose}`,
-  ];
+  const untitled = isUntitled(app.name);
+  const told = [`App ID: ${app.id}`];
+  if (!untitled) told.push(`Name: ${app.name}`, `What it should help with: ${app.purpose}`);
   if (app.brief) {
     told.push(`Who it is for: ${AUDIENCE_SAID[app.brief.audience]}`);
     told.push(
@@ -159,11 +128,11 @@ export function briefFor(
           : "Saved data: I would like it to remember what people enter, or show people each other's entries. Slice apps cannot do that yet, so tell me what can work without it before you build.",
     );
   }
-  return `Help me build an app for Slice Consulting. I have already started it on Slice, so it exists there as a draft.
+  return `Help me build an app for Slice Consulting. I have already started it on Slice, so it exists there${untitled ? `, empty, as "${app.name}"` : " as a draft"}.
 
 ${told.join("\n")}
 
 Call the slice_app_guide tool first and follow it. Do not call slice_app_create: the app exists, so publish to the app ID above.
 
-Before you build anything, ask me what I need, one question at a time. Tell me plainly if my idea needs something a Slice app cannot do. Start with the smallest thing that would help. Publish it as a preview first (slice_app_publish with "preview": true), then tell me to open the Build page on Slice to try it and make it live.`;
+Before you build anything, ask me what I need, one question at a time${untitled ? ": what the app should help with, who will use it and what to call it" : ""}. Tell me plainly if my idea needs something a Slice app cannot do. Start with the smallest thing that would help. Publish it as a preview first (slice_app_publish with "preview": true)${untitled ? ", under the name we agree" : ""}, then tell me to open the app on Slice, where the preview appears and I can try it and make it live.`;
 }

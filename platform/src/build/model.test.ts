@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AppView, View } from "../membership/contracts";
-import { appIdProblem } from "../member-apps/rules";
-import { briefFor, myApps, suggestId, workspaceApp } from "./model";
+import { briefFor, workspaceApp } from "./model";
+import { BLANK_PURPOSE } from "./new-app";
 
 const manage = {
   powers: [],
@@ -56,38 +56,38 @@ const view = (apps: AppView[], me = "ana"): View => ({
   making: { used: apps.length, most: 5, saves: false },
 });
 
-describe("where each of a person's apps stands", () => {
-  it("calls an app nothing has been published to a draft, waiting for their AI", () => {
-    expect(myApps(view([app("notes")]))).toEqual([
-      {
-        id: "notes",
-        name: "notes app",
-        purpose: "What notes is for.",
-        stage: "draft",
-        line: "Waiting for your AI to publish a first preview.",
-        address: "https://notes.slice.example",
-        preview: null,
-        shown: null,
-        brief: null,
-      },
-    ]);
+const one = (item: AppView, host: string | null = "slice.example") =>
+  workspaceApp({ ...view([item]), appHost: host }, item.id)!;
+
+describe("where an app stands", () => {
+  it("calls an app nothing has been published to a draft, waiting for its maker's AI", () => {
+    expect(one(app("notes"))).toEqual({
+      id: "notes",
+      name: "notes app",
+      purpose: "What notes is for.",
+      stage: "draft",
+      line: "Empty. Waiting for your AI to publish a first preview.",
+      address: "https://notes.slice.example",
+      preview: null,
+      shown: null,
+      brief: null,
+    });
   });
 
   it("says a preview is ready, and what everyone else still gets", () => {
-    const [first] = myApps(view([app("notes", { latest: 1, preview: 1 })]));
-    expect(first).toMatchObject({
+    expect(one(app("notes", { latest: 1, preview: 1 }))).toMatchObject({
       stage: "preview",
       preview: 1,
       line: "Version 1 is a preview only the people who run it can see.",
     });
-    const [later] = myApps(view([app("notes", { latest: 3, preview: 3, liveVersion: 2 })]));
-    expect(later.line).toBe("Version 3 is a preview. Everyone else still gets version 2.");
+    expect(one(app("notes", { latest: 3, preview: 3, liveVersion: 2 })).line).toBe(
+      "Version 3 is a preview. Everyone else still gets version 2.",
+    );
   });
 
   it("says who a live app reaches", () => {
     const live = { latest: 2, liveVersion: 2 };
-    const line = (overrides: Partial<AppView> = {}) =>
-      myApps(view([app("notes", live, overrides)]))[0];
+    const line = (overrides: Partial<AppView> = {}) => one(app("notes", live, overrides));
     expect(line()).toMatchObject({
       stage: "live",
       line: "Version 2 is live, and private to the people who run it.",
@@ -106,82 +106,18 @@ describe("where each of a person's apps stands", () => {
   });
 
   it("says an app taken offline is offline", () => {
-    expect(myApps(view([app("notes", { latest: 2 })]))[0]).toMatchObject({
+    expect(one(app("notes", { latest: 2 }))).toMatchObject({
       stage: "offline",
       line: "Offline. Nobody can open it.",
     });
   });
 
-  it("puts the earliest stage first, then sorts by name", () => {
-    const apps = [
-      app("zeta", { latest: 1, liveVersion: 1 }),
-      app("beta", { latest: 1 }),
-      app("delta", { latest: 1, preview: 1 }),
-      app("gamma"),
-      app("alpha"),
-    ];
-    expect(myApps(view(apps)).map((item) => `${item.id}:${item.stage}`)).toEqual([
-      "alpha:draft",
-      "gamma:draft",
-      "delta:preview",
-      "zeta:live",
-      "beta:offline",
-    ]);
-  });
-
-  it("lists only apps the person is named as running, not every app an owner can manage", () => {
-    const theirs = app(
-      "theirs",
-      {},
-      {
-        settings: { id: "theirs", visibility: "private", managers: ["max"], people: [] },
-      },
-    );
-    const builtIn: AppView = {
-      id: "alumni",
-      canOpen: true,
-      canManage: true,
-      visibility: "public",
-      managers: [],
-      settings: { id: "alumni", visibility: "public", managers: ["ana"], people: [] },
-    };
-    const onIt = app(
-      "shared",
-      { latest: 1, liveVersion: 1 },
-      { canManage: false, settings: undefined },
-    );
-    delete onIt.member!.manage;
-    expect(myApps(view([app("mine"), theirs, builtIn, onIt])).map((item) => item.id)).toEqual([
-      "mine",
-    ]);
-  });
-
   it("has no address to give while member apps are off", () => {
-    expect(myApps({ ...view([app("notes")]), appHost: null })[0].address).toBeNull();
+    expect(one(app("notes"), null).address).toBeNull();
   });
 });
 
-describe("the address a name suggests", () => {
-  it.each([
-    ["Kickoff checklist", "kickoff-checklist"],
-    ["  Rate Calculator (v2)!  ", "rate-calculator-v2"],
-    ["2026 planning", "planning"],
-    ["Café résumé", "cafe-resume"],
-    ["A", "a"],
-    ["!!!", ""],
-    ["An extremely long name that goes on well past the limit", "an-extremely-long-name-that-goes"],
-    ["Thirty-one characters and then - a break", "thirty-one-characters-and-then-a"],
-  ])("%s becomes %s", (name, id) => {
-    expect(suggestId(name)).toBe(id);
-  });
-
-  it("never suggests something the launcher would refuse for its shape, once it is long enough", () => {
-    for (const name of ["Kickoff checklist", "Rate Calculator (v2)!", "Q4 -- review", "x-1"])
-      expect(appIdProblem(suggestId(name), [])).toBeNull();
-  });
-});
-
-describe("the brief that hands an app to a member's AI", () => {
+describe("the message that hands an app to a member's AI", () => {
   const started = {
     id: "kickoff-checklist",
     name: "Kickoff checklist",
@@ -192,6 +128,7 @@ describe("the brief that hands an app to a member's AI", () => {
   it("names the app that already exists, so the AI publishes to it and does not create another", () => {
     const brief = briefFor(started, { saves: false });
     for (const fact of [
+      "it exists there as a draft",
       "App ID: kickoff-checklist",
       "Name: Kickoff checklist",
       "What it should help with: A checklist for kicking off a new client project.",
@@ -200,10 +137,29 @@ describe("the brief that hands an app to a member's AI", () => {
       "slice_app_guide",
       "Do not call slice_app_create",
       '"preview": true',
-      "one question at a time",
-      "open the Build page on Slice",
+      "one question at a time.",
+      "open the app on Slice",
     ])
       expect(brief).toContain(fact);
+    expect(brief).not.toContain("Build page");
+  });
+
+  it("has the AI ask what an app started with the plus button is for and what to call it", () => {
+    const brief = briefFor(
+      { id: "p-7k2m9q", name: "Untitled Project 2", purpose: BLANK_PURPOSE, brief: null },
+      { saves: false },
+    );
+    for (const fact of [
+      'it exists there, empty, as "Untitled Project 2"',
+      "App ID: p-7k2m9q",
+      "Do not call slice_app_create",
+      "what the app should help with, who will use it and what to call it",
+      "under the name we agree",
+    ])
+      expect(brief).toContain(fact);
+    // Nothing it says about itself is worth passing on.
+    expect(brief).not.toContain("Name:");
+    expect(brief).not.toContain("empty app.");
   });
 
   it("says plainly when the member wants saved data and apps cannot save any yet", () => {
@@ -229,12 +185,21 @@ describe("one app for its workspace", () => {
     const notes = app("notes", { latest: 2, liveVersion: 2 });
     // Someone who is not named on it but was shown how to run it: an owner.
     expect(workspaceApp(view([notes], "owner"), "notes")).toMatchObject({ id: "notes" });
-    expect(myApps(view([notes], "owner"))).toEqual([]);
     expect(workspaceApp(view([notes]), "other")).toBeNull();
     // Shared with this person, who is told nothing about running it.
     const shared = app("notes", {}, { canManage: false });
     delete shared.member!.manage;
     expect(workspaceApp(view([shared]), "notes")).toBeNull();
+    // A built-in app has no workspace.
+    const builtIn: AppView = {
+      id: "alumni",
+      canOpen: true,
+      canManage: true,
+      visibility: "public",
+      managers: [],
+      settings: { id: "alumni", visibility: "public", managers: ["ana"], people: [] },
+    };
+    expect(workspaceApp(view([builtIn]), "alumni")).toBeNull();
   });
 
   it("shows the preview, else what is live, else the latest version of an offline app", () => {

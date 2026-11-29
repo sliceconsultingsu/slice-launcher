@@ -1,4 +1,4 @@
-// /api/member-apps/<id>/files, for the Build page's workspace (docs/member-apps.md). GET lists
+// /api/member-apps/<id>/files, for an app's workspace (docs/member-apps.md). GET lists
 // the files of the version the people who run an app are looking at, with the text of one of
 // them; POST saves a person's own changes as a new preview. Both are only for the people who run
 // the app, and both go through the same service as a member's AI.

@@ -65,6 +65,17 @@ describe("AppCard", () => {
     expect(html).not.toContain("hover:bg-");
   });
 
+  it("says where an app that still opens stands, for the people who run it", () => {
+    const html = renderToStaticMarkup(
+      createElement(AppCard, { ...card, href: "/build/p-7k2m9q", standingLabel: "Not built yet" }),
+    );
+    expect(html).toContain('href="/build/p-7k2m9q"');
+    expect(html).toContain(">Not built yet</span>");
+    expect(html).not.toContain("Coming soon");
+    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    expect(plain).not.toContain("rounded-full border border-(--line) bg-(--selected)");
+  });
+
   it("says an app is private only when told it is", () => {
     const open = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
     expect(open).not.toContain("Private");

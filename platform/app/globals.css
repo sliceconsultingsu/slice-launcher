@@ -1152,152 +1152,36 @@ button.member-row:hover,
   justify-content: space-between;
 }
 
-/* The Build page (src/build/build-view.tsx). Everything here uses the profile's tokens. */
-.build-page h1 {
-  margin-bottom: 12px;
-}
-.build-intro {
-  max-width: 62ch;
-  margin: 0 0 20px;
-  font-size: 14px;
-  line-height: 1.6;
-}
-.build-steps {
-  list-style: none;
-  counter-reset: build-step;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px;
-  margin: 0 0 28px;
-  padding: 0;
-}
-.build-steps li {
-  counter-increment: build-step;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  font-size: 14px;
-  line-height: 1.6;
-}
-.build-steps li::before {
-  content: counter(build-step);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-}
-.build-page .account-card {
-  margin-bottom: 24px;
-}
-.build-page .account-card h2 {
-  margin-bottom: 4px;
-}
-.build-page .section-toolbar {
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-.build-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-top: 20px;
-  max-width: 720px;
-}
-.build-form textarea,
-.build-editor {
-  width: 100%;
-  background: white;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
-  padding: 12px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.6;
-  resize: vertical;
-}
-.build-form .field-note {
-  font-weight: 400;
-}
-.build-form .notice {
-  margin: 0;
-}
-.build-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 20px;
-}
-.build-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-.build-app {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--line);
-}
-.build-app-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-.build-app-head h3 {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 4px;
-}
-.build-app-head p {
-  margin: 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-.build-app-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.build-app-actions a {
-  text-decoration: none;
-}
-.build-brief summary {
-  cursor: pointer;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-}
-.build-brief .connection-copy textarea {
-  min-height: 260px;
-}
-
-/* One app's workspace (src/build/workspace-view.tsx): its code beside the running app. The page
-   has no launcher header or footer; one slim bar and the two panes fill the window. */
+/* One app's workspace (src/build/workspace-view.tsx): the app itself under one slim bar, with its
+   code in a panel on the right that starts closed. The page has no launcher header or footer and
+   fills the window. Everything here uses the profile's tokens. */
 .build-stage-shell {
   max-width: none;
 }
 .build-stage-main {
-  margin: 0 20px;
-  padding: 12px 0 24px;
+  margin: 0;
+  padding: 0;
 }
 .build-stage {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  height: calc(100dvh - 24px);
+  height: 100dvh;
   min-height: 520px;
 }
-.build-stage .notice {
-  margin: 0;
+.build-stage > .notice {
+  margin: 12px 20px 0;
+}
+.build-stage > .notice:last-of-type {
+  margin-bottom: 12px;
+}
+.build-message {
+  padding: 24px 20px;
+}
+.build-message .account-card {
+  max-width: 680px;
+}
+.build-message h1 {
+  margin-bottom: 12px;
 }
 .build-bar {
   display: flex;
@@ -1305,6 +1189,9 @@ button.member-row:hover,
   align-items: center;
   gap: 8px 20px;
   min-height: 44px;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
 }
 .build-bar .build-back {
   font-size: 13px;
@@ -1322,28 +1209,120 @@ button.member-row:hover,
   font-size: 19px;
   letter-spacing: -0.01em;
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .build-standing {
   font-size: 13px;
   color: var(--muted);
 }
+.build-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.build-app-actions a {
+  text-decoration: none;
+}
+.build-bar .secondary-button[aria-expanded="true"] {
+  background: var(--selected);
+}
+/* In the bar the three dots are always there: nothing to hover that would reveal them. */
+.build-bar .card-menu {
+  margin: 0;
+}
+.build-bar .card-menu-button {
+  opacity: 1;
+}
 .build-workspace {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-  gap: 12px;
+  display: flex;
 }
-.build-pane {
+.build-app-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.build-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: white;
+}
+/* An app nobody has built yet: an empty grid, with the message for its maker's AI on it. */
+.build-blank {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+  overflow: auto;
+}
+.build-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--line);
+}
+.build-blank-card {
+  position: relative;
+  width: min(100%, 600px);
+  margin: auto;
+}
+.build-blank-card h2 {
+  margin-bottom: 8px;
+}
+.build-blank-card p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.build-blank-card p a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.build-blank-card .connection-copy textarea {
+  min-height: 200px;
+}
+.build-blank-card .field-note:last-child {
+  margin: 12px 0 0;
+}
+/* The edge between the app and its code: dragged, or moved with the arrow keys. */
+.build-splitter {
+  flex: none;
+  width: 12px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  cursor: col-resize;
+  touch-action: none;
+}
+.build-splitter:hover,
+.build-splitter:focus-visible {
+  background: var(--selected);
+}
+.build-splitter:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.build-code-panel {
+  flex: none;
+  width: var(--code-width, 420px);
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-width: 0;
-  min-height: 0;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  padding: 12px 20px 16px 8px;
   background: var(--surface);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-y: auto;
 }
 .build-pane-head {
   display: flex;
@@ -1352,7 +1331,7 @@ button.member-row:hover,
   gap: 4px 12px;
   min-height: 44px;
 }
-.build-pane h2 {
+.build-pane-head h2 {
   font-size: 14px;
   font-weight: 600;
   margin: 0;
@@ -1360,38 +1339,26 @@ button.member-row:hover,
 .build-pane-head .field-note {
   flex: 1;
 }
-.build-pane .field-note {
+.build-code-panel .field-note {
   margin: 0;
 }
-.build-code-body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(132px, 22%) minmax(0, 1fr);
-  gap: 12px;
-}
-.build-files {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.build-file-choice {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  overflow-y: auto;
+  font-size: 13px;
+  font-weight: 600;
 }
-.build-files button {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.build-file-choice select {
   width: 100%;
   min-height: 44px;
-  padding: 8px 12px;
-  text-align: left;
-  border-radius: 8px;
-}
-.build-files button:hover,
-.build-files button[aria-pressed="true"] {
-  background: var(--selected);
+  padding: 0 12px;
+  border: 1px solid #cfcec6;
+  border-radius: 7px;
+  background: white;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 400;
 }
 .build-file-name {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1399,73 +1366,52 @@ button.member-row:hover,
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.build-file-note {
-  font-size: 12px;
-  color: var(--muted);
-}
 .build-editor-form {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-}
-.build-editor-form label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
 }
 .build-editor {
   flex: 1;
+  width: 100%;
   min-height: 160px;
+  padding: 12px;
+  border: 1px solid #cfcec6;
+  border-radius: 7px;
+  background: white;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
   white-space: pre;
   overflow: auto;
   tab-size: 2;
   resize: none;
 }
-.build-frame {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: white;
-}
-.build-stage-main .build-brief {
-  margin-top: 12px;
-}
 @media (max-width: 800px) {
-  /* On a phone the two halves stack and the page scrolls, as everywhere else in Slice. */
-  .build-stage-main {
-    margin: 0 16px;
-  }
-  .build-stage {
-    height: auto;
-    min-height: 0;
+  /* On a phone there is room for one thing: the code takes the app's place while it is open. */
+  .build-bar {
+    padding: 8px 16px;
   }
   .build-bar .build-back,
   .build-bar-title {
     flex-basis: 100%;
   }
-  .build-workspace,
-  .build-code-body {
-    grid-template-columns: minmax(0, 1fr);
+  .build-workspace[data-code="open"] .build-app-pane,
+  .build-splitter {
+    display: none;
   }
-  .build-files {
-    overflow-y: visible;
+  .build-code-panel {
+    width: 100%;
+    padding: 12px 16px 16px;
   }
-  .build-editor {
-    min-height: 320px;
-  }
-  .build-frame {
-    flex: none;
-    height: 520px;
+  .build-message,
+  .build-blank {
+    padding: 20px 16px;
   }
 }
 

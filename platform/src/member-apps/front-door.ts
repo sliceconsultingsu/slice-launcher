@@ -34,8 +34,8 @@ const MAX_API_BODY_BYTES = 1024 * 1024;
  * Inline script and style stay allowed, as on the launcher's own pages; the rule limits where a
  * page can reach, not what the app's own code does on its own page.
  *
- * No page may frame an app, with one exception: the launcher's own address, whose Build page
- * shows an app beside its code. `frameBy` is that address for an answer to a framed request.
+ * No page may frame an app, with one exception: the launcher's own address, where an app's
+ * workspace shows the app beside its code. `frameBy` is that address for an answer to a framed request.
  */
 export const appPolicy = (frameBy: string | null = null) =>
   [
@@ -135,7 +135,7 @@ function opening(request: Request): boolean {
 
 /**
  * Whether the browser is loading a page into a frame on a page of this site. Browsers set these
- * headers themselves; a page cannot change them. Only the launcher's Build page is ever shown
+ * headers themselves; a page cannot change them. Only an app's workspace in the launcher is ever shown
  * the result (see appPolicy), and only the people who run the app are answered at all.
  */
 function framed(request: Request): boolean {
@@ -171,7 +171,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Another app's page, or another site's, may link here. It may not load, call or frame
     // anything here: every app shares the launcher's site, so the browser would send this
     // person's session along.
-    // The one exception is the launcher's Build page framing an app for the people who run it.
+    // The one exception is an app's workspace in the launcher framing it for the people who run it.
     const inFrame = framed(request);
     const site = request.headers.get("Sec-Fetch-Site");
     if (site && site !== "same-origin" && site !== "none" && !opening(request) && !inFrame)

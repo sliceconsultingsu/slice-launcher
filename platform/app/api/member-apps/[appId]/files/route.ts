@@ -4,7 +4,7 @@ import { identify } from "../../../../../src/membership/current";
 import { filesRequest } from "../../../../../src/member-apps/files-route";
 import { memberAppsService } from "../../../../../src/member-apps/runtime";
 
-// An app's files for the Build page's workspace, and saving a person's own changes to them as a
+// An app's files for its workspace, and saving a person's own changes to them as a
 // new preview. See src/member-apps/files-route.ts.
 export async function GET(request: Request, { params }: { params: Promise<{ appId: string }> }) {
   try {

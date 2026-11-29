@@ -1,19 +1,35 @@
 "use client";
-// The workspace for one app (docs/member-apps.md): its code on one side and the running app on
-// the other. A person can read every file, change the text ones and save the result as a preview
-// only the people who run the app see. Larger changes still go to their own AI; this page notices
-// when it publishes and shows the new version.
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+// The workspace for one app (docs/member-apps.md): the app itself, filling the window under one
+// slim bar, for the people who run it. Its code is in a panel on the right that starts closed; a
+// person can read every file there, change the text ones and save the result as a preview only
+// the people who run the app see. An app nobody has built yet is an empty grid with the message
+// for its maker's own AI. This page notices when that AI publishes and shows the new version.
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { loadConnections } from "../ai-connections/connected-apps";
 import { CopyField } from "../connect-ai/copy-field";
-import { getAboutUrl } from "../lib/apps";
+import { AppCardMenu, type AppCardMenuItem } from "../lib/app-card-menu";
+import { AppDialog } from "../lib/app-dialog";
+import type { AppPopupKind } from "../lib/app-grid-view";
+import { useAppPopup } from "../lib/app-popup-state";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
 import { SignInCard } from "../membership/sign-in-card";
-import { STAGE_BADGE, type BuildLoad } from "./build-view";
-import { briefFor, STAGE_LABEL, workspaceApp, type BuildApp } from "./model";
+import {
+  briefFor,
+  STAGE_BADGE,
+  STAGE_LABEL,
+  workspaceApp,
+  type BuildApp,
+  type BuildLoad,
+} from "./model";
 import { loadFiles, saveEdit, WorkspaceRequestError } from "./workspace-client";
 import {
   changedPaths,
   changeRequestFor,
+  clampCodeWidth,
+  CODE_MAX,
+  CODE_MIN,
+  CODE_STEP,
+  CODE_WIDTH,
   describeFile,
   orderFiles,
   sizeOf,
@@ -39,19 +55,29 @@ type Actions = {
   /** Loads the version the app is at now, dropping anything unsaved. */
   onRefresh: () => void;
   onReloadFrame: () => void;
+  /** Opens or closes the code panel. */
+  onCode: () => void;
+  /** Sets the code panel's width, in pixels. */
+  onResize: (width: number) => void;
+  /** Opens the app's Details or Settings over the page. */
+  onPopup: (kind: AppPopupKind) => void;
+  /** Opens or closes the message that asks the person's AI for a change. */
+  onAsk: (open: boolean) => void;
   reload: () => void;
 };
 
-function Message({ title, children }: { title: string; children: React.ReactNode }) {
+function Message({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="account-card">
-      <h1>{title}</h1>
-      {children}
-    </section>
+    <div className="build-message">
+      <section className="account-card">
+        <h1>{title}</h1>
+        {children}
+      </section>
+    </div>
   );
 }
 
-/** The files of the version being shown, and the one that is open. */
+/** The files of the version being shown, and the one that is open, in the panel on the right. */
 function Code({
   app,
   files,
@@ -61,12 +87,35 @@ function Code({
   actions,
 }: {
   app: BuildApp;
-  files: WorkspaceFiles;
+  files: WorkspaceFiles | null;
   open: string | null;
   texts: Texts;
   busy: boolean;
   actions: Actions;
 }) {
+  const head = (note: string) => (
+    <div className="build-pane-head">
+      <h2 id="build-code-title">Code</h2>
+      <p className="field-note">{note}</p>
+      <button className="secondary-button" type="button" onClick={actions.onCode}>
+        Close<span className="sr-only"> the code</span>
+      </button>
+    </div>
+  );
+  if (app.shown === null)
+    return (
+      <>
+        {head("No version yet")}
+        <p>There is no code yet. It appears here when your AI publishes a first preview.</p>
+      </>
+    );
+  if (!files || files.version === null)
+    return (
+      <>
+        {head(`Version ${app.shown}`)}
+        <p role="status">Loading the code…</p>
+      </>
+    );
   const listed = orderFiles(files.files);
   const changed = changedPaths(texts);
   const file = listed.find((item) => item.path === open) ?? null;
@@ -76,146 +125,207 @@ function Code({
     actions.onSave();
   };
   return (
-    <section className="build-pane build-code" aria-labelledby="build-code-title">
-      <div className="build-pane-head">
-        <h2 id="build-code-title">Code</h2>
-        <p className="field-note">
-          Version {files.version}
-          {files.by ? `, ${files.byHand ? "changed by hand by" : "published by"} ${files.by}` : ""}
-        </p>
-      </div>
-      <div className="build-code-body">
-        <ul className="build-files" aria-label="Files">
+    <>
+      {head(
+        `Version ${files.version}${
+          files.by ? `, ${files.byHand ? "changed by hand by" : "published by"} ${files.by}` : ""
+        }`,
+      )}
+      <div className="build-file-choice">
+        <label htmlFor="build-file">File</label>
+        <select
+          id="build-file"
+          value={file?.path ?? ""}
+          onChange={(event) => actions.onOpen(event.target.value)}
+        >
+          {file === null && <option value="">Choose a file</option>}
           {listed.map((item) => (
-            <li key={item.path}>
-              <button
-                type="button"
-                aria-pressed={item.path === open}
-                onClick={() => actions.onOpen(item.path)}
-              >
-                <span className="build-file-name">{item.path}</span>
-                <span className="build-file-note">
-                  {describeFile(item.path)}
-                  {changed.includes(item.path) ? ". Changed, not saved" : ""}
-                </span>
-              </button>
-            </li>
+            <option key={item.path} value={item.path}>
+              {item.path}: {describeFile(item.path).toLowerCase()}
+              {changed.includes(item.path) ? " (changed, not saved)" : ""}
+            </option>
           ))}
-        </ul>
-        {file === null ? (
-          <p className="build-editor-form">Choose a file to read it.</p>
-        ) : !file.text ? (
-          <div className="build-editor-form">
-            <p>
-              <strong>{file.path}</strong> is not text
-              {file.size === null ? "" : ` (${sizeOf(file.size)})`}, so it cannot be read or changed
-              here. Ask your AI to replace it.
-            </p>
-          </div>
-        ) : text === undefined ? (
-          <p className="build-editor-form" role="status">
-            Loading {file.path}…
-          </p>
-        ) : (
-          <form className="build-editor-form" onSubmit={submit}>
-            <label htmlFor="build-editor">
-              <span className="build-file-name">{file.path}</span>{" "}
-              <span className="field-note">{describeFile(file.path)}</span>
-            </label>
-            <textarea
-              id="build-editor"
-              className="build-editor"
-              value={text.now}
-              onChange={(event) => actions.onType(event.target.value)}
-              spellCheck={false}
-              autoCapitalize="none"
-              autoCorrect="off"
-              wrap="off"
-            />
-            <div className="build-app-actions">
-              <button
-                className="primary-button"
-                type="submit"
-                disabled={busy || changed.length === 0}
-              >
-                Save as preview
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={busy || changed.length === 0}
-                onClick={actions.onUndo}
-              >
-                Undo my changes
-              </button>
-            </div>
-            <p className="field-note">
-              {changed.length === 0
-                ? "Change the text, then save. "
-                : `${changed.length === 1 ? "1 file" : `${changed.length} files`} changed and not saved. `}
-              A save is a preview only the people who run {app.name} see. Everyone else keeps what
-              is live until you choose Make it live.
-            </p>
-          </form>
-        )}
+        </select>
       </div>
-    </section>
+      {file === null ? (
+        <p>Choose a file to read it.</p>
+      ) : !file.text ? (
+        <p>
+          <strong>{file.path}</strong> is not text
+          {file.size === null ? "" : ` (${sizeOf(file.size)})`}, so it cannot be read or changed
+          here. Ask your AI to replace it.
+        </p>
+      ) : text === undefined ? (
+        <p role="status">Loading {file.path}…</p>
+      ) : (
+        <form className="build-editor-form" onSubmit={submit}>
+          <label className="sr-only" htmlFor="build-editor">
+            The text of {file.path}
+          </label>
+          <textarea
+            id="build-editor"
+            className="build-editor"
+            value={text.now}
+            onChange={(event) => actions.onType(event.target.value)}
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
+            wrap="off"
+          />
+          <div className="build-app-actions">
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={busy || changed.length === 0}
+            >
+              Save as preview
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy || changed.length === 0}
+              onClick={actions.onUndo}
+            >
+              Undo my changes
+            </button>
+          </div>
+          <p className="field-note">
+            {changed.length === 0
+              ? "Change the text, then save. "
+              : `${changed.length === 1 ? "1 file" : `${changed.length} files`} changed and not saved. `}
+            A save is a preview only the people who run {app.name} see. Everyone else keeps what is
+            live until you choose Make it live.
+          </p>
+        </form>
+      )}
+    </>
+  );
+}
+
+/**
+ * The edge between the app and its code, which a person drags or moves with the arrow keys to
+ * make the code wider or narrower. Left makes the code wider, because the code is on the right.
+ */
+function Splitter({ width, onResize }: { width: number; onResize: (width: number) => void }) {
+  const drag = useRef<{ from: number; width: number } | null>(null);
+  return (
+    <div
+      className="build-splitter"
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label="Width of the code"
+      aria-controls="build-code"
+      aria-valuenow={width}
+      aria-valuemin={CODE_MIN}
+      aria-valuemax={CODE_MAX}
+      // Holding the pointer keeps the drag going while it passes over the app's own frame.
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { from: event.clientX, width };
+      }}
+      onPointerMove={(event) => {
+        if (drag.current) onResize(drag.current.width + drag.current.from - event.clientX);
+      }}
+      onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
+      onKeyDown={(event) => {
+        const to =
+          event.key === "ArrowLeft"
+            ? width + CODE_STEP
+            : event.key === "ArrowRight"
+              ? width - CODE_STEP
+              : event.key === "Home"
+                ? CODE_MIN
+                : event.key === "End"
+                  ? CODE_MAX
+                  : null;
+        if (to === null) return;
+        event.preventDefault();
+        onResize(to);
+      }}
+    />
+  );
+}
+
+/** An app nobody has built yet: an empty grid, and the message for its maker's own AI. */
+function Blank({
+  app,
+  saves,
+  connected,
+}: {
+  app: BuildApp;
+  saves: boolean;
+  connected: boolean | null;
+}) {
+  return (
+    <div className="build-blank">
+      <svg className="build-grid" aria-hidden="true">
+        <defs>
+          <pattern id="build-grid-cell" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M24 0H0V24" fill="none" stroke="currentColor" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#build-grid-cell)" />
+      </svg>
+      <section className="account-card build-blank-card" aria-labelledby="build-blank-title">
+        <h2 id="build-blank-title">Nothing here yet</h2>
+        <p>
+          Your own AI builds this app. Copy the message below into it and answer its questions. What
+          it builds appears here.
+        </p>
+        {connected === false && (
+          <p className="notice">
+            Your AI is not connected to Slice yet, so it cannot build here.{" "}
+            <a href="/connect-ai">Connect your AI</a> first, then come back.
+          </p>
+        )}
+        <CopyField
+          id={`brief-${app.id}`}
+          label="Message for your AI"
+          value={briefFor(app, { saves })}
+          buttonLabel="Copy the message"
+          multiline
+        />
+        <p className="field-note">
+          This page checks for a first version every 15 seconds while it is open.
+        </p>
+      </section>
+    </div>
   );
 }
 
 /** The app itself, at its own address, as the people who run it see it. */
 function Running({
   app,
-  files,
+  saves,
+  connected,
   frame,
-  actions,
 }: {
   app: BuildApp;
-  files: WorkspaceFiles;
+  saves: boolean;
+  connected: boolean | null;
   frame: number;
-  actions: Actions;
 }) {
-  const showing = app.address !== null && app.stage !== "offline";
-  return (
-    <section className="build-pane build-preview" aria-labelledby="build-preview-title">
-      <div className="build-pane-head">
-        <h2 id="build-preview-title">App</h2>
-        <p className="field-note">
-          Version {files.version}
-          {app.stage === "preview" ? ", the preview" : ""}, as you see it
-        </p>
-        {showing && (
-          <button className="secondary-button" type="button" onClick={actions.onReloadFrame}>
-            Reload<span className="sr-only"> the app</span>
-          </button>
-        )}
-      </div>
-      {showing ? (
-        <>
-          {/* A new key loads the frame again: after a save, and when Reload is chosen. */}
-          <iframe
-            key={frame}
-            className="build-frame"
-            title={`${app.name}, running`}
-            src={app.address!}
-            sandbox={FRAME_RULES}
-          />
-          <p className="field-note">
-            Nothing here, or a pop-up question that does not appear?{" "}
-            <a href={app.address!} target="_blank" rel="noreferrer">
-              Open {app.name} in a new tab
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-            .
-          </p>
-        </>
-      ) : (
+  if (app.shown === null) return <Blank app={app} saves={saves} connected={connected} />;
+  if (app.address === null || app.stage === "offline")
+    return (
+      <div className="build-message">
         <p className="notice">
-          {app.name} is offline, so there is nothing to show. Its code is still here: save a change
-          to make a preview, or put a version live from its page.
+          {app.name} is offline, so there is nothing to show. Its code is still here: choose Code
+          and save a change to make a preview, or put a version live from Share.
         </p>
-      )}
-    </section>
+      </div>
+    );
+  return (
+    // A new key loads the frame again: after a save, and when Reload is chosen.
+    <iframe
+      key={frame}
+      className="build-frame"
+      title={`${app.name}, running`}
+      src={app.address}
+      sandbox={FRAME_RULES}
+    />
   );
 }
 
@@ -230,6 +340,11 @@ export function WorkspaceContent({
   notice = "",
   error = "",
   newer = null,
+  codeOpen = false,
+  codeWidth = CODE_WIDTH,
+  connected = null,
+  asking = false,
+  popup = null,
   actions,
 }: {
   appId: string;
@@ -244,13 +359,32 @@ export function WorkspaceContent({
   error?: string;
   /** A version newer than the one shown, which the page has not loaded yet. */
   newer?: number | null;
+  /** Whether the code panel is open. It starts closed, so the app has the whole window. */
+  codeOpen?: boolean;
+  codeWidth?: number;
+  /** Whether this person has an AI app connected; null while unknown or when it cannot be told. */
+  connected?: boolean | null;
+  /** Whether the message that asks the person's AI for a change is open. */
+  asking?: boolean;
+  /** The app's Details or Settings, when one is open. */
+  popup?: ReactNode;
   actions: Actions;
 }) {
-  if (load.kind === "loading") return <p role="status">Loading this app…</p>;
-  if (load.kind === "signed-out") return <SignInCard error={null} />;
+  if (load.kind === "loading")
+    return (
+      <div className="build-message">
+        <p role="status">Loading this app…</p>
+      </div>
+    );
+  if (load.kind === "signed-out")
+    return (
+      <div className="build-message">
+        <SignInCard error={null} />
+      </div>
+    );
   if (load.kind === "failed")
     return (
-      <Message title="Build">
+      <Message title="This app could not be loaded">
         <p className="notice error-notice" role="alert">
           {load.message}
         </p>
@@ -264,18 +398,34 @@ export function WorkspaceContent({
   if (!app || "needsEnrollment" in view)
     return (
       <Message title="App not found">
-        <p>There is no app here that you run. Your own apps are on the Build page.</p>
-        <a className="primary-button" href="/build">
-          Go to Build
+        <p>There is no app here that you run. Your own apps are on the launcher.</p>
+        <a className="primary-button" href="/">
+          Go to your apps
         </a>
       </Message>
     );
-  // One slim bar in place of the launcher's header: the workspace is the page.
-  const head = (
-    <>
+  const running = app.shown !== null && app.address !== null && app.stage !== "offline";
+  const more: AppCardMenuItem[] = [
+    ...(running
+      ? [
+          { label: "Reload the app", onSelect: actions.onReloadFrame },
+          {
+            label: "Open in a new tab",
+            onSelect: () => window.open(app.address!, "_blank", "noopener,noreferrer"),
+          },
+        ]
+      : []),
+    ...(app.shown === null
+      ? []
+      : [{ label: "Ask your AI for a change", onSelect: () => actions.onAsk(true) }]),
+    { label: "Details", onSelect: () => actions.onPopup("details") },
+  ];
+  return (
+    <div className="build-stage">
+      {/* One slim bar in place of the launcher's header: the app is the page. */}
       <header className="build-bar">
-        <a className="build-back" href="/build">
-          All your apps
+        <a className="build-back" href="/">
+          Applications
         </a>
         <div className="build-bar-title">
           <h1>{app.name}</h1>
@@ -283,9 +433,13 @@ export function WorkspaceContent({
           <span className="build-standing">{app.line}</span>
         </div>
         <div className="build-app-actions">
-          <a className="secondary-button" href={getAboutUrl(app)}>
-            {app.stage === "live" ? "Share" : "Details"}
-          </a>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => actions.onPopup("settings")}
+          >
+            Share
+          </button>
           {app.stage === "preview" && app.preview !== null && (
             <button
               className="primary-button"
@@ -296,6 +450,16 @@ export function WorkspaceContent({
               Make it live
             </button>
           )}
+          <button
+            className="secondary-button"
+            type="button"
+            aria-expanded={codeOpen}
+            aria-controls="build-code"
+            onClick={actions.onCode}
+          >
+            Code
+          </button>
+          <AppCardMenu name={app.name} items={more} />
         </div>
       </header>
       {notice && (
@@ -317,60 +481,53 @@ export function WorkspaceContent({
           Your unsaved changes will be dropped, so copy anything you want to keep first.
         </p>
       )}
-    </>
-  );
-  if (app.shown === null)
-    return (
-      <>
-        {head}
-        <section className="account-card">
-          <h2>Nothing to show yet</h2>
-          <p>
-            {app.name} has no version yet. Copy this brief into your AI app; when it publishes a
-            first preview, the code and the app appear here.
+      <div
+        className="build-workspace"
+        data-code={codeOpen ? "open" : "closed"}
+        style={codeOpen ? ({ "--code-width": `${codeWidth}px` } as React.CSSProperties) : undefined}
+      >
+        <div className="build-app-pane">
+          <Running
+            app={app}
+            saves={view.making?.saves === true}
+            connected={connected}
+            frame={frame}
+          />
+        </div>
+        {codeOpen && (
+          <>
+            <Splitter width={codeWidth} onResize={actions.onResize} />
+            <aside id="build-code" className="build-code-panel" aria-labelledby="build-code-title">
+              <Code
+                app={app}
+                files={files}
+                open={open}
+                texts={texts}
+                busy={busy}
+                actions={actions}
+              />
+            </aside>
+          </>
+        )}
+      </div>
+      {asking && (
+        <AppDialog title="Ask your AI for a change" onClose={() => actions.onAsk(false)}>
+          <p className="app-dialog-lead">
+            Changing a word, a color or a number is quick to do yourself under Code. For a new
+            screen or a new feature, give this to your AI and finish the last line. This page shows
+            what it publishes.
           </p>
           <CopyField
-            id={`brief-${app.id}`}
-            label="Paste this into your AI app"
-            value={briefFor(app, { saves: view.making?.saves === true })}
-            buttonLabel={`Copy the brief for ${app.name}`}
+            id={`change-${app.id}`}
+            label="Message for your AI"
+            value={changeRequestFor(app)}
+            buttonLabel="Copy the message"
             multiline
           />
-        </section>
-      </>
-    );
-  if (!files || files.version === null)
-    return (
-      <>
-        {head}
-        <p role="status">Loading the code…</p>
-      </>
-    );
-  return (
-    <>
-      {/* The bar and the two panes fill the window; the message for an AI sits below it. */}
-      <div className="build-stage">
-        {head}
-        <div className="build-workspace">
-          <Code app={app} files={files} open={open} texts={texts} busy={busy} actions={actions} />
-          <Running app={app} files={files} frame={frame} actions={actions} />
-        </div>
-      </div>
-      <details className="build-brief">
-        <summary>Ask your AI for a bigger change</summary>
-        <p className="field-note">
-          Changing a word, a color or a number is quick to do here. For a new screen or a new
-          feature, give this to your AI and finish the last line. This page shows what it publishes.
-        </p>
-        <CopyField
-          id={`change-${app.id}`}
-          label="Paste this into your AI app"
-          value={changeRequestFor(app)}
-          buttonLabel={`Copy the message about ${app.name}`}
-          multiline
-        />
-      </details>
-    </>
+        </AppDialog>
+      )}
+      {popup}
+    </div>
   );
 }
 
@@ -385,6 +542,10 @@ export function WorkspaceView({ appId }: { appId: string }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [newer, setNewer] = useState<number | null>(null);
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeWidth, setCodeWidth] = useState(CODE_WIDTH);
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const [asking, setAsking] = useState(false);
   // What the timer below reads, so it never works from a stale picture of the page.
   const now = useRef({ version: null as number | null, unsaved: false, busy: false });
   now.current = {
@@ -443,13 +604,21 @@ export function WorkspaceView({ appId }: { appId: string }) {
         (e instanceof MembershipRequestError && e.signedOut) ||
           (e instanceof WorkspaceRequestError && e.status === 401)
           ? { kind: "signed-out" }
-          : { kind: "failed", message: "This app could not be loaded." },
+          : { kind: "failed", message: "Check your connection, then try again." },
       );
     }
   }, [appId, showCurrent]);
 
   useEffect(() => {
     void start();
+    let active = true;
+    void loadConnections((input, init) => fetch(input, init)).then((response) => {
+      // Told only when AI connections are switched on; otherwise the page says nothing of it.
+      if (active && response?.enabled) setConnected(response.connections.length > 0);
+    });
+    return () => {
+      active = false;
+    };
   }, [start]);
 
   // While the page is in view, notice a version published elsewhere: by the person's AI, or by
@@ -481,6 +650,22 @@ export function WorkspaceView({ appId }: { appId: string }) {
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [unsaved]);
+
+  const view = load.kind === "loaded" && "me" in load.view ? load.view : null;
+  const popup = useAppPopup({
+    view,
+    onView: (next) => {
+      // An app deleted from its settings has no workspace left to show.
+      if (!workspaceApp(next, appId)) return window.location.assign("/");
+      setLoad({ kind: "loaded", view: next });
+    },
+    // Only the membership view: loading the files again would drop unsaved changes to the code.
+    reload: () =>
+      void loadView()
+        .then((next) => setLoad({ kind: "loaded", view: next }))
+        .catch(() => {}),
+    here: true,
+  });
 
   const working = async (work: () => Promise<void>, fallback: string) => {
     setBusy(true);
@@ -524,13 +709,14 @@ export function WorkspaceView({ appId }: { appId: string }) {
           await showCurrent(open, kept);
           setLoad({ kind: "loaded", view: await loadView() });
           setNotice(
-            `Saved as version ${saved.version}, a preview only the people who run this app see. Try it on the right, then choose Make it live.`,
+            `Saved as version ${saved.version}, a preview only the people who run this app see. Try it beside the code, then choose Make it live.`,
           );
         } catch (e) {
           // The app moved on while this person was typing: offer its new version.
           if (e instanceof WorkspaceRequestError && e.status === 409) {
-            const view = await loadView().catch(() => null);
-            const app = view && !("needsEnrollment" in view) ? workspaceApp(view, appId) : null;
+            const latest = await loadView().catch(() => null);
+            const app =
+              latest && !("needsEnrollment" in latest) ? workspaceApp(latest, appId) : null;
             if (app?.shown != null && app.shown !== files.version) setNewer(app.shown);
           }
           throw e;
@@ -538,16 +724,16 @@ export function WorkspaceView({ appId }: { appId: string }) {
       }, "Your changes could not be saved."),
     onLive: () =>
       void working(async () => {
-        if (load.kind !== "loaded" || !("me" in load.view)) return;
-        const app = workspaceApp(load.view, appId);
+        if (!view) return;
+        const app = workspaceApp(view, appId);
         if (!app || app.preview === null) return;
-        const view = await saveCommand(load.view.revision, {
+        const next = await saveCommand(view.revision, {
           type: "memberapp.live",
           id: appId,
           version: app.preview,
         });
-        setLoad({ kind: "loaded", view });
-        setNotice("It is live. Share it from its page when you are ready.");
+        setLoad({ kind: "loaded", view: next });
+        setNotice("It is live. Choose Share when you are ready for other people to open it.");
       }, "Unable to save changes."),
     onRefresh: () =>
       void working(async () => {
@@ -555,6 +741,10 @@ export function WorkspaceView({ appId }: { appId: string }) {
         setLoad({ kind: "loaded", view: await loadView() });
       }, "This app's files could not be loaded."),
     onReloadFrame: () => setFrame((count) => count + 1),
+    onCode: () => setCodeOpen((was) => !was),
+    onResize: (width) => setCodeWidth(clampCodeWidth(width, window.innerWidth)),
+    onPopup: (kind) => popup.open(kind, appId),
+    onAsk: setAsking,
     reload: () => void start(),
   };
 
@@ -570,6 +760,11 @@ export function WorkspaceView({ appId }: { appId: string }) {
       notice={notice}
       error={error}
       newer={newer}
+      codeOpen={codeOpen}
+      codeWidth={codeWidth}
+      connected={connected}
+      asking={asking}
+      popup={popup.element}
       actions={actions}
     />
   );
