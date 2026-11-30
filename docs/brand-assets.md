@@ -23,4 +23,4 @@ python3 scripts/make-tab-icon.py platform/public/brand/slice-logo.png out
 
 ## Member app icon
 
-`platform/public/brand/member-app.svg` is the one icon every [member app](member-apps.md) shares in the launcher: a small window drawn for this project on November 19, 2026, in the platform's ink and accent colors. It is original work with no third-party source.
+`platform/public/brand/member-app.svg` is the one icon every [member app](member-apps.md) shares in Slice OS: a small window drawn for this project on November 19, 2026, in the platform's ink and accent colors. It is original work with no third-party source.

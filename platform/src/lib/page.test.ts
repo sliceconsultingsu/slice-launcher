@@ -21,9 +21,9 @@ it("renders only the shell until it knows whether someone is signed in", () => {
   expect(html).not.toContain("Alumni directory");
   expect(html).not.toContain("Sign in with Google");
 });
-it("front page shows the Slice name and Google sign-in only", () => {
+it("front page shows the product's name and Google sign-in only", () => {
   const html = renderToStaticMarkup(createElement(FrontPage));
-  expect(html).toContain("<h1");
+  expect(html).toContain('<h1 id="front-page-title">Slice OS</h1>');
   expect(html).toContain("Slice Consulting");
   expect(html).toContain('href="/api/auth/google/start"');
   expect(html).not.toContain("App Launcher");
@@ -31,7 +31,8 @@ it("front page shows the Slice name and Google sign-in only", () => {
 it("still loads a person's apps when none is built in, because members make their own", () => {
   const html = renderToStaticMarkup(createElement(Launcher));
   expect(html).toContain("Slice Consulting");
-  expect(html).toContain("App Launcher");
+  expect(html).toContain('<span class="workspace-label">Slice OS</span>');
+  expect(html).not.toContain("App Launcher");
   expect(html).toContain('aria-busy="true"');
   expect(html).not.toContain("No apps have been added yet");
 });

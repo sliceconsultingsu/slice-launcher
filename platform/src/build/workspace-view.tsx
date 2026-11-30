@@ -395,7 +395,7 @@ export function WorkspaceContent({
   if (!app || "needsEnrollment" in view)
     return (
       <Message title="App not found">
-        <p>There is no app here that you own or edit. Your apps are on the launcher.</p>
+        <p>There is no app here that you own or edit. Your apps are on the Slice OS home page.</p>
         <a className="primary-button" href="/">
           Go to your apps
         </a>

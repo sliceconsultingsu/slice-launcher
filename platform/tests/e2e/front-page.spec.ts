@@ -4,7 +4,7 @@ import { identityToken } from "./identity";
 
 test("signed-out visitors see the Slice front page with Google sign-in", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Slice Consulting", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Slice OS", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute(
     "href",
     "/api/auth/google/start",

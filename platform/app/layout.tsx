@@ -3,7 +3,7 @@ import "./globals.css";
 import { TAB_ICONS } from "../src/lib/tab-icons";
 
 export const metadata: Metadata = {
-  title: "Slice Consulting | App Launcher",
+  title: "Slice OS",
   description: "Slice Consulting applications.",
   icons: TAB_ICONS,
 };

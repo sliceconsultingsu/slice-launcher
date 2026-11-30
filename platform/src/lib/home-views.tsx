@@ -55,7 +55,7 @@ export function Checking() {
   );
 }
 
-/** What signed-out visitors see: the Slice name and Google sign-in, nothing else. */
+/** What signed-out visitors see: the product's name and Google sign-in, nothing else. */
 export function FrontPage() {
   return (
     <>
@@ -64,7 +64,7 @@ export function FrontPage() {
       </header>
       <main id="main" className="workspace-main">
         <section className="front-page" aria-labelledby="front-page-title">
-          <h1 id="front-page-title">Slice Consulting</h1>
+          <h1 id="front-page-title">Slice OS</h1>
           <SignInCard error={null} />
         </section>
       </main>
@@ -78,7 +78,7 @@ export function Launcher() {
       <header className="site-header">
         <Logo />
         <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label">App Launcher</span>
+        <span className="workspace-label">Slice OS</span>
         <ConnectionStatus />
         <AccountNav />
       </header>

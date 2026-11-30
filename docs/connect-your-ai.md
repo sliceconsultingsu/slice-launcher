@@ -2,13 +2,13 @@
 
 Use this guide when a consultant asks an AI agent to connect to Slice, is stopped at sign-in, or needs help checking a connection. Explain one step at a time in plain language. Ask only for the information needed for the next step.
 
-**Current status: switched on, still being checked with real AI apps** (since November 6, 2026). Remote sign-in is live, but a full connection from Claude or ChatGPT hasn't been confirmed yet. Help the person connect, and if any step fails, stop and report it to the Slice maintainer. Installing a client or opening the launcher does not prove a working connection.
+**Current status: switched on, still being checked with real AI apps** (since November 6, 2026). Remote sign-in is live, but a full connection from Claude or ChatGPT hasn't been confirmed yet. Help the person connect, and if any step fails, stop and report it to the Slice maintainer. Installing a client or opening Slice OS does not prove a working connection.
 
-Use **Connect your AI** in the launcher’s footer to open the setup page and copy a message into your agent. This public repository guide is readable before sign-in; private application data requires a Slice sign-in.
+Use **Connect your AI** in Slice OS’s footer to open the setup page and copy a message into your agent. This public repository guide is readable before sign-in; private application data requires a Slice sign-in.
 
-**Where each thing is in the launcher.** There are two jobs, and each has its places:
+**Where each thing is in Slice OS.** There are two jobs, and each has its places:
 
-- **Connecting, once per person.** The **Connect your AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to. It is reached from the launcher’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
+- **Connecting, once per person.** The **Connect your AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to. It is reached from Slice OS’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
 - **The message for one app.** An app nobody has built yet shows the message that builds it. Every app’s **Details**, behind the three dots on its tile or in its own view, shows one message fitted to what the person may do with it: build it, change it, or use it. There is no general message for making an app, and no address to copy outside the Connect your AI page.
 
 ## 1. Identify the AI client
@@ -58,7 +58,7 @@ Initialize the MCP connection, list its tools, and call `slice_apps`. Report suc
 
 Do not modify business records to test a connection. Use only the minimum data needed. Slice checks current membership and action permissions again on subsequent requests; an agent never receives broader access just because it is an agent.
 
-**Done when:** `slice_apps` succeeds and the person understands what is available, or a concrete failure and next step are reported. Once AI connections are switched on, the launcher's top bar shows **AI connected** and the app appears under **Connected apps** on the account page. Never describe “configuration saved” as “connected.”
+**Done when:** `slice_apps` succeeds and the person understands what is available, or a concrete failure and next step are reported. Once AI connections are switched on, Slice OS's top bar shows **AI connected** and the app appears under **Connected apps** on the account page. Never describe “configuration saved” as “connected.”
 
 ## If the person gets stuck
 
@@ -68,8 +68,8 @@ Do not modify business records to test a connection. Use only the minimum data n
 | No connection or sign-in option in the AI app                                  | Recheck its official documentation and plan/version support; report the limitation.                                                                                                         |
 | Account is pending, suspended, or the approval page says “Membership required” | Direct the person to their account page and the maintainer. Do not try another person’s credentials or grant permissions.                                                                   |
 | Sign-in completes but a tool is missing or denied                              | Check that the app offers that tool and the member has the necessary app/action permission. Ask the maintainer for access if appropriate.                                                   |
-| The guide or launcher still says setup is pending                              | Prepare only; wait for confirmed activation.                                                                                                                                                |
+| The guide or Slice OS still says setup is pending                              | Prepare only; wait for confirmed activation.                                                                                                                                                |
 
 When asking for help, share only the client name/version, the step, and a short redacted error. Exclude tokens, sign-in URLs containing codes, private records and unredacted logs. To disconnect, choose **Disconnect** under **Connected apps** on the Slice account page; this stops the app at once. Removing the connector in the AI app as well keeps it from asking to reconnect.
 
-Platform maintainers: follow [MCP activation and verification](mcp.md#activate-remote-sign-in). After a verified rollout, update this status and the launcher’s connection page/instructions together with the tested client/version. The guidance page grants no access and changes no configuration.
+Platform maintainers: follow [MCP activation and verification](mcp.md#activate-remote-sign-in). After a verified rollout, update this status and Slice OS’s connection page/instructions together with the tested client/version. The guidance page grants no access and changes no configuration.

@@ -1,15 +1,15 @@
-# The launcher's address
+# Slice OS's address
 
-The launcher lives at `https://sliceos.app`. Its first address, `slice-launcher.ivan27chen.workers.dev`, redirects there. This guide records how the move was made, in two steps so that nothing a member saw changed until the new address had been checked, and how to go back.
+Slice OS lives at `https://sliceos.app`. Its first address, `slice-launcher.ivan27chen.workers.dev`, redirects there. This guide records how the move was made, in two steps so that nothing a member saw changed until the new address had been checked, and how to go back.
 
 | Step                | What changes                                                               | What members notice                        |
 | ------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
-| 1. Add the address  | The launcher also answers at `https://sliceos.app`.                        | Nothing. The old address works as before.  |
+| 1. Add the address  | Slice OS also answers at `https://sliceos.app`.                            | Nothing. The old address works as before.  |
 | 2. Move (later day) | The old address redirects to the new one. Slice's guides name the new one. | They sign in again and reconnect their AI. |
 
 ## How it works
 
-The launcher works out its own address from each request: the Google sign-in return address, the same-address check on every change, and the AI sign-in details all follow the address the person is on. Sessions are tied to one address, so a session at the old address is not a session at the new one.
+Slice OS works out its own address from each request: the Google sign-in return address, the same-address check on every change, and the AI sign-in details all follow the address the person is on. Sessions are tied to one address, so a session at the old address is not a session at the new one.
 
 Two settings in `platform/wrangler.jsonc` control the move:
 
@@ -54,7 +54,7 @@ Set `FORMER_HOSTS` back to `""` through a pull request, or roll back to the rele
 
 ## The first attempt, November 20, 2026
 
-The release that first added the address uploaded the new code and then failed to attach the domain: Cloudflare answered "The zone "sliceos.app" does not exist on your account" (code 10084) to the release token, twice. The launcher kept working at its old address, and the `routes` line was taken out again so that other releases were not held up.
+The release that first added the address uploaded the new code and then failed to attach the domain: Cloudflare answered "The zone "sliceos.app" does not exist on your account" (code 10084) to the release token, twice. Slice OS kept working at its old address, and the `routes` line was taken out again so that other releases were not held up.
 
 The cause was the release token. The zone was on the right account all along, but the token stored in GitHub's `production` environment dated from October 4 and could not see it. A token's zone permissions apply only to the zones in its **Zone Resources**; it needs _Zone → Zone → Read_ and _Zone → Workers Routes → Edit_ with `sliceos.app` included. A replacement token was checked with read-only calls before it was stored: it could see the zone (active, on the Worker's account), the Worker and the membership database.
 
@@ -69,7 +69,7 @@ The same day, after the return address was added to the Google sign-in client, t
 The move itself was made later that day. `SLICE_LAUNCHER_URL` was set to `https://sliceos.app`, the move pull request was merged, and its release passed. Checked from outside afterwards:
 
 - The old address answers `308` to the same path and query at `https://sliceos.app`, with `Cache-Control: no-store`, for pages, for a `POST` to `/mcp`, and for the AI sign-in details.
-- `https://sliceos.app` serves the launcher, refuses `/mcp` and the membership API without a sign-in, and names itself in the AI sign-in details.
+- `https://sliceos.app` serves Slice OS, refuses `/mcp` and the membership API without a sign-in, and names itself in the AI sign-in details.
 - The **Connect your AI** page gives `https://sliceos.app/mcp` and no longer mentions the old address.
 - The release check passes against `https://sliceos.app`.
 

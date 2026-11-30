@@ -29,8 +29,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { appId } = await params;
   const guide = findGuide(appId);
-  if (guide) return { title: `${guide.app.name} | Slice Consulting` };
-  return { title: validAppId(appId) ? "App | Slice Consulting" : "App not found" };
+  if (guide) return { title: `${guide.app.name} | Slice OS` };
+  return { title: validAppId(appId) ? "App | Slice OS" : "App not found" };
 }
 
 export default async function AboutPage({ params }: { params: Promise<{ appId: string }> }) {

@@ -13,9 +13,9 @@ export function MakeAnAppCard({ show }: { show: boolean }) {
       <h2 id="make-an-app">Make an app</h2>
       <p>
         Once your AI is connected, it can build a small app for you and publish it here. Press the
-        plus button on <a href="/">the launcher</a>: it makes an empty app and shows the message to
-        give your AI. The app appears there as your AI builds it, and is private to you until you
-        share it.
+        plus button on <a href="/">the Slice OS home page</a>: it makes an empty app and shows the
+        message to give your AI. The app appears there as your AI builds it, and is private to you
+        until you share it.
       </p>
       <p className="field-note">
         An app is checked by nobody but you before the people you share it with can use it. Showing

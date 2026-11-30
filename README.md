@@ -1,8 +1,8 @@
 <img src="platform/public/brand/slice-logo.png" alt="Slice Consulting — Syracuse University" width="320" />
 
-# Slice Consulting platform
+# Slice OS
 
-One home for Slice Consulting's internal tools. Consultants sign in once; each tool uses the same account, permissions and release process.
+Slice OS is one home for Slice Consulting's internal tools. Consultants sign in once; each tool uses the same account, permissions and release process.
 
 **Live app:** [sliceos.app](https://sliceos.app) — sign in with your approved Slice account.
 
@@ -33,7 +33,7 @@ Your agent should explain work in clear business language and help you learn as 
 
 ## What is ready?
 
-The launcher, member approval, access levels, per-app settings (each app Public or Private, with its own owners, editors and viewers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **The alumni app is a read-only learning starter with fictional records.** Persistent alumni data, matching, alumni MCP tools and refresh jobs remain to be built.
+The home page of apps, member approval, access levels, per-app settings (each app Public or Private, with its own owners, editors and viewers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **The alumni app is a read-only learning starter with fictional records.** Persistent alumni data, matching, alumni MCP tools and refresh jobs remain to be built.
 
 **Member apps are the main way to make an app on Slice.** Members making their own apps with their AI, each at its own address under `sliceos.app`, has been **switched on since November 24, 2026**, for apps made of screens: see [member apps](docs/member-apps.md) for what it covers, what is still off (server code and a database per app) and what has not been tried with a real member yet.
 
@@ -58,7 +58,7 @@ docs/               Current guides, plus clearly marked historical reports
 .github/            Automated checks and deployment workflows
 ```
 
-`platform/app/` (singular) is the framework's routing folder. **A built-in app belongs in `platform/apps/` (plural).** Its metadata and permissions live in its `app.json`; imports and the launcher catalog are generated for you. A member app has no folder here: its files stay with the person who made it.
+`platform/app/` (singular) is the framework's routing folder. **A built-in app belongs in `platform/apps/` (plural).** Its metadata and permissions live in its `app.json`; imports and the Slice OS catalog are generated for you. A member app has no folder here: its files stay with the person who made it.
 
 ## Run locally
 
@@ -69,7 +69,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local address printed in the terminal. This starts the launcher; local development does not bypass sign-in or give you production member data. Automated browser tests use disposable accounts. See [testing](docs/testing.md) and [membership configuration](docs/membership.md) when working on protected screens.
+Open the local address printed in the terminal. This starts Slice OS; local development does not bypass sign-in or give you production member data. Automated browser tests use disposable accounts. See [testing](docs/testing.md) and [membership configuration](docs/membership.md) when working on protected screens.
 
 You do not need any of this to make a member app; see [making an app](docs/building-an-app.md). To create a built-in app, once the maintainer has agreed to one:
 

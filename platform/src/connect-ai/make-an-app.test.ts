@@ -8,7 +8,7 @@ describe("the Make an app card", () => {
     const on = renderToStaticMarkup(createElement(MakeAnAppCard, { show: true }));
     expect(on).toContain("Make an app");
     expect(on).toContain("plus button");
-    expect(on).toContain('<a href="/">the launcher</a>');
+    expect(on).toContain('<a href="/">the Slice OS home page</a>');
     // One message per app, given with that app: not a second, general one here.
     expect(on).not.toContain("textarea");
     expect(on).not.toContain("Message for your AI");

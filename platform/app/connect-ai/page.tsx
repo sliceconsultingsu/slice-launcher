@@ -24,7 +24,7 @@ export default function ConnectAiPage() {
           />
         </a>
         <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label">App Launcher</span>
+        <span className="workspace-label">Slice OS</span>
         <ConnectionStatus />
         <a className="account-link" href="/">
           Applications
@@ -69,8 +69,8 @@ export default function ConnectAiPage() {
               <li>
                 <h3>Check it worked</h3>
                 <p>
-                  Back in the launcher, the top bar shows <strong>AI connected</strong>. Ask your AI
-                  to list your Slice apps. You can see and disconnect connected apps from{" "}
+                  Back in Slice OS, the top bar shows <strong>AI connected</strong>. Ask your AI to
+                  list your Slice apps. You can see and disconnect connected apps from{" "}
                   <a href="/account#connected-apps">your account</a>.
                 </p>
               </li>
@@ -105,7 +105,7 @@ export default function ConnectAiPage() {
                 <a href={agentGuideUrl} target="_blank" rel="noopener noreferrer">
                   Read the full setup guide<span className="sr-only"> (opens in a new tab)</span>
                 </a>
-                . This public guide can be read before signing in; the launcher stays protected.
+                . This public guide can be read before signing in; Slice OS stays protected.
               </p>
             </details>
           </section>

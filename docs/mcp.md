@@ -8,7 +8,7 @@ While [member apps](member-apps.md) are switched on, the endpoint also offers se
 
 Once server code for member apps is switched on, a member app can offer tools of its own, named `<app id>__<tool>`. They are declared as data when the app is published, not registered in this repository, and they reach anyone other than the person who published them only after a Slice admin approves them. See [tools for a member's AI](member-apps.md#tools-for-a-members-ai). The rest of this page is about tools registered by built-in apps.
 
-Consultants and their agents should start with [Connect your AI](connect-your-ai.md), also linked from the launcher. That guide explains setup and troubleshooting without granting access.
+Consultants and their agents should start with [Connect your AI](connect-your-ai.md), also linked from Slice OS. That guide explains setup and troubleshooting without granting access.
 
 ## Identity and authorization
 
@@ -54,7 +54,7 @@ Whatever happens here, the renewal check above also revokes a connection the nex
 
 One library behaviour to know: after a renewal pass is rotated, the previous one stays valid until the new one is first used, so that an app whose renewal response was lost can retry. A copied renewal pass is therefore not detected by reuse. It stops working when the connection is disconnected or the person loses active membership.
 
-Members list and disconnect their connected apps on the account page (`/api/membership/connections`); the launcher's top bar shows connection status. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
+Members list and disconnect their connected apps on the account page (`/api/membership/connections`); Slice OS's top bar shows connection status. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
 
 Each protocol request loads current membership. Tool discovery includes only tools for which the active member has both `app.<id>.open` and the tool's declared action. A call reloads membership and checks both permissions again immediately before invoking app code. Pending, invited, suspended, unknown or rebound identities cannot use MCP. MCP does not enroll members: first visit the browser account page and complete the existing approval process. Revocation prevents subsequent dispatch; it cannot cancel a business operation already running.
 
@@ -103,14 +103,14 @@ Each step below is a production change and needs maintainer authorization at the
 1. **Create resources.** Done November 5, 2026: the production namespace `slice-launcher-oauth` is bound as `OAUTH_KV` in `platform/wrangler.jsonc`. For a new environment, create a separate namespace (never reuse another app's, such as Deal Toy's) and set its ID through a reviewed PR. The rate limit binding (`OAUTH_LIMITER`, 20 requests a minute per address) needs no separate resource.
 2. **Release with the feature off.** Deploy through the normal workflow with `AI_CONNECTIONS_ENABLED` set to `"false"`. While Access still fronts the site, AI apps cannot connect; the post-deploy check accepts either an Access redirect or Slice's challenge on `/mcp`.
 3. **No Access bypass is needed.** Slice replaced Cloudflare Access with its own Google sign-in ([membership](membership.md#production-activation-checklist)); once Access is switched off, these paths are reachable directly. Do not enable Access managed OAuth.
-4. **Check discovery.** Without credentials, `/mcp` must return 401 with a `WWW-Authenticate` Bearer challenge whose metadata is on the launcher's own origin, names the launcher as authorization server and `<origin>/mcp` as resource. `/api/membership` must still return 401 without a Slice session.
+4. **Check discovery.** Without credentials, `/mcp` must return 401 with a `WWW-Authenticate` Bearer challenge whose metadata is on Slice OS's own origin, names Slice OS as authorization server and `<origin>/mcp` as resource. `/api/membership` must still return 401 without a Slice session.
 5. **Connect real clients.** In Claude and ChatGPT (see [Connect your AI](connect-your-ai.md) for menus), add `<origin>/mcp`, sign in, choose **Allow** on the approval page, list tools and call `slice_apps`. Confirm tool visibility matches the member's grants.
 6. **Turn on the UI.** Set `AI_CONNECTIONS_ENABLED` to `"true"` through a reviewed PR and release. Confirm the top bar shows **AI connected** and the account page lists the app. Done November 6, 2026, before step 5, by maintainer decision: the switch changes only what pages show, so steps 5 and 7 are still to do with it on.
 7. **Check revocation.** Disconnect the app from the account page and confirm its next request fails. Suspend a synthetic test member and confirm their connected app stops. Confirm browser sign-in and the release smoke checks still pass. Record the tested client versions and release, and update the status line in Connect your AI and its agent instructions to say real clients were checked.
 
 **Rollback.** A code rollback to a release before Slice OAuth makes `/mcp` fail closed for AI apps. Turning `AI_CONNECTIONS_ENABLED` off hides the status and list without revoking anything; revoke grants by disconnecting them.
 
-Official references: [`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider) and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk). Versions are pinned in the launcher manifest.
+Official references: [`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider) and the [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk). Versions are pinned in the Slice OS manifest.
 
 ## Validation
 

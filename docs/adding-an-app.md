@@ -20,7 +20,7 @@ Build the UI in the module's `Page` and any API in `api`. Import `AppModule` and
 
 ## Icon and guide
 
-The launcher shows each app as a card with its icon, name and description. Clicking the card opens the app. Three dots on the card lead to **Details**, which shows its guide, and to **Settings** for its owners. Built-in apps sit on the **Apps** shelf. Before opening a PR:
+Slice OS shows each app as a card with its icon, name and description. Clicking the card opens the app. Three dots on the card lead to **Details**, which shows its guide, and to **Settings** for its owners. Built-in apps sit on the **Apps** shelf. Before opening a PR:
 
 1. Replace `icon.svg` with the app's own square icon (or use `icon.png`), following [app icons](design-profile.md#app-icons).
 2. Fill in the README's `## Icon` section: who made it, how, and its licence.
@@ -46,7 +46,7 @@ Declare additional actions in that app's `app.json`:
 }
 ```
 
-While an app is still being built, add `"workInProgress": true`. The launcher card and guide page then show a **Work in progress** label; say the same inside the app itself. Remove the line when the app is ready. `true` is the only accepted value.
+While an app is still being built, add `"workInProgress": true`. The Slice OS card and guide page then show a **Work in progress** label; say the same inside the app itself. Remove the line when the app is ready. `true` is the only accepted value.
 
 Keep `app.json` as an ordinary file of at most 64 KiB; symbolic links are rejected. Run `pnpm apps:sync` after app settings changes. In a write handler, call `context.requirePermission("records.edit")` before changing records. This checks the full permission `app.my-tool.records.edit`. Unknown or ungranted actions fail closed. Each app must also validate business inputs and enforce resource ownership; the platform cannot infer those rules.
 

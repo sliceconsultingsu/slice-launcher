@@ -14,6 +14,7 @@ async function serve(
   observe = () => {},
   externalAsset = false,
   uppercase = false,
+  pageName = "Slice OS",
 ) {
   const server = createServer((request, response) => {
     observe(request);
@@ -22,7 +23,7 @@ async function serve(
         "/api/health": ["application/json", '{"status":"ok"}'],
         "/": [
           "text/html",
-          '<h1>App Launcher</h1><link rel="stylesheet" href="/app.css"><script src="/app.js"></script>',
+          `<h1>${pageName}</h1><link rel="stylesheet" href="/app.css"><script src="/app.js"></script>`,
         ],
         "/app.css": ["text/css", "body { color: black; }"],
         "/app.js": ["text/javascript", "void 0;"],
@@ -54,6 +55,17 @@ async function serve(
 
 test("checks the served launcher and its stylesheet and JavaScript", async (t) => {
   await checkLauncher(await serve(t));
+});
+
+test("accepts a release from before the rename, so a rollback to one still passes", async (t) => {
+  await checkLauncher(await serve(t, false, () => {}, false, false, "App Launcher"));
+});
+
+test("fails a page that carries neither name the product has had", async (t) => {
+  await assert.rejects(
+    checkLauncher(await serve(t, false, () => {}, false, false, "Welcome")),
+    /Page must carry the Slice OS name/,
+  );
 });
 
 test("fails a build whose pages lack security headers when they are required", async (t) => {
@@ -176,7 +188,7 @@ async function changingLauncher(t, pages, files) {
 }
 
 const pageNaming = (scriptPath) =>
-  `<h1>App Launcher</h1><link rel="stylesheet" href="/app.css"><script src="${scriptPath}"></script>`;
+  `<h1>Slice OS</h1><link rel="stylesheet" href="/app.css"><script src="${scriptPath}"></script>`;
 const stylesheet = ["/app.css", { headers: { "content-type": "text/css" }, body: "body {}" }];
 const script = (path) => [
   path,
@@ -375,7 +387,7 @@ async function inAppServer(t, mode = () => "valid") {
       return;
     }
     response.writeHead(200, { "Content-Type": "text/html" });
-    response.end("<h1>App Launcher</h1>");
+    response.end("<h1>Slice OS</h1>");
   });
   return url;
 }
