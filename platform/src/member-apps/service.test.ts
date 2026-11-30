@@ -1234,10 +1234,48 @@ describe("tools a member app offers to a member's AI", () => {
     ];
     expect(second.tools).toEqual(first.tools);
     expect(second.toolsDigest).toBe(first.toolsDigest);
+    // They are still Ana's words, so nothing says otherwise.
+    expect(second.toolsBy).toBeUndefined();
     // Made live, it is still the tools the admin read, so other people's AI keeps them.
     await apps.setLive(who("ana"), "notes", 2);
     expect((await repository.load()).memberApps[0]).toMatchObject({ live: 2 });
     expect(await offered("max")).toEqual(["notes__find_entry"]);
+  });
+
+  it("does not hand someone unread tools because they saved one of the app's files by hand", async () => {
+    const { apps, offered, save, approve, repository } = await start();
+    await apps.publish(who("ana"), "notes", withTools());
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    // Max, an editor, fixes a word on a screen. The version is his; its tools are still Ana's
+    // words, which nobody has agreed to and Max was never shown.
+    const change = (base: number, text: string) =>
+      apps.edit(who("max"), "notes", { base, changes: [{ path: "index.html", text }] });
+    await change(1, `${page}<!-- one -->`);
+    const saved = (await repository.version("notes", 2))!;
+    expect(saved).toMatchObject({ publishedBy: "max-member", toolsBy: "ana-member" });
+    expect(saved.toolsDigest).toBe((await repository.version("notes", 1))!.toolsDigest);
+    expect(await offered("max")).toEqual([]);
+    expect(await status(() => apps.callTool(who("max"), "notes", "find_entry", {}))).toBe(403);
+    // A second save on top of the first keeps saying whose words they are.
+    await change(2, `${page}<!-- two -->`);
+    expect((await repository.version("notes", 3))!.toolsBy).toBe("ana-member");
+    expect(await offered("max")).toEqual([]);
+    // Ana is still offered her own, from what is live.
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // Made live, his version does not make them his either.
+    await apps.setLive(who("ana"), "notes", 3);
+    expect(await offered("max")).toEqual([]);
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // Once a Slice admin has read and agreed to them, he is offered them like anyone on the app.
+    await approve();
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
   });
 
   it("goes on offering a publisher their own unread tools by the powers they hold once they stop running the app", async () => {

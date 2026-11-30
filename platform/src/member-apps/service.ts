@@ -210,7 +210,14 @@ export class MemberApps {
     identity: Identity,
     id: string,
     bundle: Bundle,
-    options: { preview: boolean; replaces?: number; edit?: VersionRecord["edit"]; state?: State },
+    options: {
+      preview: boolean;
+      replaces?: number;
+      edit?: VersionRecord["edit"];
+      state?: State;
+      /** For a save by hand: whose words the tools it carries over are. */
+      toolsBy?: string;
+    },
   ) {
     const { preview } = options;
     const state = options.state ?? (await this.load(identity));
@@ -288,6 +295,10 @@ export class MemberApps {
         size: file.body.byteLength,
       })),
       ...(tools ? { tools: bundle.tools, toolsDigest: tools.digest } : {}),
+      // Recorded only when the tools are someone else's words, carried over by a save by hand.
+      ...(tools && options.toolsBy && options.toolsBy !== mutation.audit.actorId
+        ? { toolsBy: options.toolsBy }
+        : {}),
       ...(options.edit ? { edit: options.edit } : {}),
     };
     await this.deps.files.put(id, version.store, [
@@ -348,12 +359,16 @@ export class MemberApps {
     // they are shown its pages. A preview someone else published is not theirs to be handed.
     const shown = shownVersion(app, runs);
     const drafted = shown !== null && shown !== app.live ? await this.version(app.id, shown) : null;
-    const own = drafted?.publishedBy === member.id;
+    // Whose words a version's tools are. Someone who saved the version by hand, changing its
+    // files, did not write its tools and may never have read them, so they are not theirs to be
+    // handed: such a version keeps the name of whoever published the tools.
+    const wrote = (record: VersionRecord) => (record.toolsBy ?? record.publishedBy) === member.id;
+    const own = drafted !== null && drafted.publishedBy === member.id && wrote(drafted);
     // The live version's tools are known without reading its record; a preview's are not.
     if (!own && (app.live === null || !app.tools)) return null;
     const record = own ? drafted : await this.version(app.id, app.live!);
     if (!record?.server || !record.tools?.length) return null;
-    const mine = record.publishedBy === member.id;
+    const mine = wrote(record);
     // The record is what an AI would be told, so the admin's OK is checked against it too.
     if (!mine && !(toolsApproved(app) && record.toolsDigest === app.toolsApproved?.digest))
       return null;
@@ -627,6 +642,8 @@ export class MemberApps {
           base: record.version,
           paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
         },
+        // The tools stay the words of whoever published them, not of the person saving a file.
+        toolsBy: record.toolsBy ?? record.publishedBy,
       },
     );
   }

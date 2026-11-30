@@ -180,6 +180,12 @@ export interface VersionRecord {
   /** The fingerprint of `tools`, or null with none. */
   toolsDigest?: string | null;
   /**
+   * The member whose words `tools` are: whoever published them. Missing when that is the person
+   * who published the version. It differs for a version someone else saved by hand, which keeps
+   * the tools of the version it started from; saving a file is not having read them.
+   */
+  toolsBy?: string;
+  /**
    * Set when a person saved this version by hand in the app's workspace: the version they started
    * from, and every file changed by hand since an AI last published. Missing for a version an AI
    * published.
