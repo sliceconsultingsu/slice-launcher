@@ -43,6 +43,11 @@ async function serve(t, fixture, fault = {}) {
         "set-cookie": "__Host-slice_session=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/",
       });
     }
+    // A picture is served to anyone, signed in or not.
+    if (path === "/favicon.ico")
+      return fault.tabIconIsMissing
+        ? send(404, { error: "Not found." })
+        : send(200, undefined, { "content-type": "image/x-icon" });
     if (!who) return send(401, { error: "Sign in to Slice." });
     if (path === "/api/membership" && request.method === "POST") {
       if (!sameOrigin) return send(403, { error: "This request must come from the Slice app." });
@@ -84,10 +89,11 @@ async function serve(t, fixture, fault = {}) {
         "content-type": "text/html",
         "cache-control": "private, no-store",
       });
+      const icon = fault.pageLosesTabIcon ? "" : '<link rel="icon" href="/favicon.ico"/>';
       return response.end(
         fault.appPageLosesBar
-          ? "<main>Alumni</main>"
-          : '<header class="build-bar app-bar"><a href="/">Applications</a></header><main>Alumni</main>',
+          ? `${icon}<main>Alumni</main>`
+          : `${icon}<header class="build-bar app-bar"><a href="/">Applications</a></header><main>Alumni</main>`,
       );
     }
     return send(404, { error: "Not found." });
@@ -165,5 +171,21 @@ test("fails when a built-in app's page is shown without the app bar", async (t) 
   await assert.rejects(
     checkSignedIn(await serve(t, fixture, { appPageLosesBar: true }), fixture),
     /built-in app's page must be shown under the app bar/,
+  );
+});
+
+test("fails when a page no longer names the tab icon", async (t) => {
+  const fixture = signedInFixture();
+  await assert.rejects(
+    checkSignedIn(await serve(t, fixture, { pageLosesTabIcon: true }), fixture),
+    /page must name its tab icon/,
+  );
+});
+
+test("fails when the tab icon is not served", async (t) => {
+  const fixture = signedInFixture();
+  await assert.rejects(
+    checkSignedIn(await serve(t, fixture, { tabIconIsMissing: true }), fixture),
+    /tab icon must be served/,
   );
 });

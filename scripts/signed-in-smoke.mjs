@@ -116,11 +116,27 @@ export async function checkSignedIn(baseUrl, { sessions, emails }) {
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
   // Every built-in app is shown under the one bar that leads back to the launcher and holds
   // Share and Details. An app does nothing to get it, so losing it here loses it for all of them.
+  const html = await page.text();
   assert.match(
-    await page.text(),
+    html,
     /<header class="build-bar app-bar">/,
     "A built-in app's page must be shown under the app bar",
   );
+  // The browser tab shows the Slice icon: the page names it, and the address a browser asks for
+  // by itself answers with a picture.
+  assert.match(
+    html,
+    /<link[^>]*rel="icon"[^>]*href="\/favicon\.ico"/,
+    "A page must name its tab icon",
+  );
+  const icon = await call("/favicon.ico");
+  assert.equal(icon.status, 200, "The tab icon must be served");
+  assert.match(
+    icon.headers.get("content-type") ?? "",
+    /^image\//,
+    "The tab icon must be a picture",
+  );
+  await icon.body?.cancel();
   assert.ok(
     view.apps?.some((app) => app.id === "alumni" && app.canOpen && app.canManage),
     "An owner must be told they can open and manage every app",
