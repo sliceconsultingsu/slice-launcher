@@ -10,6 +10,7 @@ Run the documented `pnpm` commands from the repository root; most contributors d
 | `release-*.mjs`                                 | Artifact inspection, provenance and rollback checks                   |
 | `check-sarif.mjs`                               | CodeQL severity enforcement                                           |
 | `ai-review/`                                    | Advisory model review and synthetic evaluation fixtures               |
+| `make-tab-icon.py`                              | Makes the browser tab icons from the logo; see brand assets           |
 | `*.test.mjs`                                    | Tests for the tooling; included in `pnpm test`                        |
 
 See [deployment](../docs/deployment.md), [security review](../docs/security-review.md) and [AI review](../docs/ai-review.md) before changing their tools. Evaluation fixtures are synthetic and can intentionally contain outdated or broken example code; they are not templates for new apps.
