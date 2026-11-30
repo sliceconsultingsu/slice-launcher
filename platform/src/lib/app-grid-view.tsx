@@ -1,17 +1,18 @@
 "use client";
-// The launcher's tiles for one person: only the apps they can open or run, on three shelves.
+// The launcher's tiles for one person: only the apps they can open or run, with a list beside
+// them that narrows the tiles to their own apps, the firm's, or the ones shared with them.
 import { useState } from "react";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
 import { AppCardMenu } from "./app-card-menu";
-import { shelve, type VisibleApp } from "./app-sections";
+import { browse, builtInSections, type TabId, type VisibleApp } from "./app-sections";
 import { getAboutUrl, getAppUrl, type LauncherApp } from "./apps";
 
 export type { VisibleApp } from "./app-sections";
 
 /**
- * Built-in apps this person can open or run. They are the firm's apps, so they all sit on that
- * shelf. Anything the membership view does not mention is hidden.
+ * Built-in apps this person can open or run. They are the firm's apps, and also the person's own
+ * when they are named as an owner. Anything the membership view does not mention is hidden.
  */
 export function visibleApps(catalog: readonly LauncherApp[], told: readonly AppView[]) {
   const shown: VisibleApp[] = [];
@@ -22,7 +23,7 @@ export function visibleApps(catalog: readonly LauncherApp[], told: readonly AppV
         app,
         isPrivate: view.visibility === "private",
         canManage: view.canManage,
-        section: "firmwide",
+        sections: builtInSections(view),
       });
   }
   return shown;
@@ -107,6 +108,14 @@ function Tiles({
   );
 }
 
+/** What a tab says when it has no apps and nothing is being searched for. */
+const NOTHING: Record<TabId, string> = {
+  all: "No apps have been shared with you yet.",
+  yours: "You have no apps of your own yet.",
+  firmwide: "No Slice apps are open to you yet.",
+  shared: "No apps have been shared with you yet.",
+};
+
 export function AppGridView({
   state,
   onMenu,
@@ -114,6 +123,7 @@ export function AppGridView({
   starting = false,
   problem = "",
   startingQuery = "",
+  startingTab = "all",
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
@@ -125,8 +135,10 @@ export function AppGridView({
   /** Why a new app could not be started. */
   problem?: string;
   startingQuery?: string;
+  startingTab?: TabId;
 }) {
   const [query, setQuery] = useState(startingQuery);
+  const [tab, setTab] = useState<TabId>(startingTab);
   if (state.kind === "loading") return <div className="app-grid" aria-busy="true" />;
   if (state.kind === "error")
     return (
@@ -145,10 +157,18 @@ export function AppGridView({
       </div>
     );
   const waiting = state.waiting ?? [];
-  const shelves = shelve(state.apps, query);
-  const found = shelves.reduce((count, shelf) => count + shelf.tiles.length, 0);
   const toolsWaiting = state.toolsWaiting ?? [];
-  return (
+  const tabs = browse(state.apps, query);
+  const current = tabs.find((item) => item.id === tab) ?? tabs[0];
+  const searching = query.trim() !== "";
+  const found = current.tiles.length;
+  const canStart = Boolean(state.canMake && onNew);
+  const search = (next: string) => {
+    // A search looks through every app, so it starts from all of them; a tab then narrows it.
+    if (next.trim() && !searching) setTab("all");
+    setQuery(next);
+  };
+  const main = (
     <>
       <div className="app-toolbar">
         <label className="search-label">
@@ -157,10 +177,10 @@ export function AppGridView({
             type="search"
             placeholder="Search apps"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => search(event.target.value)}
           />
         </label>
-        {state.canMake && onNew && (
+        {canStart && (
           <button
             className="secondary-button icon-button"
             type="button"
@@ -206,28 +226,55 @@ export function AppGridView({
       )}
       {state.apps.length === 0 ? (
         <div className="empty-catalog">
-          <h2>No apps have been shared with you yet.</h2>
-          {state.canMake && onNew && <p className="grid-note">Use the plus button to make one.</p>}
+          <h2>{NOTHING.all}</h2>
+          {canStart && <p className="grid-note">Use the plus button to make one.</p>}
         </div>
       ) : (
         <>
           {/* Read out as the list changes, so a search says what it found. */}
           <p className="sr-only" role="status">
-            {query.trim() ? `${found} ${found === 1 ? "app matches" : "apps match"}.` : ""}
+            {searching ? `${found} ${found === 1 ? "app matches" : "apps match"}.` : ""}
           </p>
-          {shelves.length === 0 && (
-            <p className="grid-note">No apps match “{query.trim()}”. Try another word.</p>
-          )}
-          {shelves.map((shelf) => (
-            <section key={shelf.id} aria-labelledby={`apps-${shelf.id}`}>
-              <h2 id={`apps-${shelf.id}`} className="grid-heading">
-                {shelf.title}
-              </h2>
-              <Tiles apps={shelf.tiles} onMenu={onMenu} />
-            </section>
-          ))}
+          <section aria-labelledby={`apps-${current.id}`}>
+            {/* The tab beside the tiles already shows this name, so it is for screen readers. */}
+            <h2 id={`apps-${current.id}`} className="sr-only">
+              {current.title}
+            </h2>
+            {found > 0 ? (
+              <Tiles apps={current.tiles} onMenu={onMenu} />
+            ) : searching ? (
+              <p className="grid-note">
+                No apps match “{query.trim()}”{current.id === "all" ? "" : ` in ${current.title}`}.
+                Try another word.
+              </p>
+            ) : (
+              <p className="grid-note">
+                {NOTHING[current.id]}
+                {current.id === "yours" && canStart && " Use the plus button to make one."}
+              </p>
+            )}
+          </section>
         </>
       )}
     </>
+  );
+  // Someone with no apps at all has nothing to narrow, so there is no list beside the page.
+  if (state.apps.length === 0) return main;
+  return (
+    <div className="app-browser">
+      <nav className="app-tabs" aria-label="Which apps to show">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-current={item.id === current.id ? "true" : undefined}
+            onClick={() => setTab(item.id)}
+          >
+            {item.title} <span className="app-tab-count">{item.tiles.length}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="app-browser-main">{main}</div>
+    </div>
   );
 }

@@ -8,12 +8,12 @@ To reproduce, run `pnpm --filter @slice/launcher test:e2e:server`, open `http://
 
 [Make an app](make-an-app-desktop.png) shows the launcher on November 26, 2026 for a made-up member with no apps: the way in to making one under the empty state, and **Making an app** in the footer. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people.
 
-## The three shelves (November 29, 2026)
+## The tabs on the left (November 30, 2026)
 
-Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher shelves a person's apps") with invented people and apps. They replace the older pictures above, which show the tiles with **Open** and **Details** buttons.
+Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher sorts a person's apps into tabs") with invented people and apps. They replace the older pictures above, which show the tiles with **Open** and **Details** buttons, and the pictures of the three shelves that were here from November 29, 2026.
 
-- [Shelves, desktop](shelves-desktop.png): one person with an app of her own, the firm's directory and an app shared with her, under the search box and the plus button.
-- [Shelves, phone](shelves-mobile.png): the same launcher at 390px for someone with one shared app.
+- [Tabs, desktop](tabs-desktop.png): one person with an app of her own, the firm's directory and an app shared with her. The list on the left narrows the tiles; she is on **All apps**, under the search box and the plus button.
+- [Tabs, phone](tabs-mobile.png): the same launcher at 390px, where the list is one row above the search box that scrolls sideways.
 - [Card menu](card-menu-desktop.png): the three dots on a card, open, reached with the keyboard.
 - [Details](details-desktop.png) and [Details, phone](details-mobile.png): the pop-up with the app's guide and what an AI needs.
 - [Settings](settings-desktop.png): the pop-up for an app's owners, with a role beside each person.

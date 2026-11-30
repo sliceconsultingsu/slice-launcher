@@ -226,6 +226,26 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
       path: test.info().outputPath("app-page-member-mobile.png"),
       fullPage: true,
     });
+    // Morgan is named as the app's owner, so it is with her own apps as well as the firm's. The
+    // Slice admin can run it without being named, so it is not one of the admin's own.
+    const tabs = (page: Page) =>
+      page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button");
+    const directory = (page: Page, name: string) =>
+      page
+        .getByRole("region", { name, exact: true })
+        .getByRole("link", { name: "Alumni directory", exact: true });
+    await morgan.page.goto("/");
+    for (const name of ["Your apps", "Slice apps"]) {
+      await tabs(morgan.page).filter({ hasText: name }).click();
+      await expect(directory(morgan.page, name)).toBeVisible();
+    }
+    await owner.page.goto("/");
+    await tabs(owner.page).filter({ hasText: "Slice apps" }).click();
+    await expect(directory(owner.page, "Slice apps")).toBeVisible();
+    await tabs(owner.page).filter({ hasText: "Your apps" }).click();
+    await expect(owner.page.getByRole("region", { name: "Your apps" })).toBeVisible();
+    await expect(directory(owner.page, "Your apps")).toHaveCount(0);
+
     await morgan.page.goto("/about/alumni");
     await expect(morgan.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await accessible(morgan.page);
