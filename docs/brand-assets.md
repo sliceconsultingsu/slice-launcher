@@ -19,7 +19,7 @@ python3 scripts/make-tab-icon.py platform/public/brand/slice-logo.png out
 | `platform/public/brand/tab-icon-192.png`   | 192 px           | Larger places, such as a shortcut                        |
 | `platform/public/brand/tab-icon-apple.png` | 180 px           | A phone's home screen; on white, since clear turns black |
 
-`platform/src/lib/tab-icons.ts` names them for every page. Run the script again and copy its four files over these if the logo is ever replaced.
+`platform/src/lib/tab-icons.ts` names them for every page. Every address under the launcher's host answers `/favicon.ico` with it, so a [member app](member-apps.md) at its own address shows it on its tab too. Run the script again and copy its four files over these if the logo is ever replaced.
 
 ## Member app icon
 
