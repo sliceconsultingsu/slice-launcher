@@ -1150,14 +1150,7 @@ button.member-row:hover,
   margin: 0;
 }
 
-/* Apps members made (docs/member-apps.md): their own heading in the grid and, on an app's page,
-   the versions and actions for its owners. */
-.grid-heading {
-  margin: 40px 0 16px;
-  font-size: 1.125rem;
-  font-weight: 700;
-}
-/* Under the tiles: where a member starts making an app of their own. */
+/* Under the tiles, or in their place when a tab has none: one plain line. */
 .grid-note {
   margin: 32px 0 0;
   font-size: 14px;
@@ -1527,8 +1520,72 @@ button.member-row:hover,
   }
 }
 
-/* The launcher's three shelves of apps: search and the way to a new app above them, and the
-   pop-ups an app card's three dots open (docs/design-profile.md). */
+/* The launcher's apps: a list on the left that narrows them to one tab, search and the way to a
+   new app above the tiles, and the pop-ups an app card's three dots open
+   (docs/design-profile.md). */
+.app-browser {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+.app-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 24px;
+}
+.app-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.app-tabs button:hover,
+.app-tabs button[aria-current] {
+  background: var(--selected);
+  color: var(--ink);
+}
+.app-tabs button[aria-current] {
+  font-weight: 600;
+}
+.app-tabs button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.app-tab-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.app-browser section > .grid-note {
+  margin-top: 0;
+}
+@media (max-width: 800px) {
+  .app-browser {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  /* One row across the top that scrolls sideways, never wrapping. */
+  .app-tabs {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 4px;
+    margin: -4px;
+  }
+  .app-tabs button {
+    flex: none;
+  }
+}
 .app-toolbar {
   display: flex;
   align-items: center;
@@ -1544,9 +1601,6 @@ button.member-row:hover,
   width: 44px;
   min-height: 44px;
   padding: 0;
-}
-.app-toolbar ~ section:first-of-type .grid-heading {
-  margin-top: 0;
 }
 .app-toolbar ~ .notice {
   margin-bottom: 24px;

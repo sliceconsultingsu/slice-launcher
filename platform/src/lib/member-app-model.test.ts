@@ -102,7 +102,7 @@ describe("tiles for apps members made", () => {
         "slice.example",
       )[0];
     // Live, or with a preview: the workspace shows it, and the card says nothing more.
-    expect(tile({}, true)).toMatchObject({ section: "yours", href: "/build/notes" });
+    expect(tile({}, true)).toMatchObject({ sections: ["yours"], href: "/build/notes" });
     expect(tile({}, true)).not.toHaveProperty("standing");
     expect(tile({ liveVersion: null, preview: 1 })).not.toHaveProperty("standing");
     // Nothing published yet, and taken offline: still opens, and the card says where it stands.
@@ -135,9 +135,13 @@ describe("tiles for apps members made", () => {
         ],
         "slice.example",
       )[0];
-    expect(tile({})).toMatchObject({ section: "shared", href: "/build/notes", canManage: false });
+    expect(tile({})).toMatchObject({
+      sections: ["shared"],
+      href: "/build/notes",
+      canManage: false,
+    });
     expect(tile({ visibility: "public" })).toMatchObject({
-      section: "firmwide",
+      sections: ["firmwide"],
       href: "/build/notes",
     });
     // Their owner has not built it yet: it still opens, and the card says so.
@@ -166,10 +170,10 @@ describe("tiles for apps members made", () => {
       ],
       "slice.example",
     );
-    expect(tile).toMatchObject({ section: "shared", href: "https://notes.slice.example" });
+    expect(tile).toMatchObject({ sections: ["shared"], href: "https://notes.slice.example" });
   });
 
-  it("puts each app on one shelf: yours, the firm's, or shared with you", () => {
+  it("puts each app on its lists: yours, the firm's, or shared with you", () => {
     const mine = {
       id: "mine",
       visibility: "private" as const,
@@ -177,16 +181,18 @@ describe("tiles for apps members made", () => {
       editors: [],
       people: [],
     };
-    const shelf = (view: AppView) => memberTiles([view], "slice.example")[0].section;
+    const shelf = (view: AppView) => memberTiles([view], "slice.example")[0].sections;
     const owned = { canManage: true, role: "owner" as const, settings: mine };
-    expect(shelf(told("mine", owned))).toBe("yours");
-    // Open to everyone and owned by you is still yours.
-    expect(shelf(told("mine", { ...owned, visibility: "public" }))).toBe("yours");
-    expect(shelf(told("notes", { visibility: "public", role: null }))).toBe("firmwide");
-    expect(shelf(told("notes"))).toBe("shared");
+    expect(shelf(told("mine", owned))).toEqual(["yours"]);
+    // Open to everyone and owned by you is yours and one of the firm's.
+    expect(shelf(told("mine", { ...owned, visibility: "public" }))).toEqual(["yours", "firmwide"]);
+    expect(shelf(told("notes", { visibility: "public", role: null }))).toEqual(["firmwide"]);
+    expect(shelf(told("notes"))).toEqual(["shared"]);
     // A Slice admin, who may change an app's settings without being one of its owners.
     const theirs = { ...mine, managers: ["ana"] };
-    expect(shelf(told("notes", { canManage: true, role: null, settings: theirs }))).toBe("shared");
+    expect(shelf(told("notes", { canManage: true, role: null, settings: theirs }))).toEqual([
+      "shared",
+    ]);
   });
 
   it("says whether the person manages the app, so the card can offer its settings", () => {

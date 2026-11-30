@@ -46,6 +46,14 @@ async function accessible(page: Page) {
     results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
   ).toEqual([]);
 }
+/** Opens one of the tabs beside the launcher's apps, and answers the tiles under it. */
+async function tab(page: Page, name: string) {
+  await page
+    .getByRole("navigation", { name: "Which apps to show" })
+    .getByRole("button", { name })
+    .click();
+  return page.getByRole("region", { name, exact: true });
+}
 const saved = (page: Page) => expect(page.getByRole("status")).toHaveText("Changes saved.");
 
 test("a member's app appears in the launcher, goes Public with a Slice admin's OK, and can be stopped", async ({
@@ -73,8 +81,8 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
 
     // Riley runs the app, so it sits with her own apps; its card opens it in its workspace.
     await riley.page.goto("/");
-    await expect(riley.page.getByRole("heading", { name: "Your apps" })).toBeVisible();
-    await expect(riley.page.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
+    const rileys = await tab(riley.page, "Your apps");
+    await expect(rileys.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
       "href",
       "/build/team-notes",
     );
@@ -302,7 +310,7 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     // Back on the launcher it is one of Riley's apps, and its card says it is not built yet.
     await page.getByRole("link", { name: "Applications" }).click();
     await expect(page).toHaveURL(/\/$/);
-    const yours = page.getByRole("region", { name: "Your apps" });
+    const yours = await tab(page, "Your apps");
     await expect(yours.getByRole("link", { name: "Untitled Project 1" })).toHaveAttribute(
       "href",
       `/build/${id}`,
@@ -800,7 +808,7 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
 
     // It is on Noor's launcher with what was shared with her, and opens in the app's view.
     await page.goto("/");
-    const shared = page.getByRole("region", { name: "Shared with you" });
+    const shared = await tab(page, "Shared with you");
     const card = shared.getByRole("link", { name: "Team hours", exact: true });
     await expect(card).toHaveAttribute("href", "/build/team-hours");
     // An editor has the app's details and no settings.
@@ -896,9 +904,7 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     );
     await page.goto("/");
     await expect(
-      page
-        .getByRole("region", { name: "Shared with you" })
-        .getByRole("link", { name: "Team hours", exact: true }),
+      (await tab(page, "Shared with you")).getByRole("link", { name: "Team hours", exact: true }),
     ).toHaveAttribute("href", address);
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "team-hours" }).catch(() => {});
@@ -908,7 +914,7 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
   }
 });
 
-test("the launcher shelves a person's apps, searches them, and opens details and settings from a card", async ({
+test("the launcher sorts a person's apps into tabs, searches them, and opens details and settings from a card", async ({
   browser,
 }) => {
   const owner = await signIn(browser, "owner@example.test");
@@ -955,11 +961,13 @@ test("the launcher shelves a person's apps, searches them, and opens details and
       people: [{ memberId: await me(noor.context), powers: [] }],
     });
 
-    // Riley's own apps come first, in alphabetical order, each card one link to its app.
+    // Riley lands on every app she can open. Her own are a tab away, in alphabetical order, each
+    // card one link to its app.
     const { page } = riley;
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
-    const yours = page.getByRole("region", { name: "Your apps" });
+    await expect(page.getByRole("region", { name: "All apps" })).toBeVisible();
+    const yours = await tab(page, "Your apps");
     await expect(yours.getByRole("heading", { level: 3 })).toHaveText([
       "Budget check",
       "Field notes",
@@ -978,15 +986,22 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     await expect(page.getByRole("navigation", { name: "Sections" })).toHaveCount(0);
     await accessible(page);
 
-    // Searching narrows every shelf, by name or by description, and says when nothing matches.
+    // A search looks through every app, by name or by description, so it goes back to all of
+    // them, and each tab says how many of its apps match. It says when nothing matches.
     const search = page.getByRole("searchbox", { name: "Search apps" });
     await search.fill("client");
-    await expect(page.getByRole("heading", { level: 3 })).toHaveText(["Field notes"]);
+    await expect(
+      page.getByRole("region", { name: "All apps" }).getByRole("heading", { level: 3 }),
+    ).toHaveText(["Field notes"]);
+    await expect(
+      page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
+    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0"]);
     await search.fill("zzz");
     await expect(page.getByText("No apps match “zzz”. Try another word.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
     await accessible(page);
     await search.fill("");
+    await tab(page, "Your apps");
     await expect(yours.getByRole("heading", { level: 3 })).toHaveCount(2);
 
     // The three dots are reached with the keyboard, and Details opens over the page.
@@ -1051,27 +1066,32 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     // tests above walk through; here it is sent straight to the server.)
     await send(riley.context, { type: "memberapp.live", id: "field-notes", version: 1 });
     await page.reload();
+    await tab(page, "Your apps");
     await expect(yours.getByRole("link", { name: "Field notes", exact: true })).toBeVisible();
     await expect(yours.getByText("Offline")).toHaveCount(0);
 
-    // Noor has all three shelves: the app she made, the firm's, and the one Riley shared. Every
-    // app sits on one shelf only, and she is told nothing about Riley's other app.
+    // Noor has an app on each tab: the one she made, the firm's, and the one Riley shared. All
+    // three are under all apps, and she is told nothing about Riley's other app.
     await noor.page.setViewportSize({ width: 1280, height: 900 });
     await noor.page.goto("/");
-    const shelf = (name: string) =>
-      noor.page.getByRole("region", { name, exact: true }).getByRole("heading", { level: 3 });
-    await expect(noor.page.getByRole("heading", { level: 2 })).toHaveText([
-      "Your apps",
-      "Apps",
-      "Shared with you",
+    const shelf = async (name: string) =>
+      (await tab(noor.page, name)).getByRole("heading", { level: 3 });
+    await expect(
+      noor.page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
+    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1"]);
+    await expect(await shelf("Your apps")).toHaveText(["Deal tracker"]);
+    await expect(await shelf("Slice apps")).toHaveText(["Alumni directory"]);
+    await expect(await shelf("Shared with you")).toHaveText(["Field notes"]);
+    await accessible(noor.page);
+    await expect(await shelf("All apps")).toHaveText([
+      "Alumni directory",
+      "Deal tracker",
+      "Field notes",
     ]);
-    await expect(shelf("Your apps")).toHaveText(["Deal tracker"]);
-    await expect(shelf("Apps")).toHaveText(["Alumni directory"]);
-    await expect(shelf("Shared with you")).toHaveText(["Field notes"]);
     await expect(noor.page.getByText("Budget check")).toHaveCount(0);
     await accessible(noor.page);
     await noor.page.screenshot({
-      path: test.info().outputPath("launcher-shelves-desktop.png"),
+      path: test.info().outputPath("launcher-tabs-desktop.png"),
       fullPage: true,
     });
 
@@ -1093,7 +1113,7 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     await noor.page.screenshot({ path: test.info().outputPath("launcher-details-mobile.png") });
     await hers.getByRole("button", { name: "Close" }).click();
     await noor.page.screenshot({
-      path: test.info().outputPath("launcher-shelves-mobile.png"),
+      path: test.info().outputPath("launcher-tabs-mobile.png"),
       fullPage: true,
     });
 

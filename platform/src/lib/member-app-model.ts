@@ -1,7 +1,7 @@
 // How apps members made (docs/member-apps.md) appear in the launcher, kept apart from React so it
 // can be tested directly. What anyone may do is decided by the server; this only words it.
 import type { AppView } from "../membership/contracts";
-import { memberSection, type VisibleApp } from "./app-sections";
+import { memberSections, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
 /** Member apps share one icon: they have no icon file in this repository. */
@@ -28,7 +28,7 @@ export const memberAppUrl = (id: string, appHost: string | null) =>
 export const workspaceUrl = (id: string) => `/build/${id}`;
 
 /**
- * Tiles for the member apps this person was told about, by name, each on its shelf. An app this
+ * Tiles for the member apps this person was told about, by name, each on its lists. An app this
  * person is named as an owner or editor of opens in its workspace, built or not; every other app
  * opens at its own address, which is also what a Slice admin gets for an app they are not on.
  */
@@ -41,19 +41,19 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     const manage = view.member.manage;
     // An app's owners and editors can open its preview even while nothing is live.
     const openable = view.member.live || (manage?.preview ?? null) !== null;
-    const section = memberSection(view);
+    const sections = memberSections(view);
     const shared = { app, isPrivate: view.visibility === "private", canManage: view.canManage };
     if ((view.role === "owner" || view.role === "editor") && manage)
       tiles.push({
         ...shared,
-        section,
+        sections,
         href: workspaceUrl(view.id),
         ...(openable ? {} : { standing: manage.latest === 0 ? "Not built yet" : "Offline" }),
       });
     else
       tiles.push({
         ...shared,
-        section,
+        sections,
         href: openable ? memberAppUrl(view.id, appHost) : null,
         ...(openable ? {} : { unavailable: "Offline" }),
       });
