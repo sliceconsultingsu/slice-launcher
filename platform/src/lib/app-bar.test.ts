@@ -28,6 +28,9 @@ const bar = (view: AppView | null) =>
 describe("the bar over a built-in app", () => {
   it("leads back to the launcher and names the app before anything else is known", () => {
     const html = bar(null);
+    expect(html).toContain(
+      '<header class="build-bar app-bar"><a class="brand brand-compact" href="/"',
+    );
     expect(html).toContain('<a class="build-back" href="/">Applications</a>');
     expect(html).toContain('<p class="build-bar-name">Alumni directory</p>');
     // Each of the app's own pages has the one h1; the bar must not add a second.

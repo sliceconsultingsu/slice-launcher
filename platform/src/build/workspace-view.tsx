@@ -34,6 +34,7 @@ import {
   type Texts,
   type WorkspaceFiles,
 } from "./workspace-model";
+import { BrandMark } from "../lib/brand-mark";
 
 /** How often the page asks whether the app has a new version, while it is in view. */
 const CHECK_MS = 15_000;
@@ -418,6 +419,7 @@ export function WorkspaceContent({
     <div className="build-stage">
       {/* One slim bar in place of the launcher's header: the app is the page. */}
       <header className="build-bar">
+        <BrandMark compact />
         <a className="build-back" href="/">
           Applications
         </a>

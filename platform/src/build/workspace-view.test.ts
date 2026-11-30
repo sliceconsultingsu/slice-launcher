@@ -117,7 +117,10 @@ describe("an app's workspace", () => {
   it("is the app itself under one slim bar, with the code closed", () => {
     const html = shown({ latest: 3, preview: 3, liveVersion: 2 }, { files: files() });
     // One slim bar and the app make up the page: no launcher header or tabs.
-    expect(html.startsWith('<div class="build-stage"><header class="build-bar">')).toBe(true);
+    expect(html).toContain('<div class="build-stage"><header class="build-bar">');
+    expect(html).not.toContain("site-header");
+    // The bar starts with the Slice OS logo, small, then the way back.
+    expect(html).toContain('<header class="build-bar"><a class="brand brand-compact" href="/"');
     expect(html).toContain('<a class="build-back" href="/">Applications</a>');
     expect(html).not.toContain("account-tabs");
     expect(html).toContain("<h1>Kickoff checklist</h1>");

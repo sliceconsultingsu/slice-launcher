@@ -67,5 +67,5 @@ test("consultants can find, copy and read honest AI setup guidance on desktop an
   await expect(page.getByLabel("Message for your AI")).toHaveAttribute("readonly", "");
   await page.getByRole("link", { name: "Applications", exact: true }).click();
   // This visitor is not signed in, so home shows the front page instead of the launcher.
-  await expect(page.getByRole("heading", { name: "Slice OS", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Slice Consulting", level: 1 })).toBeVisible();
 });

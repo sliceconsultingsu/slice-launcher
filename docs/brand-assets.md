@@ -2,7 +2,11 @@
 
 `slice-logo.png` is the original, unmodified Slice Consulting logo supplied through Slice's shared Google Drive logo collection, retrieved October 3, 2026. It includes the orange slice, wordmark, and Syracuse University tagline.
 
-The website uses CSS object positioning to fit the original square canvas into its header. Preserve the logo's proportions and colors.
+The README shows this logo whole. Preserve its proportions and colors.
+
+## In-app logo
+
+Inside Slice OS the logo is the orange slice from `slice-logo.png` with the words **Slice OS** beside it, on every page. The slice is `platform/public/brand/slice-mark.png`: the logo's orange pixels, cropped to the slice's edges and scaled to 192 pixels tall, with nothing recoloured or redrawn. `scripts/make-tab-icon.py` makes it along with the tab icons below. The words are ordinary text in the interface's type, set by `BrandMark` in `platform/src/lib/brand-mark.tsx`, so there is no picture of them to keep in step. The maintainer chose this on November 30, 2026.
 
 ## Browser tab icon
 
@@ -19,7 +23,7 @@ python3 scripts/make-tab-icon.py platform/public/brand/slice-logo.png out
 | `platform/public/brand/tab-icon-192.png`   | 192 px           | Larger places, such as a shortcut                        |
 | `platform/public/brand/tab-icon-apple.png` | 180 px           | A phone's home screen; on white, since clear turns black |
 
-`platform/src/lib/tab-icons.ts` names them for every page. Run the script again and copy its four files over these if the logo is ever replaced.
+`platform/src/lib/tab-icons.ts` names them for every page. Run the script again and copy its files over these, and `slice-mark.png` over the in-app logo's, if the logo is ever replaced.
 
 ## Member app icon
 

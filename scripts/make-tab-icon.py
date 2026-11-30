@@ -1,5 +1,5 @@
-# Makes the browser tab icons from the original Slice logo: the orange slice alone, uncoloured
-# and unredrawn. Pixels that are not the logo's orange are made transparent, the slice is centred
+# Makes the browser tab icons and the in-app logo's mark from the original Slice logo: the orange
+# slice alone, uncoloured and unredrawn. Pixels that are not the logo's orange are made transparent, the slice is centred
 # on a square, and that square is scaled down.
 import sys
 from PIL import Image
@@ -28,6 +28,11 @@ def square(size, pad, background=None):
     return canvas
 
 print("slice box", box, slice_.size)
+# The slice on its own, cropped to its edges, for the in-app logo beside the words "Slice OS".
+mark_height = 192
+slice_.resize(
+    (round(slice_.width * mark_height / slice_.height), mark_height), Image.LANCZOS
+).save(f"{out}/slice-mark.png", optimize=True)
 square(32, 0.03).save(f"{out}/tab-icon-32.png", optimize=True)
 square(192, 0.03).save(f"{out}/tab-icon-192.png", optimize=True)
 # A phone's home screen fills a clear background with black, so this one sits on white.
