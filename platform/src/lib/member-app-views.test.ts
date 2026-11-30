@@ -466,7 +466,8 @@ describe("an app's pop-ups", () => {
   it("shows in Details what the app is, who owns it, your own role, its address and the way in", () => {
     const html = popup("details", notes({}, null));
     expect(html).toContain("Notes the team shares.");
-    expect(html).toContain("Private · Owned by Ana Example · You are a viewer.");
+    expect(html).toContain('<span class="private-hint private-hint-text"');
+    expect(html).toContain("</span></span> · Owned by Ana Example · You are a viewer.");
     expect(popup("details", notes())).toContain("Owned by Ana Example · You are an owner.");
     expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
     expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);

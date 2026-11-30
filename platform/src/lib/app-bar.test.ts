@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
+import { PRIVATE_NOTE } from "@slice/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppView } from "../membership/contracts";
 import { AppBarContent, BUILT_IN_LINE } from "./app-bar";
@@ -40,6 +41,7 @@ describe("the bar over a built-in app", () => {
   it("offers a member the app's details and nothing about running it", () => {
     const html = bar(told({ visibility: "public" }));
     expect(html).toContain('<span class="status-badge">Public</span>');
+    expect(html).not.toContain(PRIVATE_NOTE);
     expect(html).toContain("More for Alumni directory");
     expect(html).not.toContain(">Share<");
     expect(html).not.toContain(BUILT_IN_LINE);
@@ -47,7 +49,9 @@ describe("the bar over a built-in app", () => {
 
   it("offers Share to whoever runs the app and says where its code and history are", () => {
     const html = bar(told({ canManage: true, canEdit: true, role: "owner" }));
-    expect(html).toContain('<span class="status-badge">Private</span>');
+    // Private carries its note about Slice's admins; Public has nothing to add.
+    expect(html).toContain('<span class="private-hint status-badge" tabindex="0">');
+    expect(html).toContain(PRIVATE_NOTE);
     expect(html).toContain(">Share<");
     expect(html).toContain(BUILT_IN_LINE);
     // A built-in app has no versions or files on Slice, so the workspace's buttons are not here.
