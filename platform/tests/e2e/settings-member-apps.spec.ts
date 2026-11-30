@@ -99,7 +99,15 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
       path: test.info().outputPath("launcher-make-an-app-desktop.png"),
       fullPage: true,
     });
-    await expect(noor.page.getByRole("button", { name: "New app" })).toBeVisible();
+    const create = noor.page.getByRole("button", { name: "Create a New App", exact: true });
+    await expect(create).toHaveText("Create a New App");
+    await noor.page.setViewportSize({ width: 320, height: 640 });
+    await expect(create).toBeInViewport({ ratio: 1 });
+    await noor.page.screenshot({
+      path: test.info().outputPath("launcher-make-an-app-mobile.png"),
+      fullPage: true,
+    });
+    await noor.page.setViewportSize({ width: 1280, height: 720 });
     await noor.page.goto("/connect-ai");
     await expect(noor.page.getByRole("heading", { name: "2. Build with your AI" })).toBeVisible();
     // It points at the plus button. The only message on this page is the one for connecting.
@@ -262,7 +270,7 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
 
     // The plus button makes an empty app and opens it: no form, no second page.
     await page.goto("/");
-    await page.getByRole("button", { name: "New app" }).click();
+    await page.getByRole("button", { name: "Create a New App", exact: true }).click();
     await expect(page).toHaveURL(/\/build\/p-[a-z0-9]{6}$/);
     id = new URL(page.url()).pathname.split("/").pop()!;
     await expect(page.getByRole("heading", { name: "Untitled Project 1", level: 1 })).toBeVisible();
@@ -318,7 +326,7 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     await accessible(page);
 
     // Pressing plus again goes back to the empty app instead of making a second one.
-    await page.getByRole("button", { name: "New app" }).click();
+    await page.getByRole("button", { name: "Create a New App", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/build/${id}$`));
     await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
     expect(await mine()).toHaveLength(1);

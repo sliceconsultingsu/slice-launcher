@@ -181,15 +181,9 @@ export function AppGridView({
           />
         </label>
         {canStart && (
-          <button
-            className="secondary-button icon-button"
-            type="button"
-            aria-label="New app"
-            title="New app"
-            disabled={starting}
-            onClick={onNew}
-          >
+          <button className="secondary-button" type="button" disabled={starting} onClick={onNew}>
             <PlusIcon />
+            Create a New App
           </button>
         )}
       </div>

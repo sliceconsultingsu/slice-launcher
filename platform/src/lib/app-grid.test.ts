@@ -189,7 +189,7 @@ describe("the launcher grid", () => {
   });
 
   it("offers a plus button for a new app, beside the search and when there are no apps", () => {
-    const plus = 'type="button" aria-label="New app" title="New app">';
+    const plus = "Create a New App</button>";
     const onNew = () => {};
     const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
     const some = render({ kind: "ready", apps: tiles, canMake: true }, { onNew });
@@ -201,7 +201,7 @@ describe("the launcher grid", () => {
     expect(empty).toContain("Use the plus button to make one.");
     expect(empty).toContain(plus);
     // A page that cannot start an app does not offer to.
-    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("New app");
+    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("Create a New App");
   });
 
   it("says a new app is being started, and holds the button until it is", () => {
@@ -209,7 +209,7 @@ describe("the launcher grid", () => {
       { kind: "ready", apps: [], canMake: true },
       { onNew: () => {}, starting: true },
     );
-    expect(html).toContain('title="New app" disabled="">');
+    expect(html).toContain('type="button" disabled="">');
     expect(html).toContain('<p role="status">Starting a new app…</p>');
   });
 
@@ -251,7 +251,7 @@ describe("the launcher grid", () => {
       { kind: "loading" },
     ];
     for (const state of states) {
-      expect(render(state)).not.toContain("New app");
+      expect(render(state)).not.toContain("Create a New App");
       expect(render(state)).not.toContain("plus button");
     }
   });
