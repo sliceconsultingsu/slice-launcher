@@ -32,6 +32,7 @@ A prompt a consultant can paste:
 
 - Use only the original logo at `platform/public/brand/slice-logo.png`. Its source is recorded in [brand assets](brand-assets.md). Do not recolor, redraw, stretch, crop out the tagline, or add effects. The header fits its square canvas with `object-fit: cover` at 180×100 (144×80 on narrow screens).
 - The logo appears once, in the platform header, linking home with the accessible name "Slice Consulting home".
+- The browser tab icon is the one place the orange slice stands without the wordmark and tagline, because the whole logo cannot be read at 16 pixels. It is cut from the original logo, not redrawn; see [brand assets](brand-assets.md). Agreed with the maintainer on November 30, 2026. Do not use the slice alone anywhere else.
 - The product name in the interface is **Slice Consulting**; the launcher area is **App Launcher**. Individual apps use their catalog `name` from `app.json`.
 - Do not add other organizations' marks, Syracuse University marks beyond what the supplied logo contains, or generated logos.
 
