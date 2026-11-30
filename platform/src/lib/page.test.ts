@@ -23,7 +23,7 @@ it("renders only the shell until it knows whether someone is signed in", () => {
 });
 it("front page shows the logo, whose apps these are, and Google sign-in only", () => {
   const html = renderToStaticMarkup(createElement(FrontPage));
-  expect(html).toContain('<span class="brand-name">Slice OS</span>');
+  expect(html).toContain('aria-label="Slice OS home"');
   // The logo names the product, so the heading under it names the firm instead of repeating it.
   expect(html).toContain('<h1 id="front-page-title">Slice Consulting</h1>');
   expect(html).toContain('href="/api/auth/google/start"');
@@ -31,7 +31,7 @@ it("front page shows the logo, whose apps these are, and Google sign-in only", (
 });
 it("still loads a person's apps when none is built in, because members make their own", () => {
   const html = renderToStaticMarkup(createElement(Launcher));
-  expect(html).toContain('<span class="brand-name">Slice OS</span>');
+  expect(html).toContain('aria-label="Slice OS home"');
   // The logo says the name once: no second label beside it.
   expect(html).not.toContain("workspace-label");
   expect(html).not.toContain("App Launcher");

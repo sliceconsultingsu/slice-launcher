@@ -33,6 +33,18 @@ mark_height = 192
 slice_.resize(
     (round(slice_.width * mark_height / slice_.height), mark_height), Image.LANCZOS
 ).save(f"{out}/slice-mark.png", optimize=True)
+# The rightmost orange pixel of each row of that picture, which scripts/make-logo-words.mjs reads
+# to set the words "Slice OS" close to the slice's edge.
+import json
+
+mark_small = Image.open(f"{out}/slice-mark.png").convert("RGBA")
+sp = mark_small.load()
+profile = []
+for y in range(mark_small.height):
+    opaque = [x for x in range(mark_small.width) if sp[x, y][3] > 128]
+    profile.append(max(opaque) if opaque else -1)
+with open(f"{out}/slice-mark-edge.json", "w") as handle:
+    json.dump(profile, handle)
 square(32, 0.03).save(f"{out}/tab-icon-32.png", optimize=True)
 square(192, 0.03).save(f"{out}/tab-icon-192.png", optimize=True)
 # A phone's home screen fills a clear background with black, so this one sits on white.
