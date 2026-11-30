@@ -94,6 +94,9 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
     await expect(noor.page.getByRole("button", { name: "New app" })).toBeVisible();
     await noor.page.goto("/connect-ai");
     await expect(noor.page.getByRole("heading", { name: "Make an app" })).toBeVisible();
+    // It points at the plus button. The only message on this page is the one for connecting.
+    await expect(noor.page.getByText(/Press the plus button on/)).toBeVisible();
+    await expect(noor.page.getByLabel("Message for your AI")).toHaveCount(1);
     await expect(noor.page.getByText(/such as the Alumni directory/)).toBeVisible();
     await expect(noor.page.getByText(/no business apps/)).toHaveCount(0);
     await accessible(noor.page);
@@ -363,7 +366,10 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     await page.getByRole("button", { name: "Details for Kickoff checklist" }).click();
     const details = page.getByRole("dialog", { name: "Kickoff checklist" });
     await expect(details.getByText("Tick each step as you go.")).toBeVisible();
-    await expect(details.getByLabel("App ID")).toHaveValue(id);
+    // The message for her AI there is the one for changing this app, which she owns.
+    await expect(details.getByLabel("Message for your AI")).toHaveValue(
+      new RegExp(`Change my Slice app "Kickoff checklist" \\(app ID: ${id}\\)`),
+    );
     await expect(details.getByRole("link", { name: /^Open/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(dots).toBeFocused();
@@ -601,13 +607,16 @@ test("a member opens an app's code beside it, changes it by hand and saves a pre
     await expect(page.getByText("Version 3, published by Riley Example")).toBeVisible();
     await expect(running.getByRole("heading", { name: "Spring rate card, by role" })).toBeVisible();
 
-    // The message that asks Riley's AI for a larger change is behind the three dots.
+    // The message that asks Riley's AI for a larger change is in the app's Details, behind the
+    // three dots: one message for this app, in one place.
     const dots = page.getByRole("button", { name: "More for Rate card" });
     await dots.click();
-    await page.getByRole("button", { name: "Ask your AI for a change for Rate card" }).click();
-    const ask = page.getByRole("dialog", { name: "Ask your AI for a change" });
+    await expect(page.getByRole("button", { name: /Ask your AI/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Details for Rate card" }).click();
+    const ask = page.getByRole("dialog", { name: "Rate card" });
     await expect(ask.getByLabel("Message for your AI")).toHaveValue(/Call slice_app_files first/);
     await expect(ask.getByLabel("Message for your AI")).toHaveValue(/app ID: rate-card/);
+    await expect(ask.getByText("MCP")).toHaveCount(0);
     await accessible(page);
     await page.keyboard.press("Escape");
     await expect(ask).toHaveCount(0);
@@ -998,7 +1007,7 @@ test("the launcher shelves a person's apps, searches them, and opens details and
     await expect(dialog.getByText("Notes from client visits.")).toBeVisible();
     await expect(dialog.getByText("Open it and start typing.")).toBeVisible();
     await expect(dialog.getByRole("heading", { name: "For your AI" })).toBeVisible();
-    await expect(dialog.getByLabel("App ID")).toHaveValue("field-notes");
+    await expect(dialog.getByLabel("Message for your AI")).toHaveValue(/app ID: field-notes/);
     await expect(dialog.getByRole("link", { name: "Open Field notes" })).toHaveAttribute(
       "href",
       "/build/field-notes",

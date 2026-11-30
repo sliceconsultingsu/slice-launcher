@@ -3,8 +3,8 @@
 // behind its card's three dots, and History for its owners and editors, from its own view. What is shown follows the membership view; the server
 // enforces access on its own.
 import Markdown, { type Components } from "react-markdown";
+import { messageFor } from "../build/model";
 import { CopyField } from "../connect-ai/copy-field";
-import { connectionAddress } from "../connect-ai/instructions";
 import type { AppView, Command, View } from "../membership/contracts";
 import { ManageBody } from "./about-view";
 import { yourAccess } from "./app-manage-model";
@@ -53,6 +53,7 @@ function Guide({
 function Details({
   tile,
   told,
+  view,
   guide,
   member,
   address,
@@ -60,6 +61,7 @@ function Details({
 }: {
   tile: VisibleApp;
   told: AppView;
+  view: View;
   guide: string | null;
   member: MemberInfoLoad | null;
   address: string | null;
@@ -90,15 +92,17 @@ function Details({
         <h3 id="app-dialog-ai">For your AI</h3>
         <p>
           {told.member && told.canEdit
-            ? "An AI app connected to Slice can read this app's files and publish changes to it, with the access you have. Give it the app's ID."
-            : "An AI app connected to Slice works with the access you have and no more. When you ask it about this app, give it the app's ID."}
+            ? told.member.manage?.latest === 0
+              ? "Your own AI builds this app. Give it this message and answer its questions."
+              : "Your AI can read this app's files and publish changes to it, with the access you have. Give it this message and finish the last line."
+            : "Your AI works with the access you have and no more. Give it this message and finish the last line."}
         </p>
-        <CopyField id="app-dialog-id" label="App ID" value={app.id} buttonLabel="Copy app ID" />
         <CopyField
-          id="app-dialog-address"
-          label="Slice MCP server address"
-          value={connectionAddress}
-          buttonLabel="Copy server address"
+          id="app-dialog-message"
+          label="Message for your AI"
+          value={messageFor(view, told, app)}
+          buttonLabel="Copy the message"
+          multiline
         />
         <p className="field-note">
           Not connected yet? <a href="/connect-ai">Connect your AI</a>.
@@ -157,6 +161,7 @@ export function AppPopup({
         <Details
           tile={tile}
           told={told}
+          view={view}
           guide={guide}
           member={member}
           address={address}

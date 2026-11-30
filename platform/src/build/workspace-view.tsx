@@ -8,7 +8,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { loadConnections } from "../ai-connections/connected-apps";
 import { CopyField } from "../connect-ai/copy-field";
 import { AppCardMenu, type AppCardMenuItem } from "../lib/app-card-menu";
-import { AppDialog } from "../lib/app-dialog";
 import type { AppPopupKind } from "../lib/app-grid-view";
 import { useAppPopup } from "../lib/app-popup-state";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
@@ -24,7 +23,6 @@ import {
 import { loadFiles, saveEdit, WorkspaceRequestError } from "./workspace-client";
 import {
   changedPaths,
-  changeRequestFor,
   clampCodeWidth,
   CODE_MAX,
   CODE_MIN,
@@ -62,7 +60,6 @@ type Actions = {
   /** Opens the app's Details or Settings over the page. */
   onPopup: (kind: AppPopupKind) => void;
   /** Opens or closes the message that asks the person's AI for a change. */
-  onAsk: (open: boolean) => void;
   reload: () => void;
 };
 
@@ -345,7 +342,6 @@ export function WorkspaceContent({
   codeOpen = false,
   codeWidth = CODE_WIDTH,
   connected = null,
-  asking = false,
   popup = null,
   actions,
 }: {
@@ -367,7 +363,6 @@ export function WorkspaceContent({
   /** Whether this person has an AI app connected; null while unknown or when it cannot be told. */
   connected?: boolean | null;
   /** Whether the message that asks the person's AI for a change is open. */
-  asking?: boolean;
   /** The app's Details or Settings, when one is open. */
   popup?: ReactNode;
   actions: Actions;
@@ -417,9 +412,6 @@ export function WorkspaceContent({
           },
         ]
       : []),
-    ...(app.shown === null
-      ? []
-      : [{ label: "Ask your AI for a change", onSelect: () => actions.onAsk(true) }]),
     { label: "Details", onSelect: () => actions.onPopup("details") },
   ];
   return (
@@ -523,22 +515,6 @@ export function WorkspaceContent({
           </>
         )}
       </div>
-      {asking && (
-        <AppDialog title="Ask your AI for a change" onClose={() => actions.onAsk(false)}>
-          <p className="app-dialog-lead">
-            Changing a word, a color or a number is quick to do yourself under Code. For a new
-            screen or a new feature, give this to your AI and finish the last line. This page shows
-            what it publishes.
-          </p>
-          <CopyField
-            id={`change-${app.id}`}
-            label="Message for your AI"
-            value={changeRequestFor(app)}
-            buttonLabel="Copy the message"
-            multiline
-          />
-        </AppDialog>
-      )}
       {popup}
     </div>
   );
@@ -558,7 +534,6 @@ export function WorkspaceView({ appId }: { appId: string }) {
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeWidth, setCodeWidth] = useState(CODE_WIDTH);
   const [connected, setConnected] = useState<boolean | null>(null);
-  const [asking, setAsking] = useState(false);
   // What the timer below reads, so it never works from a stale picture of the page.
   const now = useRef({ version: null as number | null, unsaved: false, busy: false });
   now.current = {
@@ -769,7 +744,6 @@ export function WorkspaceView({ appId }: { appId: string }) {
     onCode: () => setCodeOpen((was) => !was),
     onResize: (width) => setCodeWidth(clampCodeWidth(width, window.innerWidth)),
     onPopup: (kind) => popup.open(kind, appId),
-    onAsk: setAsking,
     reload: () => void start(),
   };
 
@@ -788,7 +762,6 @@ export function WorkspaceView({ appId }: { appId: string }) {
       codeOpen={codeOpen}
       codeWidth={codeWidth}
       connected={connected}
-      asking={asking}
       popup={popup.element}
       actions={actions}
     />

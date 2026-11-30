@@ -87,7 +87,6 @@ const actions = {
   onCode: () => {},
   onResize: () => {},
   onPopup: () => {},
-  onAsk: () => {},
   reload: () => {},
 };
 type Props = Partial<Parameters<typeof WorkspaceContent>[0]>;
@@ -287,15 +286,6 @@ describe("an app's workspace", () => {
     );
     // The app does not wait for its code.
     expect(shown(base)).toContain("<iframe");
-  });
-
-  it("holds the message that asks the person's AI for a larger change", () => {
-    const base = { latest: 1, liveVersion: 1 };
-    expect(shown(base, { files: files() })).not.toContain("Ask your AI for a change");
-    const html = shown(base, { files: files(), asking: true });
-    expect(html).toContain('<h2 id="app-dialog-title">Ask your AI for a change</h2>');
-    expect(html).toContain("Call slice_app_files first");
-    expect(html).toContain("app ID: kickoff");
   });
 
   it("shows the app's details or settings over the page when one is open", () => {
