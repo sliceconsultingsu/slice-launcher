@@ -129,7 +129,7 @@ li small {
 }
 `;
 
-const APP_JS = `// Who is using the app. The launcher answers this; it never includes an email address.
+const APP_JS = `// Who is using the app. Slice OS answers this; it never includes an email address.
 fetch("/__slice/me")
   .then(function (response) {
     return response.json();
@@ -214,7 +214,7 @@ load();
 `;
 
 const WORKER_JS = `// The app's server code. It answers every address under /api/ for the app's pages, and the
-// app's tools under /__slice/tools/ for a member's AI. The launcher has already checked that the
+// app's tools under /__slice/tools/ for a member's AI. Slice OS has already checked that the
 // person is a signed-in Slice member who may open this app, and tells this code who they are in
 // the X-Slice-* headers. Who may change what is decided here, not on the page.
 function json(data, status) {
@@ -279,7 +279,7 @@ export default {
     }
 
     // Tools for a member's AI, as listed in "tools" when publishing. No page can reach
-    // /__slice/tools/: a request here is always the launcher passing on a tool call, for a
+    // /__slice/tools/: a request here is always Slice OS passing on a tool call, for a
     // person it has already checked. The input is JSON; the answer is a JSON object.
     if (url.pathname === "/__slice/tools/list_items" && request.method === "POST") {
       const found = await env.DB.prepare(
@@ -352,16 +352,16 @@ const TOOLS_SECTION = `## Tools for a member's AI
 An app with worker.js can offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Offer them only if the member wants the app used that way; most apps need none.
 
 - List them in "tools" when you publish, up to ${MAX_TOOLS}: { "name", "description", "readOnly", "power" (optional), "input" (optional) }. The name is up to ${MAX_TOOL_NAME} lower-case letters, digits and underscores. The description is for the AI that will call it, up to ${MAX_TOOL_DESCRIPTION} characters: say what the tool does and nothing else. "readOnly" is false if calling it can change anything. "power" is one of the app's powers; leave it out for everyone who can open the app.
-- "input" is a JSON Schema object: { "type": "object", "properties": { ... }, "required": [ ... ] }. Supported: type, description, enum, minimum, maximum, minLength, maxLength, properties, required, items, minItems, maxItems. The launcher checks each call against it and accepts only the fields it names.
-- The launcher offers each tool as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers as any request. Answer with a JSON object of up to ${MAX_TOOL_RESULT_BYTES / 1024} KB within ${TOOL_MILLISECONDS / 1000} seconds. To refuse, answer with a 4xx status and { "error": "..." }: the AI is shown those words.
+- "input" is a JSON Schema object: { "type": "object", "properties": { ... }, "required": [ ... ] }. Supported: type, description, enum, minimum, maximum, minLength, maxLength, properties, required, items, minItems, maxItems. Slice OS checks each call against it and accepts only the fields it names.
+- Slice OS offers each tool as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers as any request. Answer with a JSON object of up to ${MAX_TOOL_RESULT_BYTES / 1024} KB within ${TOOL_MILLISECONDS / 1000} seconds. To refuse, answer with a 4xx status and { "error": "..." }: the AI is shown those words.
 - No page can reach /__slice/tools/, so a request there is always a tool call. Decide in worker.js who may read or change what, exactly as for /api/, and use the same functions for both.
-- **A Slice admin has to agree first.** Until a Slice admin approves the tools on the app's page in the launcher, only the person who published them is offered them, so the member can try them with you and nobody else can. Changing a tool's name, description, input or power needs a Slice admin's OK again; changing worker.js or the screens does not. Settle the words with the member before they ask, and tell them this is how it works. You cannot approve tools for them.
+- **A Slice admin has to agree first.** Until a Slice admin approves the tools on the app's page in Slice OS, only the person who published them is offered them, so the member can try them with you and nobody else can. Changing a tool's name, description, input or power needs a Slice admin's OK again; changing worker.js or the screens does not. Settle the words with the member before they ask, and tell them this is how it works. You cannot approve tools for them.
 
 `;
 
 function guideText(server: boolean): string {
   const data = server
-    ? `An app can save and share data. Add one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1) and the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by the launcher: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. The starter's worker.js shows the pattern.`
+    ? `An app can save and share data. Add one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1) and the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. The starter's worker.js shows the pattern.`
     : `An app cannot save anything between visits, share data between people or offer tools to an AI yet: there is no server code and no database. If the member needs a tracker, a sign-up sheet or anything two people both see, say so plainly and offer what is possible now (a calculator, a checklist for one sitting, a reference page, a guide). Do not use localStorage as if it were shared storage.`;
   return `# Building a Slice app with a member
 
@@ -372,8 +372,8 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 1. **Ask what problem they are solving, and who will use it.** One question at a time. Find out what people need to see and do, and whether anything has to be saved or shared between people.
 2. **Say plainly what an app cannot do** before you build, if their idea needs it. See "What an app is" below.
 3. **Start with the smallest thing that helps.** One screen that does one job. Add to it after they have used it.
-4. **Create the app** with slice_app_create. Agree the ID with them first: it is permanent and becomes the app's address. If their message gives an app ID, they started the app on Slice with the launcher's plus button: it already exists, so do not create another. If it is still called "Untitled Project", ask what to call it. Publish to that ID under the name you agreed with them.
-5. **Publish a preview** with slice_app_publish and "preview": true, never straight to live. Give them the address and ask them to try it. Opening the app from Slice's launcher shows them the preview with the button that makes it live. Only the app's owners and editors see a preview.
+4. **Create the app** with slice_app_create. Agree the ID with them first: it is permanent and becomes the app's address. If their message gives an app ID, they started the app with Slice OS's plus button: it already exists, so do not create another. If it is still called "Untitled Project", ask what to call it. Publish to that ID under the name you agreed with them.
+5. **Publish a preview** with slice_app_publish and "preview": true, never straight to live. Give them the address and ask them to try it. Opening the app from Slice OS shows them the preview with the button that makes it live. Only the app's owners and editors see a preview.
 6. **Change it until they are happy**, publishing a new preview each time. If their message asks for a change to an app that exists, start here. Slice shows them the app, with its code a click away under Code, and they can change text files there themselves: a wording, a colour, a number. Each change they save is a new preview. Before you change an app you did not publish in this conversation, call slice_app_files: it tells you whether they changed anything by hand and returns those files. Build on their version, and send its number as "replaces" when you publish. A publish over a hand change you have not read is refused.
 7. **Publish it for real** by publishing again without "preview", or have them choose "Make it live" in the app's view on Slice. If they are an editor of someone else's app and nothing is live yet, only an owner can do this: publish a preview and tell them to ask an owner.
 8. **Tell them how to share it.** An owner chooses Share in the app's view, or Settings behind the three dots on its tile. There they add people by name and choose what each one is: a viewer opens the app, an editor can also change it and choose which version is live, and an owner can also share it, take it offline and delete it. A Private app is open to the people they add and to Slice's admins, who can see and open every app. To show it to every member they choose Public and save; a Slice admin is asked and it stays Private until they agree. You cannot share the app for them.
@@ -410,7 +410,7 @@ ${server ? TOOLS_SECTION : ""}## The starter app
 
 ## If something is refused
 
-The launcher's refusals say what is wrong in a sentence. Fix that and try again; do not work around it. If the member needs something an app cannot do, tell them and suggest they ask a Slice admin.`;
+Slice OS's refusals say what is wrong in a sentence. Fix that and try again; do not work around it. If the member needs something an app cannot do, tell them and suggest they ask a Slice admin.`;
 }
 
 export interface BuilderGuide {

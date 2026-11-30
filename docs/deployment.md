@@ -1,6 +1,6 @@
-# Launcher releases and recovery
+# Slice OS releases and recovery
 
-The launcher and every registered app module ship together as one Cloudflare Worker built with vinext. The current configured Worker is `slice-launcher`, with membership data in D1. Slice's own Google sign-in (sessions in D1) identifies people; it replaced Cloudflare Access on November 5, 2026 (see [membership](membership.md#production-activation-checklist)). Application authorization remains responsible for current membership and permissions.
+Slice OS and every registered app module ship together as one Cloudflare Worker built with vinext. The current configured Worker is `slice-launcher`, with membership data in D1. Slice's own Google sign-in (sessions in D1) identifies people; it replaced Cloudflare Access on November 5, 2026 (see [membership](membership.md#production-activation-checklist)). Application authorization remains responsible for current membership and permissions.
 
 ## Pipeline
 
@@ -33,7 +33,7 @@ Retain the protected GitHub `production` environment, restrict it to protected m
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`, scoped to the intended account and Worker with the permissions needed by deploy, deployment status, and rollback.
 
-Repository variable `SLICE_LAUNCHER_URL` identifies the protected production origin. It has been `https://sliceos.app` since [the launcher moved there](launcher-address.md) on November 20, 2026. `SLICE_LAUNCHER_DEPLOY_ENABLED=true` enables forward deployment. Production checks run without any credential: Slice's own sign-in has replaced Cloudflare Access (retired November 5, 2026). No production settings are changed by these files alone.
+Repository variable `SLICE_LAUNCHER_URL` identifies the protected production origin. It has been `https://sliceos.app` since [Slice OS moved there](launcher-address.md) on November 20, 2026. `SLICE_LAUNCHER_DEPLOY_ENABLED=true` enables forward deployment. Production checks run without any credential: Slice's own sign-in has replaced Cloudflare Access (retired November 5, 2026). No production settings are changed by these files alone.
 
 Both deploy and rollback share `slice-launcher-production` concurrency, preserve queued jobs, and do not cancel an in-flight production change. Immediately before forward deployment, the job checks whether its commit is still main; superseded commits skip upload. A main update during deployment is handled by the next queued release. Manual rollback intentionally restores the operator-selected prior release even if it is not current main; operators should pause forward deployment during incident recovery when a queued new release would supersede recovery.
 
@@ -43,8 +43,8 @@ Dependencies install without lifecycle scripts in production jobs. Production cr
 
 Health returns `{ "status": "ok", "release": "<40-character source SHA>" }` with `Cache-Control: no-store`. Local development defaults to `development`. Production verification requires:
 
-1. Health serves the intended source SHA, and the launcher HTML and its CSS/JavaScript assets load from the same origin.
-2. Requests without credentials must not reach private data: the launcher shell is public, the membership API returns a private 401 (JSON, no-store), and `/mcp` returns Slice's OAuth challenge with bounded same-origin metadata naming the launcher as authorization server and `<origin>/mcp` as resource. Any redirect fails the check.
+1. Health serves the intended source SHA, and the Slice OS HTML and its CSS/JavaScript assets load from the same origin.
+2. Requests without credentials must not reach private data: the Slice OS shell is public, the membership API returns a private 401 (JSON, no-store), and `/mcp` returns Slice's OAuth challenge with bounded same-origin metadata naming Slice OS as authorization server and `<origin>/mcp` as resource. Any redirect fails the check.
 3. An anonymous request to membership receives HTTP 401 and JSON with no-store. Forward deployments also require this denial from a `tools/list` call to `/mcp` (`SLICE_MCP_REQUIRED=true`).
 4. Wrangler reports the uploaded Worker version serving 100 percent of traffic.
 
@@ -54,7 +54,7 @@ A release takes a few seconds to switch over, and during that time the old and t
 - **The page and its files:** when a stylesheet or script the page names answers 404, the check reads the page again and checks the files that read names. This covers a page written by one version naming a file that only the other version has. The check passes only when a single read of the page has every file it names, and the log says which file was missing.
 - **The membership and MCP probes:** a 404 while the route is not there yet.
 
-Everything else fails at once: any other sign-in response, exposed membership data, a malformed response, a file with the wrong type or no content, a file that answers anything other than 200 or 404, or a failed sign-in boundary. A file that is still missing when its 30 seconds end fails then. Checks never follow redirects or leave the launcher origin.
+Everything else fails at once: any other sign-in response, exposed membership data, a malformed response, a file with the wrong type or no content, a file that answers anything other than 200 or 404, or a failed sign-in boundary. A file that is still missing when its 30 seconds end fails then. Checks never follow redirects or leave the Slice OS origin.
 
 The page retry was added after the release of `0c4ee9c` on 2026-11-29 failed on a missing script while the new version was already serving, and passed when run again seconds later. That explanation was read from the log; it has not been reproduced against a real release.
 

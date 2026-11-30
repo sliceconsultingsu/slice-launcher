@@ -13,6 +13,7 @@ import { AppCardMenu, type AppCardMenuItem } from "./app-card-menu";
 import type { AppPopupKind } from "./app-grid-view";
 import { useAppPopup } from "./app-popup-state";
 import { getSourceUrls } from "./apps";
+import { BrandMark } from "./brand-mark";
 
 export interface BarApp {
   id: string;
@@ -56,6 +57,7 @@ export function AppBarContent({
   return (
     <>
       <header className="build-bar app-bar">
+        <BrandMark compact />
         <a className="build-back" href="/">
           Applications
         </a>

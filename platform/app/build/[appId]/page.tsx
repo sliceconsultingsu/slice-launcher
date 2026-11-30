@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { WorkspaceView } from "../../../src/build/workspace-view";
 import { validAppId } from "../../../src/member-apps/rules";
 
-export const metadata: Metadata = { title: "Your app | Slice Consulting" };
+export const metadata: Metadata = { title: "Your app | Slice OS" };
 
 // One app's workspace: the app itself under one slim bar, with its code in a panel beside it
 // (docs/member-apps.md). The shell says nothing about the app, not even whether it exists: what

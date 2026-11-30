@@ -2,7 +2,7 @@
 
 A **skill** is a reusable set of instructions that helps an agent do a job consistently. Think of it as a work guide: how to plan a change, investigate a problem or check a result.
 
-These skills support consultants building Slice. They are not apps in the launcher, and they do not give an agent access to private records or permission to publish changes.
+These skills support consultants building Slice. They are not apps in Slice OS, and they do not give an agent access to private records or permission to publish changes.
 
 [How agents should explain and teach](communication.md) describes the standard for working with consultants.
 

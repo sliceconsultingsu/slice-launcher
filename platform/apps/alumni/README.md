@@ -123,8 +123,8 @@ This app has its own look, which the maintainer approved as a departure from the
 
 - **People are coloured tiles.** There are no photos. Every alum is a rounded tile in one of six colours with their initials, chosen from their ID so it is always the same.
 - **Matching is a deck.** One alum at a time, with **Reach out** and **Not for me**. Everything else (home, profile, network) reads like a professional network.
-- **Colours and type** are Slice's logo orange and slate, with League Spartan for names and headings and DM Sans for text. Every value is named once at the top of `ui/alumni.css` and scoped to `.alumni-workspace`, so nothing leaks into the launcher or another app.
-- **The font files ship with the launcher.** They come from two packages, `@fontsource/league-spartan` and `@fontsource/dm-sans`, imported at the top of `ui/app.tsx` in the five weights the screens use. A member's browser asks no other site for them, so the launcher's page security policy needs no exception. Both fonts are under the SIL Open Font License 1.1; each package carries its licence file.
+- **Colours and type** are Slice's logo orange and slate, with League Spartan for names and headings and DM Sans for text. Every value is named once at the top of `ui/alumni.css` and scoped to `.alumni-workspace`, so nothing leaks into Slice OS or another app.
+- **The font files ship with Slice OS.** They come from two packages, `@fontsource/league-spartan` and `@fontsource/dm-sans`, imported at the top of `ui/app.tsx` in the five weights the screens use. A member's browser asks no other site for them, so Slice OS's page security policy needs no exception. Both fonts are under the SIL Open Font License 1.1; each package carries its licence file.
 - **What "Lately in the network" shows** comes from details a member can already see on a listed profile: job changes, alumni added, and help offered. A hidden alum is never named. It reaches back 180 days (`ACTIVITY_DAYS`).
 - **The first message after Reach out** is built from the match's reasons (`matching/opener.ts`). The student edits it and sends it from their own email or LinkedIn. The app sends nothing.
 
@@ -152,7 +152,7 @@ Before a PR run all [contributor checks](../../../CONTRIBUTING.md#4-implement-an
 These are the maintainer's steps and are not done by merging code:
 
 1. Apply migrations `0004` to `0008`, in order, through the approved process in [migrations](../../../docs/migrations.md). The app's pages fail until they are applied.
-2. In the app's **Settings** (behind the three dots on its launcher tile), add people by name and make its owners **Owner** in their rows, or choose Public, and tick **Manage alumni data…** (`admin`) and **Run the alumni refresh…** (`refresh.run`) for the people who should hold them. Making the app Public opens alumni contact details to every active member, and to each invited person as they sign in.
+2. In the app's **Settings** (behind the three dots on its tile in Slice OS), add people by name and make its owners **Owner** in their rows, or choose Public, and tick **Manage alumni data…** (`admin`) and **Run the alumni refresh…** (`refresh.run`) for the people who should hold them. Making the app Public opens alumni contact details to every active member, and to each invited person as they sign in.
 3. Load the alumni contact book on the **Add alumni** screen by pasting its rows, headings included. The screen reads the book's own columns: Name, Company, Role, Industry, Email, LinkedIn, Grad Year and Date updated. Every industry label the book uses is on the app's list, including Sales, Communications, Recruiting/HR and Other; its shorter labels Finance, Marketing and Government are understood. An unknown label is refused by row number with the industries to choose from.
 4. Remove `"workInProgress": true` from `app.json` when the app is ready.
 

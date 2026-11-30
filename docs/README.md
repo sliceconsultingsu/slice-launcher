@@ -19,7 +19,7 @@ Start building the alumni app with the [team onboarding guide](team/README.md), 
 | [Data boundaries](data-boundary.md)       | What must stay private?                                |
 | [Testing](testing.md)                     | What do local and browser tests prove?                 |
 | [Deployment](deployment.md)               | How does a release or rollback work?                   |
-| [Launcher address](launcher-address.md)   | How does the launcher move to `sliceos.app`?           |
+| [Slice OS address](launcher-address.md)   | How does Slice OS move to `sliceos.app`?               |
 | [Migrations](migrations.md)               | How are database changes applied safely?               |
 | [Security review](security-review.md)     | What does security CI enforce?                         |
 | [Security policy](../SECURITY.md)         | How do I report a vulnerability privately?             |

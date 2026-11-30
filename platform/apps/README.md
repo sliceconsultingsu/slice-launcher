@@ -1,8 +1,8 @@
 # Built-in apps
 
-**Making a new app? It does not go here.** A new app on Slice is a member app, made with your own AI and published through the launcher: start with [making an app](../../docs/building-an-app.md).
+**Making a new app? It does not go here.** A new app on Slice is a member app, made with your own AI and published through Slice OS: start with [making an app](../../docs/building-an-app.md).
 
-This folder holds the apps built into the launcher, one folder each. The alumni directory is the only one; the [team guide](../../docs/team/README.md) explains how to work on it. To start another built-in app, once the maintainer has agreed to it, run from the repository root:
+This folder holds the apps built into Slice OS, one folder each. The alumni directory is the only one; the [team guide](../../docs/team/README.md) explains how to work on it. To start another built-in app, once the maintainer has agreed to it, run from the repository root:
 
 ```sh
 pnpm app:create my-tool "My tool"

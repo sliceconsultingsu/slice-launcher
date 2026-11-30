@@ -1,19 +1,19 @@
-# Launcher layout evidence
+# Slice OS layout evidence
 
-[Desktop preview](desktop.png) shows the launcher at 1280 × 960 with **Connect your AI** in the footer. Keyboard focus is visible on the link. Captured October 15, 2026 from the local synthetic browser harness; no private member data is included.
+[Desktop preview](desktop.png) shows Slice OS at 1280 × 960 with **Connect your AI** in the footer. Keyboard focus is visible on the link. Captured October 15, 2026 from the local synthetic browser harness; no private member data is included.
 
-The full setup guide remains at `/connect-ai`. The mobile launcher screenshot could not be captured because the browser connection stopped responding during the viewport change. The existing automated setup-guide tests passed at desktop and mobile sizes, but those do not establish the launcher footer’s mobile appearance.
+The full setup guide remains at `/connect-ai`. The mobile screenshot of Slice OS could not be captured because the browser connection stopped responding during the viewport change. The existing automated setup-guide tests passed at desktop and mobile sizes, but those do not establish the Slice OS footer’s mobile appearance.
 
-To reproduce, run `pnpm --filter @slice/launcher test:e2e:server`, open `http://127.0.0.1:4173/`, and inspect the launcher at 1280px and 390px wide. Stop that server before running `pnpm test:e2e`.
+To reproduce, run `pnpm --filter @slice/launcher test:e2e:server`, open `http://127.0.0.1:4173/`, and inspect Slice OS at 1280px and 390px wide. Stop that server before running `pnpm test:e2e`.
 
-[Make an app](make-an-app-desktop.png) shows the launcher on November 26, 2026 for a made-up member with no apps: the way in to making one under the empty state, and **Making an app** in the footer. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people.
+[Make an app](make-an-app-desktop.png) shows Slice OS on November 26, 2026 for a made-up member with no apps: the way in to making one under the empty state, and **Making an app** in the footer. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people.
 
 ## The tabs on the left (November 30, 2026)
 
 Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher sorts a person's apps into tabs") with invented people and apps. They replace the older pictures above, which show the tiles with **Open** and **Details** buttons, and the pictures of the three shelves that were here from November 29, 2026.
 
 - [Tabs, desktop](tabs-desktop.png): one person with an app of her own, the firm's directory and an app shared with her. The list on the left narrows the tiles; she is on **All apps**, under the search box and the plus button.
-- [Tabs, phone](tabs-mobile.png): the same launcher at 390px, where the list is one row above the search box that scrolls sideways.
+- [Tabs, phone](tabs-mobile.png): the same page at 390px, where the list is one row above the search box that scrolls sideways.
 - [Card menu](card-menu-desktop.png): the three dots on a card, open, reached with the keyboard.
 - [Details](details-desktop.png) and [Details, phone](details-mobile.png): the pop-up with the app's guide and what an AI needs.
 - [Settings](settings-desktop.png): the pop-up for an app's owners, with a role beside each person.

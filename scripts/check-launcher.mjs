@@ -78,7 +78,9 @@ export async function checkLauncher(
       assert.match(page.headers.get("strict-transport-security") ?? "", /max-age=\d+/);
     }
     const html = await page.text();
-    assert.match(html, /App Launcher/);
+    // "App Launcher" is the name releases carried before the rename to Slice OS. A rollback runs
+    // this check against those older releases, so both names pass.
+    assert.match(html, /Slice OS|App Launcher/, "Page must carry the Slice OS name");
 
     const assets = new Map();
     for (const tag of html.matchAll(/<(?:link|script)\b[^>]*>/gi)) {

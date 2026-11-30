@@ -14,8 +14,8 @@ export function MakeAnAppCard({ show }: { show: boolean }) {
       <ol className="connection-steps">
         <li>
           <p>
-            Press the plus button on <a href="/">the launcher</a>. It makes an empty app and shows a
-            message for your AI.
+            Press the plus button on <a href="/">the Slice OS home page</a>. It makes an empty app
+            and shows a message for your AI.
           </p>
         </li>
         <li>
@@ -23,8 +23,8 @@ export function MakeAnAppCard({ show }: { show: boolean }) {
         </li>
         <li>
           <p>
-            The app appears in the launcher as your AI builds it. It is private to you until you
-            share it.
+            The app appears in Slice OS as your AI builds it. It is private to you until you share
+            it.
           </p>
         </li>
       </ol>

@@ -1,10 +1,10 @@
 # An app's workspace: screenshots
 
-Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/tests/e2e/settings-member-apps.spec.ts`) with a made-up member, Riley Example. No real member data appears. The harness stands in for Riley's AI when a version is published, and for the launcher answering the app's address: the test server serves nothing there, so the test answers it with the app's own first screen.
+Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/tests/e2e/settings-member-apps.spec.ts`) with a made-up member, Riley Example. No real member data appears. The harness stands in for Riley's AI when a version is published, and for Slice OS answering the app's address: the test server serves nothing there, so the test answers it with the app's own first screen.
 
 ## A new app
 
-What the plus button on the launcher opens: an empty app with the message for the member's own AI.
+What the plus button on Slice OS opens: an empty app with the message for the member's own AI.
 
 | View                                 | Screenshot                                             |
 | ------------------------------------ | ------------------------------------------------------ |
@@ -41,7 +41,7 @@ From the test that starts "a member opens an app's code beside it", after three 
 | The same, mobile (390px)                                 | ![An app's History on a phone](history-mobile.png)         |
 | Looking at version 1 while everyone else keeps version 3 | ![Viewing an earlier version](history-viewing-desktop.png) |
 
-One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 29, 2026. Here the app is the launcher really answering the app's address inside the frame, after the code's edge was dragged wider and a change was saved by hand.
+One more, from a different source: the built Worker run locally (`wrangler dev`) with a made-up owner and a seeded app, opened in Chromium on November 29, 2026. Here the app is Slice OS really answering the app's address inside the frame, after the code's edge was dragged wider and a change was saved by hand.
 
 ![The workspace against the built Worker](workspace-built-worker.png)
 

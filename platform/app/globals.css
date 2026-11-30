@@ -53,21 +53,36 @@ a:focus-visible {
   top: 16px;
 }
 .site-header {
-  min-height: 112px;
+  min-height: 88px;
   margin: 0 var(--gutter);
   display: flex;
   align-items: center;
   gap: 24px;
   border-bottom: 1px solid var(--line);
 }
+/* The Slice OS logo (src/lib/brand-mark.tsx): the orange slice, then the name. The image carries
+   its size; the compact one sits in the slim bar over an app. */
 .brand {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   flex-shrink: 0;
+  color: var(--ink);
+  text-decoration: none;
 }
-.brand img {
-  width: 180px;
-  height: 100px;
-  object-fit: cover;
+.brand-name {
+  font-size: 24px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.brand-compact {
+  gap: 8px;
+}
+.brand-compact .brand-name {
+  font-size: 15px;
+  letter-spacing: -0.01em;
 }
 .header-divider {
   height: 28px;
@@ -154,12 +169,8 @@ h1 {
 }
 @media (max-width: 650px) {
   .site-header {
-    min-height: 96px;
+    min-height: 76px;
     gap: 16px;
-  }
-  .brand img {
-    width: 144px;
-    height: 80px;
   }
   .workspace-label {
     font-size: 12px;
@@ -1524,6 +1535,10 @@ button.member-row:hover,
   .build-bar .build-back,
   .build-bar-title {
     flex-basis: 100%;
+  }
+  /* The logo and the way back share the first line. */
+  .build-bar .brand + .build-back {
+    flex: 1 1 0;
   }
   .build-workspace[data-code="open"] .build-app-pane,
   .build-splitter {
