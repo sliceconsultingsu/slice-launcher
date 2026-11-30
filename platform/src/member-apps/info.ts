@@ -1,7 +1,7 @@
 // What a member app's page in the launcher shows beyond the membership view: its guide, the tools
-// it offers to a member's AI and, for the people who run it, its published versions. An app
+// it offers to a member's AI and, for its owners and editors, its published versions. An app
 // someone is not on is answered exactly like one that does not exist.
-import { managesApp } from "../membership/app-access";
+import { editsApp } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
 import { effectivePermissions } from "../membership/domain";
@@ -22,9 +22,16 @@ export interface ToolInfo {
   input?: unknown;
 }
 export interface AppInfo {
-  /** Markdown from the live version, or from the latest for the people who run an offline app. */
+  /** Markdown from the live version, or from the latest for the people who work on an offline app. */
   guide: string;
-  versions?: { version: number; at: string; by: string }[];
+  /** The latest versions, newest first, for the app's owners and editors. */
+  versions?: {
+    version: number;
+    at: string;
+    by: string;
+    /** Whether a person saved it by hand in the app's view; otherwise an AI published it. */
+    byHand: boolean;
+  }[];
   /**
    * The tools the live version offers to a member's AI. Someone who merely opens the app is told
    * of them only once an owner has agreed to them; the people who run it always are, with the
@@ -32,6 +39,9 @@ export interface AppInfo {
    */
   tools?: { list: ToolInfo[]; approved: boolean; digest?: string };
 }
+
+/** How many versions an app's History lists. Every version is kept; older ones are not listed. */
+export const HISTORY_LENGTH = 30;
 
 export async function appInfo(
   identity: Identity,
@@ -41,7 +51,7 @@ export async function appInfo(
   const state = await repository.load();
   const member = authorizeMember(state, identity);
   const app = memberApps(state).find((item) => item.id === appId);
-  const runs = app ? managesApp(state, member, app.id) : false;
+  const runs = app ? editsApp(state, member, app.id) : false;
   if (
     !app ||
     !(
@@ -50,8 +60,8 @@ export async function appInfo(
     )
   )
     throw new MembershipError(404, "App not found.");
-  // The guide of the version this person is shown; for the people who run an offline app, the
-  // latest one.
+  // The guide of the version this person is shown; for the owners and editors of an offline app,
+  // the latest one.
   const shown = shownVersion(app, runs) ?? (runs && app.latest ? app.latest : null);
   const guide = shown === null ? "" : ((await repository.version(appId, shown))?.guide ?? "");
   // Tools are agreed to, and offered to other people, for the live version only.
@@ -84,10 +94,11 @@ export async function appInfo(
   return {
     guide,
     ...tools,
-    versions: (await repository.versions(appId, 20)).map((record) => ({
+    versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({
       version: record.version,
       at: record.at,
       by: name(record.publishedBy),
+      byHand: Boolean(record.edit),
     })),
   };
 }

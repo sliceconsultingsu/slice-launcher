@@ -1,7 +1,7 @@
 // Answers every request to a member app's address, https://<id>.<launcher host>. Nothing an app
 // publishes runs here: the launcher signs the person in, checks membership and app access on
 // every request, and serves the live version's files itself, with the browser rules it chooses.
-import { managesApp } from "../membership/app-access";
+import { editsApp } from "../membership/app-access";
 import type { State, VersionRecord } from "../membership/contracts";
 import { effectivePermissions } from "../membership/domain";
 import { appAddress } from "../platform/address";
@@ -31,33 +31,40 @@ export type FrontDoorDeps = {
 const MAX_API_BODY_BYTES = 1024 * 1024;
 
 /**
- * What an app's pages may do in the browser: load, call and post only to the app's own address,
- * and never be framed. Inline script and style stay allowed, as on the launcher's own pages; the
- * rule limits where a page can reach, not what the app's own code does on its own page.
+ * What an app's pages may do in the browser: load, call and post only to the app's own address.
+ * Inline script and style stay allowed, as on the launcher's own pages; the rule limits where a
+ * page can reach, not what the app's own code does on its own page.
+ *
+ * No page may frame an app, with one exception: the launcher's own address, where an app's
+ * workspace shows the app beside its code. `frameBy` is that address for an answer to a framed request.
  */
-export const APP_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "media-src 'self' data: blob:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+export const appPolicy = (frameBy: string | null = null) =>
+  [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "media-src 'self' data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    `frame-ancestors ${frameBy ?? "'none'"}`,
+  ].join("; ");
+export const APP_POLICY = appPolicy();
 
 /** The launcher's own answers that set a cookie: the two steps of signing in at an app. */
 const allowedCookies = new WeakSet<Response>();
 
 /** The headers every answer from an app's address carries, whatever else it says. */
-function guarded(response: Response): Response {
+function guarded(response: Response, frameBy: string | null): Response {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", APP_POLICY);
+  headers.set("Content-Security-Policy", appPolicy(frameBy));
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("X-Frame-Options", "DENY");
+  // The older header can only say "never", so it is left off the one answer that may be framed.
+  if (frameBy === null) headers.set("X-Frame-Options", "DENY");
+  else headers.delete("X-Frame-Options");
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
   // Nothing at an app's address sets a cookie except the launcher's own sign-in redirects.
   if (!allowedCookies.has(response)) headers.delete("Set-Cookie");
@@ -131,6 +138,21 @@ function opening(request: Request): boolean {
   return (request.headers.get("Accept") ?? "").includes("text/html");
 }
 
+/**
+ * Whether the browser is loading a page into a frame on a page of this site. Browsers set these
+ * headers themselves; a page cannot change them. Only an app's workspace in the launcher is ever shown
+ * the result (see appPolicy), and only the app's owners and editors are answered at all.
+ */
+function framed(request: Request): boolean {
+  const site = request.headers.get("Sec-Fetch-Site");
+  return (
+    request.method === "GET" &&
+    request.headers.get("Sec-Fetch-Mode") === "navigate" &&
+    request.headers.get("Sec-Fetch-Dest") === "iframe" &&
+    (site === "same-site" || site === "same-origin")
+  );
+}
+
 export function createFrontDoor(deps: FrontDoorDeps) {
   // Version records never change once saved, so they can be remembered between requests.
   const records = new Map<string, VersionRecord>();
@@ -154,8 +176,10 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Another app's page, or another site's, may link here. It may not load, call or frame
     // anything here: every app shares the launcher's site, so the browser would send this
     // person's session along.
+    // The one exception is an app's workspace in the launcher framing it for its owners and editors.
+    const inFrame = framed(request);
     const site = request.headers.get("Sec-Fetch-Site");
-    if (site && site !== "same-origin" && site !== "none" && !opening(request))
+    if (site && site !== "same-origin" && site !== "none" && !opening(request) && !inFrame)
       return text(403, "Forbidden");
     // A change is accepted only from the app's own pages.
     if (!reading && request.headers.get("Origin") !== own) return text(403, "Forbidden");
@@ -182,7 +206,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // whether this app exists.
     const identity = await appIdentity(deps.db, appId, request);
     if (!identity) {
-      if (!opening(request)) return json(401, { error: "Sign in to Slice." });
+      if (!opening(request) && !inFrame) return json(401, { error: "Sign in to Slice." });
       // Start signing in: a state only this browser holds, which the launcher's pass must match.
       const { state, setCookie } = startState();
       const next = encodeURIComponent(url.pathname + url.search);
@@ -201,9 +225,11 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         ? redirect(`${deps.origin}/account`)
         : json(403, { error: "An active Slice membership is required." });
     const permissions = effectivePermissions(state, member, [memberAppDescriptor(app)]);
-    // The people who run the app are shown its preview when there is one; everyone else gets
+    // The app's owners and editors are shown its preview when there is one; everyone else gets
     // what is live. Worked out on every request, like everything else here.
-    const runs = managesApp(state, member, appId);
+    const runs = editsApp(state, member, appId);
+    // In a frame, an app is shown only to its owners and editors.
+    if (inFrame && !runs) return text(403, "Forbidden");
     const shown = shownVersion(app, runs);
     if (shown === null || !permissions.includes(`app.${appId}.open`))
       return opening(request)
@@ -276,5 +302,5 @@ export function createFrontDoor(deps: FrontDoorDeps) {
   }
 
   return async (request: Request, appId: string): Promise<Response> =>
-    guarded(await answer(request, appId));
+    guarded(await answer(request, appId), framed(request) ? deps.origin : null);
 }

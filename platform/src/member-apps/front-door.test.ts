@@ -476,6 +476,44 @@ describe("a preview", () => {
     expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(page);
   });
 
+  it("is served to an editor, who is told they hold every power, until they stop being one", async () => {
+    const { door, enter, save } = await previewing();
+    const share = (role: "editor" | "viewer") =>
+      save("ana-sub", {
+        type: "app.update",
+        id: "notes",
+        visibility: "private",
+        managers: ["ana-member"],
+        editors: role === "editor" ? ["sam-member"] : [],
+        people: [
+          { memberId: "max-member", powers: ["edit"] },
+          ...(role === "viewer" ? [{ memberId: "sam-member", powers: [] }] : []),
+        ],
+      });
+    await share("editor");
+    const { cookie } = await enter("sam");
+    const inFrame = {
+      "Sec-Fetch-Site": "same-site",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Dest": "iframe",
+    };
+    const me = async () =>
+      (await door(request("notes", "/__slice/me", { cookie }), "notes")).json();
+    expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(next);
+    expect(await me()).toMatchObject({ manager: true, preview: true, powers: ["edit"] });
+    // Their workspace in the launcher shows it in a frame.
+    const framed = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(framed.status).toBe(200);
+    expect(await framed.text()).toBe(next);
+    // Made a viewer, the same browser gets what is live, no powers, and no frame.
+    await share("viewer");
+    expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(page);
+    expect(await me()).toMatchObject({ manager: false, preview: false, powers: [] });
+    expect((await door(request("notes", "/", { cookie, headers: inFrame }), "notes")).status).toBe(
+      403,
+    );
+  });
+
   it("of an app that has never been live opens for the people who run it and nobody else", async () => {
     const { door, enter, apps, save } = await setup();
     await apps.create(who("ana"), { id: "draft", name: "Draft", description: "Not ready." });
@@ -998,5 +1036,89 @@ describe("an app's server code", () => {
     const { cookie } = await enter("max");
     for (const path of ["/worker.js", "/__server/worker.js", "/%5F%5Fserver/worker.js"])
       expect((await door(request("notes", path, { cookie }), "notes")).status).toBe(404);
+  });
+});
+
+describe("shown in a frame on the launcher's Build page", () => {
+  // What a browser sends when a page of this site loads the app into a frame.
+  const inFrame = {
+    "Sec-Fetch-Site": "same-site",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Dest": "iframe",
+  };
+
+  it("serves the people who run the app, framed by the launcher's address and nothing else", async () => {
+    const { door, enter } = await setup();
+    const { cookie } = await enter("ana");
+    const response = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(page);
+    const policy = response.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toContain("frame-ancestors https://slice.example");
+    expect(policy).not.toContain("'none'; frame-ancestors");
+    expect(policy).toContain("default-src 'self'");
+    expect(policy).toContain("connect-src 'self'");
+    // The older header can only forbid every frame, so this one answer goes without it.
+    expect(response.headers.has("X-Frame-Options")).toBe(false);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  it("keeps the rule against every frame on anything that is not a framed page", async () => {
+    const { door, enter } = await setup();
+    const { cookie } = await enter("ana");
+    const others: Record<string, string>[] = [
+      {},
+      { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" },
+    ];
+    for (const headers of others) {
+      const response = await door(request("notes", "/", { cookie, headers }), "notes");
+      expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+      expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    }
+  });
+
+  it("answers nobody else in a frame, even someone the app is shared with", async () => {
+    const { door, enter } = await setup();
+    for (const name of ["max", "sam"]) {
+      const { cookie } = await enter(name, name === "sam" ? "ledger" : "notes");
+      const response = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+      expect(response.status === 403 || response.status === 302).toBe(true);
+      expect(await response.text()).not.toContain("Notes");
+    }
+    const { cookie } = await enter("max");
+    const response = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(response.status).toBe(403);
+  });
+
+  it("refuses a frame on another site, whoever is signed in", async () => {
+    const { door, enter } = await setup();
+    const { cookie } = await enter("ana");
+    const response = await door(
+      request("notes", "/", { cookie, headers: { ...inFrame, "Sec-Fetch-Site": "cross-site" } }),
+      "notes",
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+  });
+
+  it("signs a browser in inside the frame, through the launcher, like any other", async () => {
+    const { door, enter } = await setup();
+    const started = await door(request("notes", "/", { headers: inFrame }), "notes");
+    expect(started.status).toBe(302);
+    expect(where(started)).toContain(`${launcher}/api/app-pass?app=notes&next=%2F&state=`);
+    expect(started.headers.get("Set-Cookie")).toContain(`${STATE_COOKIE}=`);
+    const { atLauncher } = await enter("ana");
+    const pass = await issuePass(fixture.db, atLauncher, "notes", STATE);
+    const arrived = await door(
+      request("notes", `/__slice/session?pass=${pass}&next=%2F`, {
+        cookie: stateCookie,
+        headers: inFrame,
+      }),
+      "notes",
+    );
+    expect(arrived.status).toBe(303);
+    expect(where(arrived)).toBe("/");
+    expect(arrived.headers.get("Set-Cookie")).toContain(`${APP_COOKIE}=`);
   });
 });

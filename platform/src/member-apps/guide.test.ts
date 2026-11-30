@@ -21,7 +21,9 @@ describe("the builder's guide", () => {
       "who will use it",
       "preview",
       "smallest",
-      "Details",
+      "Share",
+      "a viewer opens the app",
+      "an editor can also change it",
       "cannot",
     ])
       expect(screens.guide).toContain(step);
@@ -55,7 +57,7 @@ describe("the builder's guide", () => {
       "/__slice/tools/<name>",
       `up to ${MAX_TOOLS}`,
       "<app id>__<name>",
-      "A Slice owner has to agree first",
+      "A Slice admin has to agree first",
       "64 KB within 10 seconds",
       "You cannot approve tools for them",
     ])

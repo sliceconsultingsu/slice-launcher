@@ -49,7 +49,7 @@ async function saved(page: Page) {
   await expect(page.getByRole("status")).toHaveText("Changes saved.");
 }
 
-test("an owner opens an app to everyone, then to named people, and hands it to a manager", async ({
+test("a Slice admin opens an app to everyone, then to named people, and hands it to an owner", async ({
   browser,
 }) => {
   const owner = await signIn(browser, "owner@example.test");
@@ -75,7 +75,7 @@ test("an owner opens an app to everyone, then to named people, and hands it to a
     await accessible(olive.page);
     await olive.page.goto("/about/alumni");
     await expect(olive.page.getByText("This app is private.")).toBeVisible();
-    await expect(olive.page.getByText("Ask the Slice owner for access.")).toBeVisible();
+    await expect(olive.page.getByText("Ask a Slice admin for access.")).toBeVisible();
     await expect(olive.page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
     await accessible(olive.page);
     expect((await olive.context.request.get("/api/membership")).status()).toBe(200);
@@ -99,33 +99,59 @@ test("an owner opens an app to everyone, then to named people, and hands it to a
     await owner.page.getByRole("button", { name: "Save changes" }).click();
     await owner.page.getByRole("button", { name: "Open to everyone" }).click();
     await saved(owner.page);
-    await expect(owner.page.getByText(/^Public · Run by the Slice owner/)).toBeVisible();
+    await expect(owner.page.getByText(/^Public · Managed by Slice's admins/)).toBeVisible();
 
     await olive.page.goto("/");
     await expect(olive.page.getByRole("heading", { name: "Alumni directory" })).toBeVisible();
     await expect(
-      olive.page.getByRole("link", { name: "Details for Alumni directory" }),
-    ).toHaveAttribute("href", "/about/alumni");
+      olive.page.getByRole("link", { name: "Alumni directory", exact: true }),
+    ).toHaveAttribute("href", "/apps/alumni");
+    // Its guide is behind the card's three dots; she does not run it, so there are no settings.
+    await olive.page.getByRole("button", { name: "More for Alumni directory" }).click();
+    await expect(
+      olive.page.getByRole("button", { name: "Settings for Alumni directory" }),
+    ).toHaveCount(0);
+    await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
+    const details = olive.page.getByRole("dialog", { name: "Alumni directory" });
+    await expect(
+      details.getByText("Public · Managed by Slice's admins · Open to every member."),
+    ).toBeVisible();
+    await accessible(olive.page);
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(details).toHaveCount(0);
     await accessible(olive.page);
     await olive.page.screenshot({
       path: test.info().outputPath("launcher-member-desktop.png"),
       fullPage: true,
     });
 
-    // Back to private: Olive is added by name with one extra power, and Morgan runs the app.
+    // Back to private: Olive is added by name with one extra power, and Morgan owns the app.
     await owner.page.getByRole("radio", { name: /^Private/ }).check();
     await owner.page
       .getByLabel("Add a person")
       .selectOption({ label: "Olive Example (olive@example.test)" });
     await owner.page.getByRole("button", { name: "Add person" }).click();
     await owner.page.getByRole("checkbox", { name: `${POWER} for Olive Example` }).check();
+    // Everyone is added as a viewer; an owner is made in their row. A built-in app has no code
+    // to change on Slice, so there is no editor to make.
     await owner.page
-      .getByLabel("Add a manager")
+      .getByLabel("Add a person")
       .selectOption({ label: "Morgan Example (morgan@example.test)" });
-    await owner.page.getByRole("button", { name: "Add manager" }).click();
+    await owner.page.getByRole("button", { name: "Add person" }).click();
+    const role = owner.page.getByLabel("Role for Morgan Example");
+    await expect(role).toHaveValue("viewer");
+    await expect(role.locator("option")).toHaveText(["Viewer", "Owner"]);
+    await role.selectOption("owner");
+    // An owner holds every power, so Morgan's row loses its tick boxes and Olive's keeps hers.
+    await expect(
+      owner.page.getByRole("checkbox", { name: `${POWER} for Morgan Example` }),
+    ).toHaveCount(0);
+    await expect(
+      owner.page.getByRole("checkbox", { name: `${POWER} for Olive Example` }),
+    ).toBeChecked();
     await owner.page.getByRole("button", { name: "Save changes" }).click();
     await saved(owner.page);
-    await expect(owner.page.getByText("Private · Run by Morgan Example")).toBeVisible();
+    await expect(owner.page.getByText("Private · Owned by Morgan Example")).toBeVisible();
     await owner.page.setViewportSize({ width: 390, height: 844 });
     await accessible(owner.page);
     await owner.page.screenshot({
@@ -139,7 +165,7 @@ test("an owner opens an app to everyone, then to named people, and hands it to a
 
     // Olive sees the guide and the way in, with no settings. Morgan sees the settings.
     await olive.page.goto("/about/alumni");
-    await expect(olive.page.getByText("Private · Run by Morgan Example")).toBeVisible();
+    await expect(olive.page.getByText("Private · Owned by Morgan Example")).toBeVisible();
     await expect(olive.page.getByRole("link", { name: "Open Alumni directory" })).toBeVisible();
     await expect(olive.page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
     await olive.page.setViewportSize({ width: 390, height: 844 });
@@ -151,11 +177,11 @@ test("an owner opens an app to everyone, then to named people, and hands it to a
     await morgan.page.goto("/about/alumni");
     await expect(morgan.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await accessible(morgan.page);
-    // A manager sees names, never addresses.
+    // An owner sees names, never addresses.
     await expect(morgan.page.getByText("@example.test")).toHaveCount(0);
 
     // Morgan takes Olive off the app; Olive loses it at once.
-    await morgan.page.getByRole("button", { name: "Remove Olive Example from people" }).click();
+    await morgan.page.getByRole("button", { name: "Remove Olive Example" }).click();
     await morgan.page.getByRole("button", { name: "Save changes" }).click();
     await saved(morgan.page);
     await olive.page.goto("/");

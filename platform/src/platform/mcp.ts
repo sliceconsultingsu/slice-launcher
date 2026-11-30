@@ -176,7 +176,7 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
           },
           async (input) => {
             try {
-              // Membership, access, the owner's OK and the power are all checked again there.
+              // Membership, access, the admin's OK and the power are all checked again there.
               return toolResult(
                 await memberApps!.callTool(identity, offered.appId, offered.tool.name, input),
               );

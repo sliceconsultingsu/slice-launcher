@@ -6,6 +6,11 @@ Use this guide when a consultant asks an AI agent to connect to Slice, is stoppe
 
 Use **Connect your AI** in the launcher’s footer to open the setup page and copy a message into your agent. This public repository guide is readable before sign-in; private application data requires a Slice sign-in.
 
+**Where each thing is in the launcher.** There are two jobs, and each has its places:
+
+- **Connecting, once per person.** The **Connect your AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to. It is reached from the launcher’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
+- **The message for one app.** An app nobody has built yet shows the message that builds it. Every app’s **Details**, behind the three dots on its tile or in its own view, shows one message fitted to what the person may do with it: build it, change it, or use it. There is no general message for making an app, and no address to copy outside the Connect your AI page.
+
 ## 1. Identify the AI client
 
 Ask which AI app and version the person uses. Check that client’s current official instructions for adding a remote MCP server with Streamable HTTP and OAuth browser sign-in, including support for the OAuth resource indicator. MCP is the connection that lets an AI use tools provided by an application.
@@ -49,7 +54,7 @@ The client should open a browser window. If asked, the person signs in with thei
 
 ## 4. Verify with a harmless request
 
-Initialize the MCP connection, list its tools, and call `slice_apps`. Report success only if the call succeeds. An empty app list is a valid result: there are currently no business apps registered. Explain that only explicitly provided tools and actions permitted for this person will be available. The connection does not expose member administration or arbitrary app APIs.
+Initialize the MCP connection, list its tools, and call `slice_apps`. Report success only if the call succeeds. An empty app list is a valid result for someone who cannot open a built-in app yet: `slice_apps` lists only those. The tool list can still include the `slice_app_*` tools for [making an app](building-an-app.md), and the tools of any app the person can open, such as the alumni directory's. Explain that only explicitly provided tools and actions permitted for this person will be available. The connection does not expose member administration or arbitrary app APIs.
 
 Do not modify business records to test a connection. Use only the minimum data needed. Slice checks current membership and action permissions again on subsequent requests; an agent never receives broader access just because it is an agent.
 

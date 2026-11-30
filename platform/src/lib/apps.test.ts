@@ -28,29 +28,52 @@ const card = {
   name: entry.name,
   description: entry.description,
   icon: "/app-icons/alumni.svg?v=0123456789ab",
-  detailsHref: "/about/alumni",
 };
 
 describe("AppCard", () => {
-  it("shows the icon, name, description and named Open and Details actions", () => {
+  it("shows the icon, name and description, with the name as the one link to the app", () => {
     const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
     expect(html).toContain('src="/app-icons/alumni.svg?v=0123456789ab"');
     expect(html).toMatch(/<img[^>]*alt=""/);
-    expect(html).toContain("<h2");
     expect(html).toContain("Browse approved alumni records");
-    expect(html).toMatch(
-      /href="\/apps\/alumni"[^>]*>Open<span class="sr-only"> Alumni Database<\/span>/,
-    );
-    expect(html).toMatch(
-      /href="\/about\/alumni"[^>]*>Details<span class="sr-only"> for Alumni Database<\/span>/,
-    );
+    expect(html).toMatch(/<h3[^>]*><a [^>]*href="\/apps\/alumni"[^>]*>Alumni Database<\/a><\/h3>/);
+    expect(html.match(/<a /g)).toHaveLength(1);
   });
 
-  it("keeps the details link but shows Coming soon instead of Open when an app has no link", () => {
+  it("stretches that link over the whole card and shows focus around the card", () => {
+    const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    expect(html).toContain("after:absolute after:inset-0");
+    expect(html).toContain("focus-visible:after:outline-3");
+  });
+
+  it("puts what it is given for the three dots in the card", () => {
+    const html = renderToStaticMarkup(
+      createElement(AppCard, {
+        ...card,
+        href: "/apps/alumni",
+        menu: createElement("button", { type: "button" }, "More"),
+      }),
+    );
+    expect(html).toContain('<button type="button">More</button>');
+  });
+
+  it("shows Coming soon and no link when an app cannot be opened", () => {
     const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: null }));
-    expect(html).not.toContain('href="/apps/alumni"');
+    expect(html).not.toContain("<a ");
     expect(html).toContain("Coming soon");
-    expect(html).toContain('href="/about/alumni"');
+    expect(html).toContain("Alumni Database</h3>");
+    expect(html).not.toContain("hover:bg-");
+  });
+
+  it("says where an app that still opens stands, for the people who run it", () => {
+    const html = renderToStaticMarkup(
+      createElement(AppCard, { ...card, href: "/build/p-7k2m9q", standingLabel: "Not built yet" }),
+    );
+    expect(html).toContain('href="/build/p-7k2m9q"');
+    expect(html).toContain(">Not built yet</span>");
+    expect(html).not.toContain("Coming soon");
+    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    expect(plain).not.toContain("rounded-full border border-(--line) bg-(--selected)");
   });
 
   it("says an app is private only when told it is", () => {
@@ -62,15 +85,14 @@ describe("AppCard", () => {
     expect(html).toContain("Private");
   });
 
-  it("labels work-in-progress apps without changing their actions", () => {
+  it("labels work-in-progress apps without changing where the card goes", () => {
     const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
     expect(plain).not.toContain("Work in progress");
     const html = renderToStaticMarkup(
       createElement(AppCard, { ...card, href: "/apps/alumni", workInProgress: true }),
     );
     expect(html).toContain("Work in progress");
-    expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Open/);
-    expect(html).toContain('href="/about/alumni"');
+    expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Alumni Database</);
   });
 
   it("escapes app text instead of rendering it as markup", () => {

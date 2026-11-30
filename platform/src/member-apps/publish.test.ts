@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readBundle } from "./publish";
+import { readBundle, isText, limits, megabytes, takeReplaces, LARGE } from "./publish";
 
 const page = "<!doctype html><title>Notes</title><h1>Notes</h1>";
 const bundle = (overrides: Record<string, unknown> = {}) => ({
@@ -409,5 +409,34 @@ describe("reading what a builder's AI publishes", () => {
         }),
       ),
     ).toMatch(/512 KB/);
+  });
+});
+
+describe("what the workspace and a save by hand go by", () => {
+  it("tells text a person can change from pictures and fonts", () => {
+    expect(isText("text/html; charset=utf-8")).toBe(true);
+    expect(isText("application/json; charset=utf-8")).toBe(true);
+    expect(isText("image/svg+xml")).toBe(true);
+    expect(isText("image/png")).toBe(false);
+    expect(isText("font/woff2")).toBe(false);
+  });
+
+  it("names the limits of a tool call and of an upload address", () => {
+    expect(limits(false)).toEqual({ files: 50, fileBytes: 512 * 1024, bundleBytes: 1024 * 1024 });
+    expect(limits(true)).toBe(LARGE);
+    expect(megabytes(512 * 1024)).toBe("512 KB");
+    expect(megabytes(2 * 1024 * 1024)).toBe("2 MB");
+  });
+
+  it("takes the version a sender says it read out of what it sent", () => {
+    expect(takeReplaces({ name: "Notes", replaces: 4 })).toEqual({
+      value: { name: "Notes" },
+      replaces: 4,
+    });
+    // Not a number: dropped, so the publish is judged as if it had said nothing.
+    expect(takeReplaces({ name: "Notes", replaces: "4" })).toEqual({ value: { name: "Notes" } });
+    expect(takeReplaces({ name: "Notes" })).toEqual({ value: { name: "Notes" } });
+    for (const other of [null, "text", [1], 3])
+      expect(takeReplaces(other)).toEqual({ value: other });
   });
 });

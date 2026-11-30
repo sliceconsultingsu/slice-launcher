@@ -1,36 +1,89 @@
 "use client";
-import { useEffect, useState } from "react";
-import { loadView } from "../membership/membership-client";
-import { AppGridView, visibleApps, type AppGridState } from "./app-grid-view";
-import { apps } from "./apps";
-import { memberTiles, toolsWaitingForOwner, waitingForOwner } from "./member-app-model";
+import { useCallback, useEffect, useState } from "react";
+import { startApp } from "../build/new-app";
+import type { View } from "../membership/contracts";
+import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
+import { AppGridView, type AppGridState } from "./app-grid-view";
+import { tilesFor, useAppPopup } from "./app-popup-state";
+import { toolsWaitingForAdmin, waitingForAdmin, workspaceUrl } from "./member-app-model";
 
-/** Loads what this person can open and shows those tiles. The server enforces access itself. */
+export { tilesFor } from "./app-popup-state";
+
+export type GridLoad =
+  { kind: "loading" } | { kind: "error" } | { kind: "join" } | { kind: "ready"; view: View };
+
+/** What the grid shows for a membership view. */
+export function gridState(load: GridLoad): AppGridState {
+  if (load.kind !== "ready") return load;
+  const { view } = load;
+  return {
+    kind: "ready",
+    apps: tilesFor(view),
+    waiting: waitingForAdmin(view.apps, view.me.owner),
+    toolsWaiting: toolsWaitingForAdmin(view.apps, view.me.owner),
+    canMake: view.appHost !== null,
+  };
+}
+
+/**
+ * Loads what this person can open, shows those tiles, opens an app's details or settings over
+ * them, and starts a new app from the plus button. The server enforces access itself.
+ */
 export function AppGrid() {
-  const [state, setState] = useState<AppGridState>({ kind: "loading" });
-  useEffect(() => {
-    let active = true;
-    loadView()
-      .then((view) => {
-        if (!active) return;
-        setState(
-          "needsEnrollment" in view
-            ? { kind: "join" }
-            : {
-                kind: "ready",
-                apps: visibleApps(apps, view.apps),
-                made: memberTiles(view.apps, view.appHost),
-                waiting: waitingForOwner(view.apps, view.me.owner),
-                toolsWaiting: toolsWaitingForOwner(view.apps, view.me.owner),
-              },
-        );
-      })
-      .catch(() => {
-        if (active) setState({ kind: "error" });
-      });
-    return () => {
-      active = false;
-    };
+  const [load, setLoad] = useState<GridLoad>({ kind: "loading" });
+  const [starting, setStarting] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  const reload = useCallback(async () => {
+    try {
+      const view = await loadView();
+      setLoad("needsEnrollment" in view ? { kind: "join" } : { kind: "ready", view });
+    } catch {
+      setLoad({ kind: "error" });
+    }
   }, []);
-  return <AppGridView state={state} />;
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const view = load.kind === "ready" ? load.view : null;
+  const popup = useAppPopup({
+    view,
+    onView: (next) => setLoad({ kind: "ready", view: next }),
+    reload: () => void reload(),
+  });
+
+  /** The plus button: this person's empty app if they have one, else a new one, then into it. */
+  const start = async () => {
+    if (!view || starting) return;
+    setStarting(true);
+    setProblem("");
+    try {
+      const id = await startApp(view, {
+        save: saveCommand,
+        load: loadView,
+        changed: (error) => error instanceof MembershipRequestError && error.changed,
+      });
+      // The button stays busy while the next page loads, so a second press cannot make a second
+      // app.
+      window.location.assign(workspaceUrl(id));
+    } catch (e) {
+      setProblem(e instanceof Error && e.message ? e.message : "A new app could not be started.");
+      setStarting(false);
+      void reload();
+    }
+  };
+
+  return (
+    <>
+      <AppGridView
+        state={gridState(load)}
+        onMenu={popup.open}
+        onNew={() => void start()}
+        starting={starting}
+        problem={problem}
+      />
+      {popup.element}
+    </>
+  );
 }

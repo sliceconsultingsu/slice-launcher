@@ -1,7 +1,7 @@
 // What a member's connected AI can do with member apps: create one, publish a version, and ask
 // where things stand. Every call starts from current membership, and every change goes through
 // the same commands and history as a change made in the launcher.
-import { settingsFor, managesApp } from "../membership/app-access";
+import { editsApp, managesApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type {
   AppToolDeclaration,
@@ -25,12 +25,25 @@ import {
 } from "./app-tools";
 import { setAsking } from "./asking";
 import type { AppCloud } from "./cloud";
-import type { AppFiles } from "./files";
+import { z } from "zod";
+import type { AppFiles, StoredFile } from "./files";
 import { readUpTo } from "./front-door";
 import { liveCommand } from "./live";
-import { LARGE, readBundle } from "./publish";
+import {
+  isText,
+  LARGE,
+  limits,
+  MAX_BUNDLE_BYTES,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  megabytes,
+  readBundle,
+  type Bundle,
+} from "./publish";
 import { memberAppDescriptor, memberApps, shownVersion, toolsApproved } from "./registry";
-import { APP_LIMIT } from "./rules";
+import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
+
+export { CREATES_PER_DAY };
 
 export type MemberAppsDeps = {
   repository: Repository;
@@ -69,9 +82,45 @@ const plainObject = (value: unknown): value is Record<string, unknown> =>
 
 /** How often one member can publish, and create apps. Every one adds a history entry. */
 export const PUBLISHES_PER_HOUR = 30;
-export const CREATES_PER_DAY = 10;
 
 const meta = () => ({ id: crypto.randomUUID(), now: new Date().toISOString() });
+
+/** An app's server code: what a person calls it, and where a version keeps it in the file store. */
+const SERVER_PATH = "worker.js";
+const SERVER_STORE = "__server/worker.js";
+const SERVER_TYPE = "text/javascript; charset=utf-8";
+
+/** The most text slice_app_files returns in one call, so an answer always fits. */
+export const MAX_READ_BYTES = 300_000;
+
+/** How many later versions are read to tell whether someone went back to an earlier one. */
+const WENT_BACK_SPAN = 50;
+
+/**
+ * The version an app's owners and editors are looking at: its preview, else what is live, else the
+ * latest one while it is offline. Null before the first publish.
+ */
+const current = (app: MemberApp) => shownVersion(app, true) ?? (app.latest > 0 ? app.latest : null);
+
+/** A version's files as a person meets them: its screens, then its server code if it has any. */
+const listing = (record: VersionRecord) => [
+  ...record.files.map((file) => ({ ...file, text: isText(file.type), server: false })),
+  ...(record.server
+    ? [{ path: SERVER_PATH, type: SERVER_TYPE, size: null, text: true, server: true }]
+    : []),
+];
+
+/** A member's name for the record of who published a version. */
+const nameOf = (state: State, memberId: string) =>
+  state.members.find((member) => member.id === memberId)?.name || "A former member";
+
+const editInput = z.strictObject({
+  base: z.number().int().positive(),
+  changes: z
+    .array(z.strictObject({ path: z.string().max(200), text: z.string() }))
+    .min(1)
+    .max(LARGE.files),
+});
 
 export class MemberApps {
   constructor(private deps: MemberAppsDeps) {}
@@ -120,7 +169,7 @@ export class MemberApps {
     );
   }
 
-  /** Reserves the ID and records the caller as the app's first manager. */
+  /** Reserves the ID and records the caller as the app's first owner. */
   async create(identity: Identity, input: { id: string; name: string; description: string }) {
     const state = await this.load(identity);
     await this.pace(state, identity, "memberapp.create", CREATES_PER_DAY, 86400_000);
@@ -135,19 +184,36 @@ export class MemberApps {
   }
 
   /**
-   * Publishes a version and puts it live. The files are stored before the change is saved, so a
-   * version is never live without its files. They are stored under a key unique to this publish:
-   * if the save is refused (someone else published first), these files are simply never served.
+   * Publishes a version and puts it live, or stores it as a preview. A version a person saved by
+   * hand in the app's workspace is never published over unseen: the caller says which version it has
+   * read (`replaces`), and anything else is refused with what to do.
    */
   async publish(
     identity: Identity,
     id: string,
     value: unknown,
-    options: { preview?: boolean; large?: boolean } = {},
+    options: { preview?: boolean; large?: boolean; replaces?: number } = {},
   ) {
-    const preview = options.preview === true;
     const bundle = readBundle(value, { server: this.serverEnabled, large: options.large });
-    const state = await this.load(identity);
+    return this.store(identity, id, bundle, {
+      preview: options.preview === true,
+      replaces: options.replaces,
+    });
+  }
+
+  /**
+   * Saves a version. The files are stored before the change is saved, so a version is never live
+   * without its files. They are stored under a key unique to this publish: if the save is
+   * refused (someone else published first), these files are simply never served.
+   */
+  private async store(
+    identity: Identity,
+    id: string,
+    bundle: Bundle,
+    options: { preview: boolean; replaces?: number; edit?: VersionRecord["edit"]; state?: State },
+  ) {
+    const { preview } = options;
+    const state = options.state ?? (await this.load(identity));
     await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
     const stamp = meta();
     const digest = await toolsDigest(bundle.tools);
@@ -168,10 +234,32 @@ export class MemberApps {
         },
         stamp,
       );
-    // Refuses anyone who does not run the app, and anything invalid, before Cloudflare is asked
+    // Refuses anyone who may not change the app, and anything invalid, before Cloudflare is asked
     // for anything.
     apply(null);
-    let database = this.find(state, id).database;
+    const before = this.find(state, id);
+    if (!options.edit) {
+      const shown = current(before);
+      const last = shown === null ? null : await this.deps.repository.version(id, shown);
+      if (last?.edit && options.replaces !== last.version)
+        throw new MembershipError(
+          409,
+          `Version ${last.version} of this app was changed by hand on Slice (${last.edit.paths.join(", ")}). Call slice_app_files to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+        );
+      // Someone went back to an earlier version on Slice, in the app's History. An AI that
+      // published a later one would otherwise publish over that choice without knowing it was
+      // made. A later version a person saved by hand and then put aside is no such choice.
+      if (shown !== null && shown < before.latest && options.replaces !== shown) {
+        const span = before.latest - shown;
+        const later = await this.deps.repository.versions(id, Math.min(span, WENT_BACK_SPAN));
+        if (span > WENT_BACK_SPAN || later.some((record) => !record.edit))
+          throw new MembershipError(
+            409,
+            `This app is showing version ${shown}, not the latest one published (version ${before.latest}): someone went back to it on Slice. Call slice_app_files to read version ${shown}, build on it, then publish again with "replaces": ${shown}.`,
+          );
+      }
+    }
+    let database = before.database;
     let server: VersionRecord["server"] = null;
     if (bundle.server !== null && this.deps.cloud) {
       // One database per app, made by its first version with server code. One Worker per
@@ -200,6 +288,7 @@ export class MemberApps {
         size: file.body.byteLength,
       })),
       ...(tools ? { tools: bundle.tools, toolsDigest: tools.digest } : {}),
+      ...(options.edit ? { edit: options.edit } : {}),
     };
     await this.deps.files.put(id, version.store, [
       ...bundle.files,
@@ -208,8 +297,8 @@ export class MemberApps {
         ? []
         : [
             {
-              path: "__server/worker.js",
-              type: "text/javascript; charset=utf-8",
+              path: SERVER_STORE,
+              type: SERVER_TYPE,
               body: new TextEncoder().encode(bundle.server),
             },
           ]),
@@ -229,8 +318,8 @@ export class MemberApps {
             toolsNote: preview
               ? "Only you, who published this preview, are offered its tools."
               : toolsApproved(app)
-                ? "The Slice owner already agreed to these tools, so the people this app is shared with are offered them."
-                : "Only you, who published this version, are offered its tools until a Slice owner agrees to them on the app's page. Changing a tool's name, description, input or power needs that OK again.",
+                ? "A Slice admin already agreed to these tools, so the people this app is shared with are offered them."
+                : "Only you, who published this version, are offered its tools until a Slice admin agrees to them on the app's page. Changing a tool's name, description, input or power needs that OK again.",
           }
         : {}),
     };
@@ -245,16 +334,17 @@ export class MemberApps {
    * or null with none. Used both to list tools and, with membership read again, to run one.
    *
    * Tools nobody has agreed to go only to the person who published them. That is the one
-   * relationship to an app nobody can put on someone else: a maker can name any member a manager,
-   * and owners run every app, so offering unread tools to "the people who run the app" would let
-   * a maker place their own words in front of anyone's AI, the owner's included. Everyone else
-   * gets the live version's tools, and only once an owner has agreed to exactly those.
+   * relationship to an app nobody can put on someone else: an owner can name any member an owner
+   * or an editor, and Slice's admins manage every app, so offering unread tools to "the app's
+   * owners and editors" would let a maker place their own words in front of anyone's AI, an
+   * admin's included. Everyone else gets the live version's tools, and only once a Slice admin
+   * has agreed to exactly those.
    */
   private async toolsOf(state: State, member: Member, app: MemberApp) {
     const permissions = effectivePermissions(state, member, [memberAppDescriptor(app)]);
     if (!permissions.includes(`app.${app.id}.open`)) return null;
-    const runs = managesApp(state, member, app.id);
-    // Someone who runs the app and published its preview is offered the preview's tools, as
+    const runs = editsApp(state, member, app.id);
+    // An owner or editor who published the app's preview is offered the preview's tools, as
     // they are shown its pages. A preview someone else published is not theirs to be handed.
     const shown = shownVersion(app, runs);
     const drafted = shown !== null && shown !== app.live ? await this.version(app.id, shown) : null;
@@ -264,7 +354,7 @@ export class MemberApps {
     const record = own ? drafted : await this.version(app.id, app.live!);
     if (!record?.server || !record.tools?.length) return null;
     const mine = record.publishedBy === member.id;
-    // The record is what an AI would be told, so the owner's OK is checked against it too.
+    // The record is what an AI would be told, so the admin's OK is checked against it too.
     if (!mine && !(toolsApproved(app) && record.toolsDigest === app.toolsApproved?.digest))
       return null;
     return {
@@ -272,7 +362,7 @@ export class MemberApps {
       server: record.server,
       runs,
       permissions,
-      // Someone who runs the app holds every power, including one only their preview declares.
+      // An owner or editor holds every power, including one only their preview declares.
       tools: record.tools.filter(
         (tool) =>
           (mine && runs) ||
@@ -304,7 +394,7 @@ export class MemberApps {
   }
 
   /**
-   * Runs one tool for this person. Membership, access to the app, the owner's OK and the power
+   * Runs one tool for this person. Membership, access to the app, the admin's OK and the power
    * are all worked out again here, so a change made since the tools were listed applies. The
    * call goes to the app's own server code at an address no browser can reach, with who is
    * asking set by the launcher. A refusal thrown here is worded for the AI.
@@ -384,15 +474,172 @@ export class MemberApps {
     throw failed();
   }
 
+  /** An app and the version its owners and editors are looking at, for one of them. */
+  private async opened(identity: Identity, id: string) {
+    const state = await this.load(identity);
+    const app = this.find(state, id);
+    if (!editsApp(state, authorizeMember(state, identity), id))
+      throw new MembershipError(403, "Only this app's owners and editors can see its files.");
+    const version = current(app);
+    const record = version === null ? null : await this.deps.repository.version(id, version);
+    return { state, app, record };
+  }
+
+  /** One stored file of a version, as it was published. */
+  private async body(record: VersionRecord, file: { path: string; server: boolean }) {
+    const stored = await this.deps.files.get(
+      record.appId,
+      record.store,
+      file.server ? SERVER_STORE : file.path,
+    );
+    if (!stored) throw new MembershipError(500, "This version's files could not be read.");
+    return new Uint8Array(stored.body);
+  }
+
+  /**
+   * The files of the version an app's owners and editors are looking at, and the text of the ones
+   * asked for: by path, or "changed" for those a person changed by hand since an AI last
+   * published. `most` is how many bytes of text one answer may carry.
+   */
+  async files(
+    identity: Identity,
+    id: string,
+    options: { paths?: readonly string[] | "changed"; most?: number } = {},
+  ) {
+    const { state, record } = await this.opened(identity, id);
+    if (!record)
+      return { id, version: null, byHand: false, changedByHand: [], files: [], contents: [] };
+    const files = listing(record);
+    const changedByHand = record.edit?.paths ?? [];
+    const contents: { path: string; text: string }[] = [];
+    let total = 0;
+    for (const path of new Set(options.paths === "changed" ? changedByHand : options.paths)) {
+      const file = files.find((item) => item.path === path);
+      if (!file?.text)
+        throw new MembershipError(404, `"${path.slice(0, 80)}" is not a text file in this app.`);
+      const body = await this.body(record, file);
+      total += body.byteLength;
+      if (total > (options.most ?? MAX_READ_BYTES))
+        throw new MembershipError(413, "That is too much to read at once. Ask for fewer files.");
+      contents.push({ path, text: new TextDecoder().decode(body) });
+    }
+    return {
+      id,
+      version: record.version,
+      at: record.at,
+      by: nameOf(state, record.publishedBy),
+      byHand: Boolean(record.edit),
+      changedByHand,
+      files: files.map(({ path, size, text }) => ({ path, size, text })),
+      contents,
+    };
+  }
+
+  /**
+   * Saves a person's own changes to an app's text files as a new preview: the version they were
+   * looking at, with those files replaced and nothing else touched. What is live stays live.
+   * Refused if the app has moved on since they opened it, so nothing is saved over unseen.
+   */
+  async edit(identity: Identity, id: string, value: unknown) {
+    const parsed = editInput.safeParse(value);
+    if (!parsed.success)
+      throw new MembershipError(
+        400,
+        "Send the version you started from and the files you changed.",
+      );
+    const { state, record } = await this.opened(identity, id);
+    if (!record)
+      throw new MembershipError(
+        409,
+        "Nothing has been published yet. Ask your AI for a first preview.",
+      );
+    if (parsed.data.base !== record.version)
+      throw new MembershipError(
+        409,
+        `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`,
+      );
+    if (record.server && !this.deps.cloud)
+      throw new MembershipError(
+        409,
+        "This app has server code, which is switched off just now, so it cannot be changed here.",
+      );
+    const files = listing(record);
+    const changes = new Map(parsed.data.changes.map((change) => [change.path, change.text]));
+    for (const path of changes.keys())
+      if (!files.find((file) => file.path === path)?.text)
+        throw new MembershipError(
+          400,
+          `"${path.slice(0, 80)}" is not a text file in this version. Ask your AI to add or rename files.`,
+        );
+    // A version that came through an upload address may be larger than a tool call allows; it
+    // keeps the limits it was published under.
+    const most = limits(
+      Math.max(
+        record.files.length / MAX_FILES,
+        record.files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
+        ...record.files.map((file) => file.size / MAX_FILE_BYTES),
+      ) > 1,
+    );
+    const bodies = await Promise.all(files.map((file) => this.body(record, file)));
+    const changed: string[] = [];
+    const screens: StoredFile[] = [];
+    let server: string | null = null;
+    let total = 0;
+    for (const [index, file] of files.entries()) {
+      const text = changes.get(file.path);
+      const body = text === undefined ? bodies[index] : new TextEncoder().encode(text);
+      if (text !== undefined && text !== new TextDecoder().decode(bodies[index]))
+        changed.push(file.path);
+      if (body.byteLength > most.fileBytes)
+        throw new MembershipError(
+          400,
+          `"${file.path}" is larger than ${megabytes(most.fileBytes)}.`,
+        );
+      total += body.byteLength;
+      if (file.server) server = new TextDecoder().decode(body);
+      else screens.push({ path: file.path, type: file.type, body });
+    }
+    if (changed.length === 0)
+      throw new MembershipError(400, "Nothing has changed since this version.");
+    if (total > most.bundleBytes)
+      throw new MembershipError(
+        400,
+        `The files add up to more than ${megabytes(most.bundleBytes)}.`,
+      );
+    return this.store(
+      identity,
+      id,
+      {
+        name: record.name,
+        description: record.description,
+        guide: record.guide,
+        powers: record.powers,
+        files: screens,
+        server,
+        // A change by hand is to the files. What the app offers a member's AI stays as it was,
+        // so it keeps the OK it had: the fingerprint is of these words, not of the files.
+        tools: record.tools ?? [],
+      },
+      {
+        preview: true,
+        state,
+        edit: {
+          base: record.version,
+          paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
+        },
+      },
+    );
+  }
+
   /**
    * A one-time address the member's AI can send the app's files to from a terminal, for an app
-   * too large for a tool call. Only for the people who run the app.
+   * too large for a tool call. Only for the app's owners and editors.
    */
   async upload(identity: Identity, id: string, options: { preview?: boolean } = {}) {
     const state = await this.load(identity);
     const app = this.find(state, id);
-    if (!managesApp(state, authorizeMember(state, identity), app.id))
-      throw new MembershipError(403, "Only the people who run this app can change it.");
+    if (!editsApp(state, authorizeMember(state, identity), app.id))
+      throw new MembershipError(403, "Only this app's owners and editors can change it.");
     if (!this.deps.startUpload)
       throw new MembershipError(503, "Upload addresses are not available just now.");
     const token = await this.deps.startUpload(identity, id, options.preview === true);
@@ -418,45 +665,48 @@ export class MemberApps {
     return this.summary(this.find(mutation.state, id));
   }
 
-  /** Where one app stands, for the people who run it. */
+  /** Where one app stands, for its owners and editors. */
   async status(identity: Identity, id: string) {
     const state = await this.load(identity);
     const app = this.find(state, id);
-    if (!managesApp(state, authorizeMember(state, identity), id))
-      throw new MembershipError(403, "Only the people who run this app can see its status.");
+    const member = authorizeMember(state, identity);
+    if (!editsApp(state, member, id))
+      throw new MembershipError(403, "Only this app's owners and editors can see its status.");
     const settings = settingsFor(state, id);
     const last = app.latest ? await this.deps.repository.version(id, app.latest) : null;
     return {
       ...this.summary(app),
+      yourRole: managesApp(state, member, id) ? "owner" : "editor",
       liveVersion: app.live,
       previewVersion: app.preview ?? null,
       latestVersion: app.latest,
       visibility: settings.visibility,
-      waitingForOwner: app.publicRequestedBy !== null,
+      waitingForAdmin: app.publicRequestedBy !== null,
       people: settings.people.length,
       // Until an owner agrees, an app's tools are offered only to the person who published them.
-      tools: app.tools ? { count: app.tools.count, approvedByOwner: toolsApproved(app) } : null,
+      tools: app.tools ? { count: app.tools.count, approvedByAdmin: toolsApproved(app) } : null,
       lastPublished: last
         ? {
             version: last.version,
             at: last.at,
-            by:
-              state.members.find((member) => member.id === last.publishedBy)?.name ||
-              "A former member",
+            by: nameOf(state, last.publishedBy),
           }
         : null,
     };
   }
 
-  /** The member apps the caller runs, and how many more they can create (null: no limit). */
+  /** The member apps the caller owns or edits, and how many more they can create (null: no limit). */
   async list(identity: Identity) {
     const state = await this.load(identity);
     const member = authorizeMember(state, identity);
     const existing = memberApps(state);
     return {
       apps: existing
-        .filter((app) => managesApp(state, member, app.id))
-        .map((app) => this.summary(app)),
+        .filter((app) => editsApp(state, member, app.id))
+        .map((app) => ({
+          ...this.summary(app),
+          yourRole: managesApp(state, member, app.id) ? "owner" : "editor",
+        })),
       canCreate: member.owner
         ? null
         : Math.max(0, APP_LIMIT - existing.filter((app) => app.createdBy === member.id).length),

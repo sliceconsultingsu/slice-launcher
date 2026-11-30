@@ -15,7 +15,7 @@ export function getAppUrl(app: Pick<AppDescriptor, "id">): string {
   return `/apps/${app.id}`;
 }
 
-/** The app's own page: its guide for everyone who can open it, its settings for who runs it. */
+/** The app's own page: its guide for everyone who can open it, its settings for its owners. */
 export function getAboutUrl(app: Pick<AppDescriptor, "id">): string {
   if (!idPattern.test(app.id)) throw new Error("Invalid application ID");
   return `/about/${app.id}`;

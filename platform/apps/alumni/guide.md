@@ -41,7 +41,7 @@ Admins see a fourth section, **Manage**. It counts the three jobs that keep the 
 
 ## Getting access
 
-You need an active Slice membership, and the app must be open to you: either it is public, or the people who run it have added you. If you cannot see **Alumni directory** on the launcher, ask the people who run it; a link to the app tells you who they are. Admin screens need **Manage alumni data and review proposed changes**, and running the refresh needs **Run the alumni refresh and file proposed changes**. The app's managers give those to named people on the app's page.
+You need an active Slice membership, and the app must be open to you: either it is public, or one of its owners has added you. If you cannot see **Alumni directory** on the launcher, ask its owners; a link to the app tells you who they are. Admin screens need **Manage alumni data and review proposed changes**, and running the refresh needs **Run the alumni refresh and file proposed changes**. The app's owners give those to named people in the app's Settings.
 
 ## Data and privacy
 

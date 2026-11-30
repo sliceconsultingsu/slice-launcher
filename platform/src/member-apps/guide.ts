@@ -271,7 +271,7 @@ export default {
         .bind(Number(one[1]))
         .first();
       if (!item) return json({ error: "That item is gone." }, 404);
-      // Only the person who added an item, or someone who runs the app, may remove it.
+      // Only the person who added an item, or an owner or editor of the app, may remove it.
       if (item.added_by !== me.id && !me.manager)
         return json({ error: "Only the person who added this can remove it." }, 403);
       await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(Number(one[1])).run();
@@ -355,7 +355,7 @@ An app with worker.js can offer tools: things the AI of the people it is shared 
 - "input" is a JSON Schema object: { "type": "object", "properties": { ... }, "required": [ ... ] }. Supported: type, description, enum, minimum, maximum, minLength, maxLength, properties, required, items, minItems, maxItems. The launcher checks each call against it and accepts only the fields it names.
 - The launcher offers each tool as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers as any request. Answer with a JSON object of up to ${MAX_TOOL_RESULT_BYTES / 1024} KB within ${TOOL_MILLISECONDS / 1000} seconds. To refuse, answer with a 4xx status and { "error": "..." }: the AI is shown those words.
 - No page can reach /__slice/tools/, so a request there is always a tool call. Decide in worker.js who may read or change what, exactly as for /api/, and use the same functions for both.
-- **A Slice owner has to agree first.** Until an owner approves the tools on the app's page in the launcher, only the person who published them is offered them, so the member can try them with you and nobody else can. Changing a tool's name, description, input or power needs the owner's OK again; changing worker.js or the screens does not. Settle the words with the member before they ask, and tell them this is how it works. You cannot approve tools for them.
+- **A Slice admin has to agree first.** Until a Slice admin approves the tools on the app's page in the launcher, only the person who published them is offered them, so the member can try them with you and nobody else can. Changing a tool's name, description, input or power needs a Slice admin's OK again; changing worker.js or the screens does not. Settle the words with the member before they ask, and tell them this is how it works. You cannot approve tools for them.
 
 `;
 
@@ -372,11 +372,11 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 1. **Ask what problem they are solving, and who will use it.** One question at a time. Find out what people need to see and do, and whether anything has to be saved or shared between people.
 2. **Say plainly what an app cannot do** before you build, if their idea needs it. See "What an app is" below.
 3. **Start with the smallest thing that helps.** One screen that does one job. Add to it after they have used it.
-4. **Create the app** with slice_app_create. Agree the ID with them first: it is permanent and becomes the app's address.
-5. **Publish a preview** with slice_app_publish and "preview": true. Give them the address and ask them to try it. Only the people who run the app see a preview.
-6. **Change it until they are happy**, publishing a new preview each time.
-7. **Publish it for real** by publishing again without "preview", or have them choose "Make it live" on the app's page.
-8. **Tell them how to share it.** In the launcher, the app's tile has a Details button. On that page they add people by name, give extra powers, and add another manager. To show it to every member they choose Public and save; the Slice owner is asked and it stays Private until they agree. You cannot share the app for them.
+4. **Create the app** with slice_app_create. Agree the ID with them first: it is permanent and becomes the app's address. If they started the app on Slice with the launcher's plus button, their message gives its app ID: it already exists, so do not create another; publish to that ID and give it the name you agreed with them.
+5. **Publish a preview** with slice_app_publish and "preview": true. Give them the address and ask them to try it. Opening the app from Slice's launcher shows them the preview with the button that makes it live. Only the app's owners and editors see a preview.
+6. **Change it until they are happy**, publishing a new preview each time. Slice shows them the app, with its code a click away under Code, and they can change text files there themselves: a wording, a colour, a number. Each change they save is a new preview. Before you change an app you did not publish in this conversation, call slice_app_files: it tells you whether they changed anything by hand and returns those files. Build on their version, and send its number as "replaces" when you publish. A publish over a hand change you have not read is refused.
+7. **Publish it for real** by publishing again without "preview", or have them choose "Make it live" in the app's view on Slice. If they are an editor of someone else's app and nothing is live yet, only an owner can do this: publish a preview and tell them to ask an owner.
+8. **Tell them how to share it.** An owner chooses Share in the app's view, or Settings behind the three dots on its tile. There they add people by name and choose what each one is: a viewer opens the app, an editor can also change it and choose which version is live, and an owner can also share it, take it offline and delete it. To show it to every member they choose Public and save; a Slice admin is asked and it stays Private until they agree. You cannot share the app for them.
 9. **Write the guide** you send with each publish for the people the app will be shared with: what it is for and how to use it, in plain words.
 
 ## What an app is
@@ -384,8 +384,8 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 - Screens: HTML, CSS, JavaScript, images and fonts, with index.html as the first screen. No build step.
 - ${data}
 - Pages can load, call and post only to the app's own address. Nothing from other sites works: no CDN scripts, web fonts, outside images or outside APIs. Put everything in the app's files.
-- Only signed-in Slice members the app is shared with can open it. A page can fetch "/__slice/me" for { id, name, manager, preview, powers }. An app is never told an email address.
-- "powers" are extra abilities the member can give to named people on the app's page. Name them in the publish; read them from /__slice/me${server ? " or X-Slice-Powers" : ""}.
+- Only signed-in Slice members the app is shared with can open it. A page can fetch "/__slice/me" for { id, name, manager, preview, powers }; "manager" is true for the app's owners and editors. An app is never told an email address.
+- "powers" are extra abilities an owner can give to named viewers in the app's Settings; owners and editors hold them all. Name them in the publish; read them from /__slice/me${server ? " or X-Slice-Powers" : ""}.
 - Put text people typed onto the page with textContent, never innerHTML.
 
 ## Limits
@@ -410,7 +410,7 @@ ${server ? TOOLS_SECTION : ""}## The starter app
 
 ## If something is refused
 
-The launcher's refusals say what is wrong in a sentence. Fix that and try again; do not work around it. If the member needs something an app cannot do, tell them and suggest they ask the Slice owner.`;
+The launcher's refusals say what is wrong in a sentence. Fix that and try again; do not work around it. If the member needs something an app cannot do, tell them and suggest they ask a Slice admin.`;
 }
 
 export interface BuilderGuide {

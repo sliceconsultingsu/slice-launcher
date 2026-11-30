@@ -1,6 +1,6 @@
 "use client";
 // The launcher's page for an app a member made (docs/member-apps.md): the same page every app
-// has, plus, for the people who run it, its versions and the ways to take it offline or delete it.
+// has, plus, for its owners, where it stands and the ways to take it offline or delete it.
 import { useCallback, useEffect, useState } from "react";
 import Markdown from "react-markdown";
 import type { AppView, Command, View } from "../membership/contracts";
@@ -12,11 +12,11 @@ import {
 } from "../membership/membership-client";
 import { SignInCard } from "../membership/sign-in-card";
 import { AboutContent } from "./about-view";
-import { memberAppUrl, memberLauncherApp, publicRule } from "./member-app-model";
+import { memberAppUrl, memberLauncherApp, publicRule, workspaceUrl } from "./member-app-model";
 
 export type MemberAppInfo = {
   guide: string;
-  versions?: { version: number; at: string; by: string }[];
+  versions?: { version: number; at: string; by: string; byHand?: boolean }[];
   /** The tools the live version offers to a member's AI (src/member-apps/info.ts). */
   tools?: {
     list: {
@@ -37,29 +37,28 @@ export type MemberAboutLoad =
   /** `info` is null when the membership view does not mention the app. */
   | { kind: "loaded"; view: View | NeedsProfile; info: MemberAppInfo | null };
 
-const day = (at: string) =>
-  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
 /**
- * The tools an app offers to a member's AI, and where they stand. The people who run the app see
- * each tool as an AI is told of it; an owner can agree to them, or take that back.
+ * The tools an app offers to a member's AI, and where they stand. The app's owners and editors
+ * see each tool as an AI is told of it; a Slice admin can agree to them, or take that back.
  */
 function MemberAppTools({
   told,
   info,
-  owner,
+  admin,
   save,
   busy,
 }: {
   told: AppView;
   info: MemberAppInfo;
-  owner: boolean;
+  /** Whether the person looking is a Slice admin, who is the one that approves tools. */
+  admin: boolean;
   save: (command: Command) => void;
   busy: boolean;
 }) {
   const tools = info.tools;
   if (!tools || tools.list.length === 0) return null;
-  const manages = told.canManage && tools.digest !== undefined;
+  // An editor is told where the tools stand, as an owner is; only what they may do differs.
+  const manages = told.canEdit && tools.digest !== undefined;
   const approve = (digest: string | null) =>
     save({ type: "memberapp.tools", id: told.id, approve: digest });
   const Heading = manages ? "h3" : "h2";
@@ -73,24 +72,24 @@ function MemberAppTools({
         </p>
       ) : tools.approved ? (
         <p>
-          A Slice owner approved these tools. The AI of everyone this app is shared with is offered
-          them. Changing a tool&apos;s name, description, input or power needs an owner&apos;s OK
-          again.
+          A Slice admin approved these tools. The AI of everyone this app is shared with is offered
+          them. Changing a tool&apos;s name, description, input or power needs a Slice admin&apos;s
+          OK again.
         </p>
       ) : (
         <div className="notice">
           <p>
-            <strong>Waiting for a Slice owner&apos;s OK.</strong> Until then only the person who
+            <strong>Waiting for a Slice admin&apos;s OK.</strong> Until then only the person who
             published these tools is offered them.
           </p>
-          {owner ? (
+          {admin ? (
             <p>
               Each description below was written by the app&apos;s maker and will be read by other
               members&apos; AI, which also holds their other Slice tools. Approve only if each one
               says what its tool does and nothing else.
             </p>
           ) : (
-            <p>Ask a Slice owner to open this page and approve them.</p>
+            <p>Ask a Slice admin to open this page and approve them.</p>
           )}
         </div>
       )}
@@ -113,7 +112,7 @@ function MemberAppTools({
           </li>
         ))}
       </ul>
-      {manages && owner && !tools.approved && (
+      {manages && admin && !tools.approved && (
         <button
           className="primary-button"
           type="button"
@@ -123,7 +122,7 @@ function MemberAppTools({
           Approve these tools
         </button>
       )}
-      {manages && owner && tools.approved && (
+      {manages && admin && tools.approved && (
         <button
           className="secondary-button"
           type="button"
@@ -137,16 +136,14 @@ function MemberAppTools({
   );
 }
 
-/** Versions, and the ways to take the app offline, put a version live, or delete it. */
-function MemberAppPanel({
+/** Where the app stands, and the ways to take it offline or delete it. For its owners. */
+export function MemberAppPanel({
   told,
-  info,
   address,
   save,
   busy,
 }: {
   told: AppView;
-  info: MemberAppInfo;
   address: string | null;
   save: (command: Command) => void;
   busy: boolean;
@@ -154,10 +151,9 @@ function MemberAppPanel({
   const [deleting, setDeleting] = useState(false);
   const manage = told.member?.manage;
   if (!manage) return null;
-  const live = (version: number | null) => save({ type: "memberapp.live", id: told.id, version });
   return (
     <div className="member-panel">
-      <h3>Versions</h3>
+      <h3>Live or offline</h3>
       {manage.latest === 0 ? (
         <p>
           Nothing has been published yet. Ask your AI to publish it; it uses the{" "}
@@ -165,30 +161,6 @@ function MemberAppPanel({
         </p>
       ) : (
         <>
-          {manage.preview !== null && (
-            <div className="notice">
-              <p>
-                Version {manage.preview} is a preview. Only the people who run this app see it
-                {address && (
-                  <>
-                    {" at "}
-                    <a href={address}>{address}</a>
-                  </>
-                )}
-                ; everyone else sees{" "}
-                {manage.liveVersion === null ? "nothing yet" : "the live version"}. Its server code,
-                if it has any, works on the app&apos;s real data.
-              </p>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={busy}
-                onClick={() => save({ type: "memberapp.preview", id: told.id, version: null })}
-              >
-                Discard preview
-              </button>
-            </div>
-          )}
           <p>
             {manage.liveVersion === null
               ? manage.preview === null
@@ -203,33 +175,22 @@ function MemberAppPanel({
             )}
             {manage.liveVersion !== null && "."}
           </p>
-          <ul className="manage-list">
-            {(info.versions ?? []).map((item) => (
-              <li key={item.version}>
-                <span>
-                  Version {item.version} · {day(item.at)} · {item.by}
-                  {item.version === manage.liveVersion && " · Live"}
-                  {item.version === manage.preview && " · Preview"}
-                </span>
-                {item.version !== manage.liveVersion && (
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => live(item.version)}
-                  >
-                    Make version {item.version} live
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          {manage.preview !== null && (
+            <p>
+              Version {manage.preview} is being shown to this app&apos;s owners and editors in place
+              of it. Its server code, if it has any, works on the app&apos;s real data.
+            </p>
+          )}
+          <p className="field-note">
+            Every version is kept. To look at one or bring it back, choose <strong>History</strong>{" "}
+            in <a href={workspaceUrl(told.id)}>the app&apos;s view</a>.
+          </p>
           {manage.liveVersion !== null && (
             <button
               className="secondary-button"
               type="button"
               disabled={busy}
-              onClick={() => live(null)}
+              onClick={() => save({ type: "memberapp.live", id: told.id, version: null })}
             >
               Take offline
             </button>
@@ -342,7 +303,7 @@ export function MemberAboutContent({
       </>
     );
   const offline = !told.member?.live;
-  // The people who run the app can open its preview even while nothing is live.
+  // The app's owners and editors can open its preview even while nothing is live.
   const openable = !offline || (told.member?.manage?.preview ?? null) !== null;
   const address = memberAppUrl(appId, view.appHost);
   return (
@@ -360,23 +321,23 @@ export function MemberAboutContent({
       guide={
         <>
           <h1>{app.name}</h1>
-          {offline && !told.canManage ? (
-            <p>This app is offline. Ask the people who run it when it will be back.</p>
+          {offline && !told.canEdit ? (
+            <p>This app is offline. Ask its owners when it will be back.</p>
           ) : (
             <>
               {/* Raw HTML is never rendered; react-markdown also strips unsafe link protocols. */}
               <Markdown skipHtml>{info.guide}</Markdown>
-              {/* The people who run the app see its tools with the rest of what they manage. */}
+              {/* The app's owners see its tools with the rest of what they manage. */}
               {!told.canManage && (
-                <MemberAppTools told={told} info={info} owner={false} save={save} busy={busy} />
+                <MemberAppTools told={told} info={info} admin={false} save={save} busy={busy} />
               )}
             </>
           )}
         </>
       }
     >
-      <MemberAppTools told={told} info={info} owner={view.me.owner} save={save} busy={busy} />
-      <MemberAppPanel told={told} info={info} address={address} save={save} busy={busy} />
+      <MemberAppTools told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );
 }

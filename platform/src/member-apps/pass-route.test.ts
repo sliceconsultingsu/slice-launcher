@@ -197,6 +197,32 @@ describe("carrying a signed-in person to a member app", () => {
     expect(where(await ask("max", "?app=notes"))).toBe("/about/notes");
   });
 
+  it("gives an editor a pass to that preview too, and a viewer none", async () => {
+    const { save } = await setup();
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
+    await save("ana-sub", {
+      type: "memberapp.publish",
+      id: "notes",
+      name: "Notes",
+      description: "Shared notes.",
+      powers: [],
+      preview: true,
+    });
+    const share = (editors: string[], people: string[]) =>
+      save("ana-sub", {
+        type: "app.update",
+        id: "notes",
+        visibility: "private",
+        managers: ["ana-member"],
+        editors,
+        people: people.map((memberId) => ({ memberId, powers: [] })),
+      });
+    await share(["max-member"], []);
+    expect(where(await ask("max", "?app=notes"))).toContain("https://notes.slice.example/");
+    await share([], ["max-member"]);
+    expect(where(await ask("max", "?app=notes"))).toBe("/about/notes");
+  });
+
   it.each(["?app=nowhere", "?app=alumni", "?app=Notes", "?app=", "?", "?app=../notes"])(
     "answers 404 for %j",
     async (query) => {

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { PrivateBadge, WorkInProgressBadge } from "@slice/ui";
-import type { Command, View } from "../membership/contracts";
+import type { AppSettings, Command, View } from "../membership/contracts";
 import {
   loadView,
   MembershipRequestError,
@@ -24,7 +24,68 @@ const names = (list: string[]) =>
   new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
 
 /**
- * One app's page: its guide for everyone who can open it and, for the people who run it, its
+ * An app's settings form with what the last save said, for its owners. Used on the
+ * app's page and in the launcher's Settings pop-up.
+ */
+export function ManageBody({
+  app,
+  view,
+  settings,
+  save,
+  reload,
+  busy = false,
+  notice = "",
+  error = "",
+  publicRule,
+  publicRequestedBy,
+  children,
+}: {
+  app: LauncherApp;
+  view: View;
+  settings: AppSettings;
+  save: (command: Command) => void;
+  reload: () => void;
+  busy?: boolean;
+  notice?: string;
+  error?: string;
+  publicRule?: PublicRule;
+  publicRequestedBy?: string | null;
+  /** More for the app's owners, below its settings. */
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <div className="notice error-notice" role="alert">
+          <p>{error}</p>
+          <button className="secondary-button" type="button" onClick={reload}>
+            Reload
+          </button>
+        </div>
+      )}
+      <AppManage
+        // A save or reload brings a new revision; start the form again from what is saved.
+        key={view.revision}
+        app={app}
+        view={view}
+        settings={settings}
+        save={save}
+        busy={busy}
+        publicRule={publicRule}
+        publicRequestedBy={publicRequestedBy}
+      />
+      {children}
+    </>
+  );
+}
+
+/**
+ * One app's page: its guide for everyone who can open it and, for its owners, its
  * settings. What is shown follows the membership view; the server enforces access on its own.
  */
 export function AboutContent({
@@ -54,7 +115,7 @@ export function AboutContent({
   /** For a member app: what saving as Public does, and whose request is waiting. */
   publicRule?: PublicRule;
   publicRequestedBy?: string | null;
-  /** More for the people who run the app, below its settings. */
+  /** More for the app's owners, below its settings. */
   children?: ReactNode;
 }) {
   const state = load.kind === "loaded" ? aboutState(load.view, app.id) : null;
@@ -101,7 +162,7 @@ export function AboutContent({
         <section className="account-card">
           <h1>{app.name}</h1>
           <p>This app is private.</p>
-          <p>Ask {state.managers.length ? names(state.managers) : "the Slice owner"} for access.</p>
+          <p>Ask {state.managers.length ? names(state.managers) : "a Slice admin"} for access.</p>
         </section>
       )}
       {open && (
@@ -109,37 +170,28 @@ export function AboutContent({
           <p className="about-summary">
             {open.visibility === "public" ? "Public" : "Private"}
             {" · "}
-            Run by {open.managers.length ? names(open.managers) : "the Slice owner"}
+            {open.managers.length
+              ? `Owned by ${names(open.managers)}`
+              : "Managed by Slice's admins"}
           </p>
           <article className="guide-content">{guide}</article>
           {open.canManage && open.settings && view && (
             <section className="account-card about-manage" aria-labelledby="manage-title">
               <h2 id="manage-title">Manage this app</h2>
-              {notice && (
-                <p className="notice" role="status">
-                  {notice}
-                </p>
-              )}
-              {error && (
-                <div className="notice error-notice" role="alert">
-                  <p>{error}</p>
-                  <button className="secondary-button" type="button" onClick={reload}>
-                    Reload
-                  </button>
-                </div>
-              )}
-              <AppManage
-                // A save or reload brings a new revision; start the form again from what is saved.
-                key={view.revision}
+              <ManageBody
                 app={app}
                 view={view}
                 settings={open.settings}
                 save={save}
+                reload={reload}
                 busy={busy}
+                notice={notice}
+                error={error}
                 publicRule={publicRule}
                 publicRequestedBy={publicRequestedBy}
-              />
-              {children}
+              >
+                {children}
+              </ManageBody>
             </section>
           )}
         </>

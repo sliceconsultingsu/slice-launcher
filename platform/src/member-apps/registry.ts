@@ -1,5 +1,5 @@
 // Member apps beside the built-in catalog. Both kinds are described the same way, so who can
-// open an app and who runs it are worked out by the same rules (membership/app-access.ts).
+// open an app, who edits it and who owns it are worked out by the same rules (membership/app-access.ts).
 import { apps } from "../lib/apps";
 import type { MemberApp, State } from "../membership/contracts";
 import type { AppDescriptor } from "../platform/contracts";
@@ -18,7 +18,7 @@ export function memberAppDescriptor(app: MemberApp): AppDescriptor {
 export const memberApps = (state: State) => state.memberApps.filter((app) => !app.deletedAt);
 
 /**
- * The version of an app this person is shown. The people who run it get its preview when there
+ * The version of an app this person is shown. Its owners and editors get its preview when there
  * is one; everyone else gets what is live. Null: nothing for them to open.
  */
 export function shownVersion(app: MemberApp, runs: boolean): number | null {
@@ -27,8 +27,8 @@ export function shownVersion(app: MemberApp, runs: boolean): number | null {
 }
 
 /**
- * Whether an owner has agreed to the tools the live version offers. Until then they are offered
- * only to the app's own managers (src/member-apps/app-tools.ts).
+ * Whether a Slice admin has agreed to the tools the live version offers. Until then they are
+ * offered only to the person who published them (src/member-apps/service.ts).
  */
 export function toolsApproved(app: MemberApp): boolean {
   return Boolean(app.tools && app.toolsApproved?.digest === app.tools.digest);

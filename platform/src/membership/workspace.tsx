@@ -204,7 +204,7 @@ export function MembershipWorkspace() {
                 </span>
                 <p className="field-note">
                   {view.me.owner && view.me.status === "active"
-                    ? "As an owner, you have full administrative access, regardless of your base access level."
+                    ? "As a Slice admin, you have full access, regardless of your base access level."
                     : "Your access comes from your assigned level and any individual permissions."}
                 </p>
                 <form method="post" action="/api/auth/logout">
@@ -224,9 +224,7 @@ export function MembershipWorkspace() {
                   </p>
                 )}
                 {view.me.status === "suspended" && (
-                  <p className="notice">
-                    Your access has been suspended. Contact an organization owner.
-                  </p>
+                  <p className="notice">Your access has been suspended. Contact a Slice admin.</p>
                 )}
                 <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
                 {view.me.status === "active" && <ConnectedApps />}

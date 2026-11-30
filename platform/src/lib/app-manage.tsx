@@ -1,19 +1,21 @@
 "use client";
 import { useState, type FormEvent } from "react";
-import type { AppSettings, Command, View } from "../membership/contracts";
+import type { AppRole, AppSettings, Command, View } from "../membership/contracts";
 import {
-  addManager,
   addPerson,
   candidates,
   confirmsPublic,
   displayName,
   extraPowers,
+  named,
   publicConfirmation,
-  removeManager,
   removePerson,
+  ROLES,
   setPower,
+  setRole,
   startingDraft,
   toCommand,
+  type Draft,
 } from "./app-manage-model";
 import type { LauncherApp } from "./apps";
 import { publicNote, type PublicRule } from "./member-app-model";
@@ -60,8 +62,9 @@ function AddMember({
 }
 
 /**
- * The settings of one app, for the people who run it: who can open it, who holds its extra
- * powers and who manages it. Nothing is saved until Save changes; the server checks the save.
+ * The settings of one app, for its owners: who can open it, and what each named person is on it
+ * (a viewer, an editor or an owner). Nothing is saved until Save changes; the server checks the
+ * save.
  */
 export function AppManage({
   app,
@@ -77,9 +80,9 @@ export function AppManage({
   settings: AppSettings;
   save: (command: Command) => void;
   busy: boolean;
-  /** What saving as Public does; member apps need an owner's OK once (docs/member-apps.md). */
+  /** What saving as Public does; member apps need a Slice admin's OK once (docs/member-apps.md). */
   publicRule?: PublicRule;
-  /** The name of the manager whose request to make it Public is waiting, if any. */
+  /** The name of the owner whose request to make it Public is waiting, if any. */
   publicRequestedBy?: string | null;
 }) {
   const [draft, setDraft] = useState(() =>
@@ -89,7 +92,18 @@ export function AppManage({
   const powers = extraPowers(app);
   const isPublic = draft.visibility === "public";
   const steppingDown = !view.me.owner && !draft.managers.includes(view.me.id);
-  const edit = (next: AppSettings) => {
+  // An editor changes an app's code, and only an app a member made has code to change on Slice.
+  const made = view.apps.some((item) => item.id === app.id && item.member);
+  const roles = ROLES.filter((role) => made || role.id !== "editor");
+  // By name, so a row keeps its place when its role changes.
+  const people = named(draft)
+    .map((person) => ({ ...person, name: displayName(view, person.memberId) }))
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "en", { sensitivity: "base" }) ||
+        a.memberId.localeCompare(b.memberId),
+    );
+  const edit = (next: Draft) => {
     setDraft(next);
     setConfirming(false);
   };
@@ -138,21 +152,36 @@ export function AppManage({
           <h3>People</h3>
           <p className="field-note">
             {isPublic
-              ? powers.length
-                ? "Everyone can open this app. Add someone here to give them an extra power."
-                : "Everyone can open this app."
-              : "Only these people, and the app's managers, can open this app."}
+              ? `Everyone can open this app. Add someone here to make them ${made ? "an editor or an owner" : "an owner"}${powers.length ? ", or to give them an extra power" : ""}.`
+              : "Only these people can open this app."}
           </p>
-          {draft.people.length === 0 ? (
-            <p className="field-note">No one has been added.</p>
+          {people.length === 0 ? (
+            <p className="field-note">
+              No one has been added. Slice&apos;s admins manage this app.
+            </p>
           ) : (
             <ul className="manage-list">
-              {draft.people.map((person) => {
-                const name = displayName(view, person.memberId);
-                return (
-                  <li key={person.memberId}>
-                    <span className="manage-name">{name}</span>
-                    {powers.map((power) => (
+              {people.map((person) => (
+                <li key={person.memberId}>
+                  <span className="manage-name">{person.name}</span>
+                  <label className="manage-role">
+                    <span className="sr-only">Role for {person.name}</span>
+                    <select
+                      value={person.role}
+                      onChange={(event) =>
+                        edit(setRole(draft, person.memberId, event.target.value as AppRole))
+                      }
+                    >
+                      {roles.map((role) => (
+                        <option key={role.id} value={role.id}>
+                          {role.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {/* An owner or editor holds every power, so there is nothing to tick. */}
+                  {person.role === "viewer" &&
+                    powers.map((power) => (
                       <label className="check-label" key={power.id}>
                         <input
                           type="checkbox"
@@ -163,20 +192,19 @@ export function AppManage({
                         />
                         <span>
                           {power.label}
-                          <span className="sr-only"> for {name}</span>
+                          <span className="sr-only"> for {person.name}</span>
                         </span>
                       </label>
                     ))}
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => edit(removePerson(draft, person.memberId))}
-                    >
-                      Remove<span className="sr-only"> {name} from people</span>
-                    </button>
-                  </li>
-                );
-              })}
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => edit(removePerson(draft, person.memberId))}
+                  >
+                    Remove<span className="sr-only"> {person.name}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
           <AddMember
@@ -184,47 +212,39 @@ export function AppManage({
             action="Add person"
             options={candidates(
               view,
-              draft.people.map((person) => person.memberId),
+              people.map((person) => person.memberId),
             )}
             add={(memberId) => edit(addPerson(draft, memberId))}
           />
-        </div>
-        <div className="manage-group">
-          <h3>Managers</h3>
-          <p className="field-note">
-            Managers can change these settings and hold all of this app&apos;s powers. The Slice
-            owner can always manage every app.
-          </p>
-          {draft.managers.length === 0 ? (
-            <p className="field-note">No managers yet. The Slice owner runs this app.</p>
-          ) : (
-            <ul className="manage-list">
-              {draft.managers.map((memberId) => {
-                const name = displayName(view, memberId);
-                return (
-                  <li key={memberId}>
-                    <span className="manage-name">{name}</span>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => edit(removeManager(draft, memberId))}
-                    >
-                      Remove<span className="sr-only"> {name} from managers</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          <dl className="manage-roles">
+            <div>
+              <dt>Viewer</dt>
+              <dd>Opens the app.</dd>
+            </div>
+            {made && (
+              <div>
+                <dt>Editor</dt>
+                <dd>
+                  Also changes its code and chooses which version is live. An editor can see and
+                  change everything the app has saved.
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>Owner</dt>
+              <dd>
+                Also changes these settings
+                {made ? ", takes the app offline and deletes it" : ""}. Slice&apos;s admins can do
+                this on every app.
+              </dd>
+            </div>
+          </dl>
+          {people.length > 0 && draft.managers.length === 0 && (
+            <p className="field-note">No owner is listed. Slice&apos;s admins manage this app.</p>
           )}
-          <AddMember
-            label="Add a manager"
-            action="Add manager"
-            options={candidates(view, draft.managers)}
-            add={(memberId) => edit(addManager(draft, memberId))}
-          />
           {steppingDown && (
             <p className="notice">
-              You are not listed as a manager. After you save, you will no longer be able to change
+              You are not listed as an owner. After you save, you will no longer be able to change
               these settings.
             </p>
           )}

@@ -16,16 +16,20 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   id,
   canOpen: false,
   canManage: false,
+  canEdit: overrides.canManage ?? false,
+  role: null,
   visibility: "private",
   managers: [],
   ...overrides,
 });
 const catalog = [app("alumni"), app("notes"), app("ledger")];
-const render = (state: Parameters<typeof AppGridView>[0]["state"]) =>
-  renderToStaticMarkup(createElement(AppGridView, { state }));
+const render = (
+  state: Parameters<typeof AppGridView>[0]["state"],
+  props: Partial<Parameters<typeof AppGridView>[0]> = {},
+) => renderToStaticMarkup(createElement(AppGridView, { state, ...props }));
 
 describe("which tiles a person sees", () => {
-  it("keeps the apps they can open or run, in catalog order, and hides the rest", () => {
+  it("keeps the apps they can open or run and hides the rest", () => {
     const shown = visibleApps(catalog, [
       told("ledger", { canOpen: true, visibility: "public" }),
       told("alumni", { canManage: true }),
@@ -33,6 +37,9 @@ describe("which tiles a person sees", () => {
     ]);
     expect(shown.map((entry) => entry.app.id)).toEqual(["alumni", "ledger"]);
     expect(shown.map((entry) => entry.isPrivate)).toEqual([true, false]);
+    expect(shown.map((entry) => entry.canManage)).toEqual([true, false]);
+    // Built-in apps are the firm's apps, whoever runs them.
+    expect(shown.map((entry) => entry.section)).toEqual(["firmwide", "firmwide"]);
   });
 
   it("shows nothing for an app the membership view did not mention", () => {
@@ -41,19 +48,143 @@ describe("which tiles a person sees", () => {
 });
 
 describe("the launcher grid", () => {
-  it("links each tile to the app and to its page", () => {
+  it("makes each card one link to its app, under the Apps heading", () => {
     const html = render({
       kind: "ready",
       apps: visibleApps(catalog, [told("alumni", { canOpen: true })]),
     });
-    expect(html).toContain('href="/apps/alumni"');
-    expect(html).toContain('href="/about/alumni"');
+    expect(html).toContain('<h2 id="apps-firmwide" class="grid-heading">Apps</h2>');
+    expect(html.match(/href="\/apps\/alumni"/g)).toHaveLength(1);
+    expect(html).toContain(">alumni app</a></h3>");
+    expect(html).not.toContain("/about/alumni");
     expect(html).toContain("Private");
     expect(html).not.toContain("notes app");
   });
 
+  it("lists each shelf in alphabetical order, whatever order the apps arrived in", () => {
+    const tiles = visibleApps(catalog, [
+      told("notes", { canOpen: true }),
+      told("ledger", { canOpen: true }),
+      told("alumni", { canOpen: true }),
+    ]);
+    const html = render({ kind: "ready", apps: tiles });
+    const at = (name: string) => html.indexOf(`>${name} app</a>`);
+    expect(at("alumni")).toBeGreaterThan(-1);
+    expect(at("alumni")).toBeLessThan(at("ledger"));
+    expect(at("ledger")).toBeLessThan(at("notes"));
+  });
+
+  it("has a labelled search box above the apps", () => {
+    const html = render({ kind: "ready", apps: [] });
+    expect(html).toContain('<span class="sr-only">Search apps</span>');
+    expect(html).toContain('type="search"');
+  });
+
+  it("narrows the apps to a search and says how many it found", () => {
+    const tiles = visibleApps(catalog, [
+      told("alumni", { canOpen: true }),
+      told("ledger", { canOpen: true }),
+    ]);
+    const html = renderToStaticMarkup(
+      createElement(AppGridView, { state: { kind: "ready", apps: tiles }, startingQuery: "LEDG" }),
+    );
+    expect(html).toContain("ledger app");
+    expect(html).not.toContain("alumni app");
+    expect(html).toContain("1 app matches.");
+  });
+
+  it("says so when a search finds nothing, without hiding the search box", () => {
+    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const html = renderToStaticMarkup(
+      createElement(AppGridView, { state: { kind: "ready", apps: tiles }, startingQuery: "zzz" }),
+    );
+    expect(html).toContain("No apps match “zzz”. Try another word.");
+    expect(html).toContain("0 apps match.");
+    expect(html).toContain('type="search"');
+    expect(html).not.toContain("grid-heading");
+  });
+
+  it("gives a card its three dots only when there is something for them to open", () => {
+    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const without = render({ kind: "ready", apps: tiles });
+    expect(without).not.toContain("More for");
+    const withMenu = renderToStaticMarkup(
+      createElement(AppGridView, { state: { kind: "ready", apps: tiles }, onMenu: () => {} }),
+    );
+    expect(withMenu).toContain('aria-label="More for alumni app"');
+    expect(withMenu).toContain('aria-expanded="false"');
+  });
+
   it("tells someone with no apps that none have been shared yet", () => {
     expect(render({ kind: "ready", apps: [] })).toContain("No apps have been shared with you yet.");
+  });
+
+  it("offers a plus button for a new app, beside the search and when there are no apps", () => {
+    const plus = 'type="button" aria-label="New app" title="New app">';
+    const onNew = () => {};
+    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const some = render({ kind: "ready", apps: tiles, canMake: true }, { onNew });
+    expect(some).toContain(plus);
+    // It starts the app where the person is; it is not a link to another page.
+    expect(some).not.toContain('href="/build"');
+    const empty = render({ kind: "ready", apps: [], canMake: true }, { onNew });
+    expect(empty).toContain("No apps have been shared with you yet.");
+    expect(empty).toContain("Use the plus button to make one.");
+    expect(empty).toContain(plus);
+    // A page that cannot start an app does not offer to.
+    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("New app");
+  });
+
+  it("says a new app is being started, and holds the button until it is", () => {
+    const html = render(
+      { kind: "ready", apps: [], canMake: true },
+      { onNew: () => {}, starting: true },
+    );
+    expect(html).toContain('title="New app" disabled="">');
+    expect(html).toContain('<p role="status">Starting a new app…</p>');
+  });
+
+  it("says why a new app could not be started, where a screen reader hears it", () => {
+    const html = render(
+      { kind: "ready", apps: [], canMake: true },
+      { onNew: () => {}, problem: "You have 5 apps, the most one member can have." },
+    );
+    expect(html).toContain('role="alert">You have 5 apps, the most one member can have.</p>');
+    expect(html).not.toContain("Starting a new app");
+  });
+
+  it("says on the card where one of a person's own apps stands when others cannot open it", () => {
+    const html = render({
+      kind: "ready",
+      apps: [
+        {
+          app: app("p-7k2m9q"),
+          isPrivate: true,
+          canManage: true,
+          section: "yours",
+          href: "/build/p-7k2m9q",
+          standing: "Not built yet",
+        },
+      ],
+    });
+    expect(html).toContain('href="/build/p-7k2m9q"');
+    expect(html).toContain(">Not built yet</span>");
+  });
+
+  it("does not offer it while member apps are switched off, or before a person can use Slice", () => {
+    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const states: Parameters<typeof AppGridView>[0]["state"][] = [
+      { kind: "ready", apps: tiles },
+      { kind: "ready", apps: tiles, canMake: false },
+      { kind: "ready", apps: [] },
+      { kind: "join" },
+      { kind: "error" },
+      { kind: "loading" },
+    ];
+    for (const state of states) {
+      expect(render(state)).not.toContain("New app");
+      expect(render(state)).not.toContain("plus button");
+    }
   });
 
   it("sends someone with no profile to their account instead of showing tiles", () => {

@@ -1,7 +1,7 @@
 // How apps members made (docs/member-apps.md) appear in the launcher, kept apart from React so it
 // can be tested directly. What anyone may do is decided by the server; this only words it.
 import type { AppView } from "../membership/contracts";
-import type { VisibleApp } from "./app-grid-view";
+import { memberSection, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
 /** Member apps share one icon: they have no icon file in this repository. */
@@ -15,7 +15,7 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
     name: view.member.name,
     description: view.member.description,
     icon: MEMBER_APP_ICON,
-    // Its extra powers are its only permissions; only the people who run it are told them.
+    // Its extra powers are its only permissions; only its owners and editors are told them.
     permissions: (view.member.manage?.powers ?? []).map(({ id, label }) => ({ id, label })),
   };
 }
@@ -24,28 +24,87 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Tiles for the member apps this person was told about, by name. */
+/** Where an app opens for its owners and editors: its workspace, the app under one slim bar. */
+export const workspaceUrl = (id: string) => `/build/${id}`;
+
+/**
+ * Tiles for the member apps this person was told about, by name, each on its shelf. An app this
+ * person is named as an owner or editor of opens in its workspace, built or not; every other app
+ * opens at its own address, which is also what a Slice admin gets for an app they are not on.
+ */
 export function memberTiles(told: readonly AppView[], appHost: string | null): VisibleApp[] {
   if (!appHost) return [];
   const tiles: VisibleApp[] = [];
   for (const view of told) {
     const app = memberLauncherApp(view);
-    if (!app || !view.member || !(view.canOpen || view.canManage)) continue;
-    // The people who run an app can open its preview even while nothing is live.
-    const openable = view.member.live || (view.member.manage?.preview ?? null) !== null;
-    tiles.push({
-      app,
-      isPrivate: view.visibility === "private",
-      href: openable ? memberAppUrl(view.id, appHost) : null,
-      ...(openable ? {} : { unavailable: "Offline" }),
-    });
+    if (!app || !view.member || !(view.canOpen || view.canEdit)) continue;
+    const manage = view.member.manage;
+    // An app's owners and editors can open its preview even while nothing is live.
+    const openable = view.member.live || (manage?.preview ?? null) !== null;
+    const section = memberSection(view);
+    const shared = { app, isPrivate: view.visibility === "private", canManage: view.canManage };
+    if ((view.role === "owner" || view.role === "editor") && manage)
+      tiles.push({
+        ...shared,
+        section,
+        href: workspaceUrl(view.id),
+        ...(openable ? {} : { standing: manage.latest === 0 ? "Not built yet" : "Offline" }),
+      });
+    else
+      tiles.push({
+        ...shared,
+        section,
+        href: openable ? memberAppUrl(view.id, appHost) : null,
+        ...(openable ? {} : { unavailable: "Offline" }),
+      });
   }
   return tiles.sort((a, b) => a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" }));
 }
 
-/** For an owner: the member apps whose managers asked to make them Public. */
-export function waitingForOwner(told: readonly AppView[], owner: boolean) {
-  if (!owner) return [];
+/** One version in an app's History, with what can be done to it now. */
+export type HistoryRow = {
+  version: number;
+  /** When, by whom and how it was made, in one line. */
+  line: string;
+  /** What everyone the app is shared with gets. */
+  live: boolean;
+  /** What the app's owners and editors are being shown in place of the live version. */
+  viewed: boolean;
+  /** Whether this person can be offered View, Stop viewing and Make it live. */
+  can: { view: boolean; stop: boolean; live: boolean };
+};
+
+const day = (at: string) =>
+  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+/**
+ * The rows of an app's History, newest first, for someone who may edit it. Looking at a version
+ * shows it to the app's owners and editors only; making it live is what brings it back for
+ * everyone, and only an owner does that while nothing is live. The server decides; this words it.
+ */
+export function historyRows(
+  told: AppView,
+  versions: readonly { version: number; at: string; by: string; byHand?: boolean }[],
+): HistoryRow[] {
+  const manage = told.member?.manage;
+  if (!manage) return [];
+  const mayGoLive = told.canManage || manage.liveVersion !== null;
+  return versions.map((item) => {
+    const live = item.version === manage.liveVersion;
+    const viewed = item.version === manage.preview;
+    return {
+      version: item.version,
+      line: `${day(item.at)} · ${item.by}${item.byHand ? " · changed by hand" : ""}`,
+      live,
+      viewed,
+      can: { view: !viewed && !live, stop: viewed, live: viewed && !live && mayGoLive },
+    };
+  });
+}
+
+/** For a Slice admin: the member apps whose owners asked to make them Public. */
+export function waitingForAdmin(told: readonly AppView[], admin: boolean) {
+  if (!admin) return [];
   return told.flatMap((view) =>
     view.member?.manage?.publicRequestedBy
       ? [{ id: view.id, name: view.member.name, by: view.member.manage.publicRequestedBy }]
@@ -53,9 +112,9 @@ export function waitingForOwner(told: readonly AppView[], owner: boolean) {
   );
 }
 
-/** For an owner: the member apps whose live tools nobody has agreed to yet. */
-export function toolsWaitingForOwner(told: readonly AppView[], owner: boolean) {
-  if (!owner) return [];
+/** For a Slice admin: the member apps whose live tools nobody has agreed to yet. */
+export function toolsWaitingForAdmin(told: readonly AppView[], admin: boolean) {
+  if (!admin) return [];
   return told.flatMap((view) =>
     view.member?.manage?.tools && !view.member.manage.tools.approved
       ? [{ id: view.id, name: view.member.name, count: view.member.manage.tools.count }]
@@ -64,14 +123,14 @@ export function toolsWaitingForOwner(told: readonly AppView[], owner: boolean) {
 }
 
 /**
- * What saving an app as Public does. "free": it becomes Public. "ask": it stays Private and the
- * owner is asked. "approve": an owner's save is the one-time OK.
+ * What saving an app as Public does. "free": it becomes Public. "ask": it stays Private and a
+ * Slice admin is asked. "approve": a Slice admin's save is the one-time OK.
  */
 export type PublicRule = "free" | "ask" | "approve";
-export function publicRule(view: AppView, owner: boolean): PublicRule {
+export function publicRule(view: AppView, admin: boolean): PublicRule {
   const manage = view.member?.manage;
   if (!manage || manage.publicApproved) return "free";
-  return owner ? "approve" : "ask";
+  return admin ? "approve" : "ask";
 }
 
 /** The line under the Public choice. */
@@ -79,8 +138,8 @@ export function publicNote(rule: PublicRule, requestedBy: string | null): string
   const everyone = "Every active member of Slice";
   if (rule === "ask")
     return requestedBy
-      ? `${everyone}. Waiting for the Slice owner's OK.`
-      : `${everyone}. This needs the Slice owner's OK: saving asks them, and the app stays Private until they agree.`;
+      ? `${everyone}. Waiting for a Slice admin's OK.`
+      : `${everyone}. This needs a Slice admin's OK: saving asks them, and the app stays Private until they agree.`;
   if (rule === "approve" && requestedBy)
     return `${everyone}. ${requestedBy} asked for this; saving it as Public agrees, once and for later versions too.`;
   if (rule === "approve")

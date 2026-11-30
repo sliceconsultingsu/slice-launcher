@@ -78,7 +78,7 @@ const permissionsOf = (state: State, memberId: string) =>
 const app = (state: State, id = "notes") => state.memberApps.find((item) => item.id === id)!;
 
 describe("creating an app", () => {
-  it("records the app and makes the person who created it its manager", () => {
+  it("records the app and makes the person who created it its owner", () => {
     const { state, ids } = organization();
     const result = applyCommand(state, "ana-sub", create(), meta());
     expect(app(result.state)).toEqual({
@@ -100,6 +100,7 @@ describe("creating an app", () => {
       id: "notes",
       visibility: "private",
       managers: [ids.ana],
+      editors: [],
       people: [],
     });
     expect(result.audit).toMatchObject({ action: "memberapp.create", targetId: "notes" });
@@ -264,6 +265,35 @@ describe("publishing a preview", () => {
     let s = act(state, create(), "ana");
     s = act(s, preview(), "ana");
     expect(app(s)).toMatchObject({ latest: 1, live: null, preview: 1 });
+  });
+
+  it("names the app when it is the first version, since until then it has only a starting name", () => {
+    const { state } = organization();
+    let s = act(
+      state,
+      create("notes", { name: "Untitled Project 1", description: "A new, empty app." }),
+      "ana",
+    );
+    s = act(
+      s,
+      preview({
+        name: "Kickoff checklist",
+        description: "A checklist for a new project.",
+        powers: [{ id: "edit", label: "Edit" }],
+      }),
+      "ana",
+    );
+    expect(app(s)).toMatchObject({
+      name: "Kickoff checklist",
+      description: "A checklist for a new project.",
+      live: null,
+      preview: 1,
+      // Powers are access, and nobody but the people who run it can open a preview.
+      powers: [],
+    });
+    // A later preview waits to be made live before it renames anything.
+    s = act(s, preview({ name: "Kickoff, next" }), "ana");
+    expect(app(s)).toMatchObject({ name: "Kickoff checklist", preview: 2 });
   });
 
   it("is replaced by the next preview and cleared by a live publish", () => {
@@ -477,6 +507,254 @@ describe("sharing a member app", () => {
     s = act(s, { type: "member.remove", id: ids.ana });
     expect(app(s)).toMatchObject({ createdBy: ids.ana, publicRequestedBy: null, deletedAt: null });
     expect(s.apps.find((item) => item.id === "notes")!.managers).toEqual([ids.max]);
+  });
+});
+
+describe("owners, editors and viewers of a member app", () => {
+  /** Ana's Notes with one version live: Max edits it and Sam views it. */
+  function shared() {
+    const { state, ids } = organization();
+    let s = act(state, { type: "profile.update", name: "Ana", title: "" }, "ana");
+    s = act(act(s, create(), "ana"), publish(), "ana");
+    s = act(
+      s,
+      settings("notes", {
+        managers: [ids.ana],
+        editors: [ids.max],
+        people: [{ memberId: ids.sam, powers: [] }],
+      }),
+      "ana",
+    );
+    return { state: s, ids };
+  }
+  const live = (version: number | null) => ({ type: "memberapp.live", id: "notes", version });
+  const view = (state: State, name: string) =>
+    memberView(state, `${name}-sub`, { appHost: "slice.example" }).apps.find(
+      (item) => item.id === "notes",
+    )!;
+
+  it("stores the editors an owner names, and nobody else can name any", () => {
+    const { state, ids } = shared();
+    expect(state.apps.find((item) => item.id === "notes")).toEqual({
+      id: "notes",
+      visibility: "private",
+      managers: [ids.ana],
+      editors: [ids.max],
+      people: [{ memberId: ids.sam, powers: [] }],
+    });
+    const change = settings("notes", { managers: [ids.ana, ids.max] });
+    expect(status(() => act(state, change, "max"))).toBe(403);
+    expect(status(() => act(state, change, "sam"))).toBe(403);
+    expect(status(() => act(state, settings("notes", { editors: ["nobody"] }), "ana"))).toBe(400);
+  });
+
+  it("lets an editor publish, preview and choose which version is live", () => {
+    const { state } = shared();
+    let s = act(state, publish("notes", { preview: true }), "max");
+    expect(app(s)).toMatchObject({ live: 1, preview: 2, latest: 2 });
+    s = act(s, live(2), "max");
+    expect(app(s)).toMatchObject({ live: 2, preview: null });
+    s = act(s, publish(), "max");
+    expect(app(s)).toMatchObject({ live: 3, latest: 3 });
+    s = act(s, live(1), "max");
+    expect(app(s).live).toBe(1);
+    s = act(s, { type: "memberapp.preview", id: "notes", version: 3 }, "max");
+    expect(app(s).preview).toBe(3);
+  });
+
+  it("leaves taking it offline, deleting it and sharing it to its owners", () => {
+    const { state } = shared();
+    expect(status(() => act(state, live(null), "max"))).toBe(403);
+    expect(status(() => act(state, { type: "memberapp.delete", id: "notes" }, "max"))).toBe(403);
+    expect(status(() => act(state, settings("notes", { visibility: "public" }), "max"))).toBe(403);
+    // Nothing changed, and the owner still can.
+    expect(app(state)).toMatchObject({ live: 1, deletedAt: null });
+    expect(app(act(state, live(null), "ana")).live).toBeNull();
+    expect(app(act(state, { type: "memberapp.delete", id: "notes" }, "ana")).deletedAt).toBe(
+      "2026-11-19T12:00:00Z",
+    );
+  });
+
+  it("lets only an owner put an app live while nothing is live", () => {
+    const { state } = shared();
+    // The owner took it offline. An editor cannot bring it back, by either way of going live.
+    const offline = act(state, live(null), "ana");
+    expect(status(() => act(offline, live(1), "max"))).toBe(403);
+    expect(status(() => act(offline, publish(), "max"))).toBe(403);
+    expect(app(offline).live).toBeNull();
+    // They can still work on it: a preview changes nothing anyone else sees.
+    const worked = act(offline, publish("notes", { preview: true }), "max");
+    expect(app(worked)).toMatchObject({ live: null, preview: 2 });
+    expect(app(act(worked, live(2), "ana")).live).toBe(2);
+    // The same holds before an app's first version has ever gone live.
+    const { state: fresh, ids } = organization();
+    let s = act(fresh, create(), "ana");
+    s = act(s, settings("notes", { managers: [ids.ana], editors: [ids.max] }), "ana");
+    expect(status(() => act(s, publish(), "max"))).toBe(403);
+    s = act(s, publish("notes", { preview: true }), "max");
+    expect(status(() => act(s, live(1), "max"))).toBe(403);
+    expect(app(act(s, live(1), "ana")).live).toBe(1);
+  });
+
+  it("lets a viewer open it and change nothing", () => {
+    const { state, ids } = shared();
+    expect(permissionsOf(state, ids.sam)).toContain("app.notes.open");
+    for (const command of [
+      publish(),
+      publish("notes", { preview: true }),
+      live(1),
+      live(null),
+      { type: "memberapp.preview", id: "notes", version: 1 },
+      { type: "memberapp.delete", id: "notes" },
+    ])
+      expect(status(() => act(state, command, "sam"))).toBe(403);
+  });
+
+  it("gives a person one role: the highest they were named with", () => {
+    const { state, ids } = shared();
+    const s = act(
+      state,
+      settings("notes", {
+        managers: [ids.ana],
+        editors: [ids.ana, ids.max],
+        people: [
+          { memberId: ids.ana, powers: [] },
+          { memberId: ids.max, powers: [] },
+          { memberId: ids.sam, powers: [] },
+        ],
+      }),
+      "ana",
+    );
+    expect(s.apps.find((item) => item.id === "notes")).toMatchObject({
+      managers: [ids.ana],
+      editors: [ids.max],
+      people: [{ memberId: ids.sam, powers: [] }],
+    });
+  });
+
+  it("keeps the editors when a page loaded before editors existed saves the settings", () => {
+    const { state, ids } = shared();
+    const s = act(state, settings("notes", { managers: [ids.ana], people: [] }), "ana");
+    expect(s.apps.find((item) => item.id === "notes")).toMatchObject({
+      editors: [ids.max],
+      people: [],
+    });
+    // Sent as an empty list, it removes them.
+    const none = act(s, settings("notes", { managers: [ids.ana], editors: [] }), "ana");
+    expect(none.apps.find((item) => item.id === "notes")!.editors).toEqual([]);
+  });
+
+  it("takes a removed member off the editors", () => {
+    const { state, ids } = shared();
+    const s = act(state, { type: "member.remove", id: ids.max });
+    expect(s.apps.find((item) => item.id === "notes")!.editors).toEqual([]);
+  });
+
+  it("shows an editor the preview, and a viewer what is live", () => {
+    const { state } = shared();
+    const s = act(state, publish("notes", { preview: true }), "max");
+    const edits = (name: string) => view(s, name).canEdit;
+    expect(shownVersion(app(s), edits("max"))).toBe(2);
+    expect(shownVersion(app(s), edits("ana"))).toBe(2);
+    expect(shownVersion(app(s), edits("sam"))).toBe(1);
+  });
+
+  it("tells an editor what they need to work on it, and nothing about who it is shared with", () => {
+    const { state, ids } = shared();
+    // Ana has asked for it to be Public; that is between her and Slice's admins.
+    const s = act(
+      state,
+      settings("notes", {
+        visibility: "public",
+        managers: [ids.ana],
+        editors: [ids.max],
+        people: [{ memberId: ids.sam, powers: [] }],
+      }),
+      "ana",
+    );
+    expect(view(s, "max")).toEqual({
+      id: "notes",
+      canOpen: true,
+      canManage: false,
+      canEdit: true,
+      role: "editor",
+      visibility: "private",
+      managers: ["Ana"],
+      member: {
+        name: "Team notes",
+        description: "Notes the team shares.",
+        live: true,
+        manage: {
+          powers: [],
+          liveVersion: 1,
+          preview: null,
+          latest: 1,
+          publicApproved: false,
+          publicRequestedBy: null,
+          brief: null,
+          tools: null,
+        },
+      },
+    });
+    expect(memberView(s, "max-sub").counts).toBeUndefined();
+    expect(view(s, "ana")).toMatchObject({
+      canManage: true,
+      canEdit: true,
+      role: "owner",
+      settings: { editors: [ids.max] },
+      member: { manage: { publicRequestedBy: "Ana" } },
+    });
+    expect(view(s, "sam")).toMatchObject({ canManage: false, canEdit: false, role: "viewer" });
+    expect(view(s, "sam").member!.manage).toBeUndefined();
+    expect(view(s, "sam").settings).toBeUndefined();
+  });
+});
+
+describe("starting an app from the Build page", () => {
+  const brief = { audience: "team", saves: true };
+
+  it("keeps what the maker said, so the message for their AI can be written again", () => {
+    const { state } = organization();
+    const started = act(state, create("notes", { brief }), "ana");
+    expect(started.memberApps[0]).toMatchObject({ id: "notes", latest: 0, live: null, brief });
+    const told = memberView(started, "ana-sub", { appHost: "slice.example" }).apps.find(
+      (item) => item.id === "notes",
+    )!;
+    expect(told.member).toMatchObject({ live: false, manage: { latest: 0, brief } });
+    // Publishing describes the app anew and leaves what its maker first said alone.
+    expect(act(started, publish(), "ana").memberApps[0].brief).toEqual(brief);
+    // An app an AI created has none.
+    const byAi = act(state, create("other"), "ana");
+    expect(byAi.memberApps[0]).not.toHaveProperty("brief");
+    expect(
+      memberView(byAi, "ana-sub").apps.find((item) => item.id === "other")!.member!.manage!.brief,
+    ).toBeNull();
+  });
+
+  it("refuses an audience it does not know", () => {
+    const { state } = organization();
+    const bad = create("notes", { brief: { audience: "clients", saves: false } });
+    expect(status(() => act(state, bad, "ana"))).toBe(400);
+  });
+
+  it("tells an active member how many apps they have made and how many they can have", () => {
+    const { state } = organization();
+    const on: { appHost: string; appServer?: boolean } = { appHost: "slice.example" };
+    const making = (from: State, name: string, options = on) =>
+      memberView(from, `${name}-sub`, options).making;
+    expect(making(state, "ana")).toEqual({ used: 0, most: 5, saves: false });
+    let next = act(act(state, create("one"), "ana"), create("two"), "ana");
+    next = act(next, create("theirs"), "max");
+    expect(making(next, "ana")).toEqual({ used: 2, most: 5, saves: false });
+    // A deleted app no longer counts, and an owner has no limit.
+    next = act(next, { type: "memberapp.delete", id: "one" }, "ana");
+    expect(making(next, "ana")).toMatchObject({ used: 1 });
+    expect(making(next, "owner")).toEqual({ used: 0, most: null, saves: false });
+    // Whether an app can save data yet comes from the server, not from a guess on the page.
+    expect(making(next, "ana", { ...on, appServer: true })).toMatchObject({ saves: true });
+    // Nothing is said while member apps are off, or to someone who is not active yet.
+    expect(memberView(next, "ana-sub").making).toBeUndefined();
+    expect(making(next, "pia")).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@ import { createLocalJWKSet, exportJWK } from "jose";
 import { verifyIdentity } from "../../src/membership/auth";
 import { errorResponse, membershipRequest } from "../../src/membership/api";
 import { Repository } from "../../src/membership/repository";
+import { filesRequest } from "../../src/member-apps/files-route";
 import { appInfo } from "../../src/member-apps/info";
 import { MemberApps } from "../../src/member-apps/service";
 import { memoryFiles } from "../member-apps/memory-files";
@@ -56,7 +57,7 @@ const server = createServer(async (req, res) => {
               let content = "";
               req.on("data", (chunk) => {
                 content += chunk;
-                if (content.length > 32768) req.destroy(new Error("oversized test request"));
+                if (content.length > 262144) req.destroy(new Error("oversized test request"));
               });
               req.on("end", () => resolve(content));
               req.on("error", reject);
@@ -75,10 +76,15 @@ const server = createServer(async (req, res) => {
         // Exactly the production cryptographic verifier; no email/header/unsigned bypass.
         const identity = await verifyIdentity(request, authConfig, keys);
         const info = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})$/.exec(req.url ?? "");
+        const files = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/files(?:\?.*)?$/.exec(
+          req.url ?? "",
+        );
         if (info) response = Response.json(await appInfo(identity, repo, info[1]));
+        else if (files)
+          response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {
           // slice-e2e-only: stands in for a member's AI creating and publishing an app.
-          const { id, preview, again, ...bundle } = JSON.parse(body ?? "{}");
+          const { id, preview, again, replaces, ...bundle } = JSON.parse(body ?? "{}");
           // A preview, or a version sent with "again", is a further version of an app that
           // exists; anything else creates it.
           if (!preview && !again)
@@ -87,7 +93,9 @@ const server = createServer(async (req, res) => {
               name: bundle.name,
               description: bundle.description,
             });
-          response = Response.json(await memberApps.publish(identity, id, bundle, { preview }));
+          response = Response.json(
+            await memberApps.publish(identity, id, bundle, { preview, replaces }),
+          );
         } else response = await membershipRequest(request, identity, repo, { appHost: APP_HOST });
       } catch (error) {
         response = errorResponse(error);
@@ -98,6 +106,7 @@ const server = createServer(async (req, res) => {
       req.url === "/" ||
       req.url === "/account" ||
       req.url === "/connect-ai" ||
+      /^\/build\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "")
     ) {
       const html = await vite.transformIndexHtml(

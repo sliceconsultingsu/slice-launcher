@@ -1,8 +1,8 @@
 // Tools a member app offers to a member's AI (docs/member-apps.md). An app declares them when it
 // publishes; the launcher offers each one to the people allowed to use it and passes a call to
 // the app's own server code. Everything an AI is told about a tool was written by the app's
-// maker, so it is kept short, limited to what is listed here, and fingerprinted: an owner agrees
-// to one fingerprint, and any change to the words makes a new one.
+// maker, so it is kept short, limited to what is listed here, and fingerprinted: a Slice admin
+// agrees to one fingerprint, and any change to the words makes a new one.
 import { z } from "zod";
 import { MembershipError } from "../membership/contracts";
 import type { AppToolDeclaration, Json, ToolsSummary } from "../membership/contracts";
