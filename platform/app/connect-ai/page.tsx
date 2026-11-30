@@ -5,6 +5,7 @@ import { ConnectionStatus } from "../../src/ai-connections/connection-status";
 import {
   agentGuideUrl,
   agentInstructions,
+  agentMessage,
   connectionAddress,
 } from "../../src/connect-ai/instructions";
 import { BrandMark } from "../../src/lib/brand-mark";
@@ -24,15 +25,28 @@ export default function ConnectAiPage() {
       </header>
       <main id="main" className="workspace-main connection-guide">
         <p className="eyebrow">Your account. Your permissions.</p>
-        <h1>Connect your AI</h1>
+        <h1>Build with AI</h1>
         <p className="connection-intro">
-          Let your AI help with Slice tools using the access you already have. Your AI can guide you
-          through setup; you complete the sign-in.
+          Your own AI can build apps on Slice and use Slice tools, with the access you already have.
+          Connect it once, then build.
         </p>
         <SetupNotice />
-        <div className="connection-columns">
-          <section className="account-card" aria-labelledby="connection-steps">
-            <h2 id="connection-steps">How to get connected</h2>
+        <section className="account-card connection-part" aria-labelledby="connect">
+          <h2 id="connect">1. Connect your AI</h2>
+          <p>
+            Paste this into your AI and it walks you through connecting. You do the sign-in
+            yourself. When it has worked, the top bar here shows <strong>AI connected</strong>.
+          </p>
+          <CopyField
+            id="agent-message"
+            label="Message for your AI"
+            value={agentMessage}
+            buttonLabel="Copy the message"
+            multiline
+            rows={3}
+          />
+          <details className="connection-details">
+            <summary>Set it up yourself</summary>
             <ol className="connection-steps">
               <li>
                 <h3>Check your Slice account</h3>
@@ -45,9 +59,35 @@ export default function ConnectAiPage() {
               <li>
                 <h3>Add Slice to your AI app</h3>
                 <p>
-                  In your AI app, add a custom connector (also called an MCP server) with the
-                  address below. See <a href="#where-to-add">where to add it</a> for Claude and
-                  ChatGPT, or copy the instructions on this page into your AI and let it guide you.
+                  In your AI app, add a custom connector (also called an MCP server) named Slice,
+                  with this address.
+                </p>
+                <CopyField
+                  id="connection-address"
+                  label="Slice MCP server address"
+                  value={connectionAddress}
+                  buttonLabel="Copy server address"
+                />
+                <ul className="connection-clients">
+                  <li>
+                    <strong>Claude</strong> (web and desktop): Customize → Connectors → Add → Add
+                    custom connector. Free plans allow one custom connector. On Team and Enterprise
+                    plans, an owner adds it for the organization first.
+                  </li>
+                  <li>
+                    <strong>ChatGPT</strong>: Plugins → + → Add custom MCP server, with OAuth
+                    sign-in. Full support is on Business, Enterprise and Edu plans; other plans may
+                    be limited to reading.
+                  </li>
+                  <li>
+                    <strong>Claude Code</strong>: run{" "}
+                    <code>claude mcp add --transport http slice</code> followed by the address, then
+                    sign in when asked.
+                  </li>
+                </ul>
+                <p className="field-note">
+                  Menu names checked against Anthropic and OpenAI help pages on November 5, 2026.
+                  Apps change; if a menu differs, ask your AI to check its current instructions.
                 </p>
               </li>
               <li>
@@ -61,9 +101,8 @@ export default function ConnectAiPage() {
               <li>
                 <h3>Check it worked</h3>
                 <p>
-                  Back in Slice OS, the top bar shows <strong>AI connected</strong>. Ask your AI to
-                  list your Slice apps. You can see and disconnect connected apps from{" "}
-                  <a href="/account#connected-apps">your account</a>.
+                  Ask your AI to list your Slice apps. You can see and disconnect connected apps
+                  from <a href="/account#connected-apps">your account</a>.
                 </p>
               </li>
             </ol>
@@ -71,59 +110,24 @@ export default function ConnectAiPage() {
               MCP is the connection that lets an AI use tools provided by an app. Adding this
               address does not give the AI extra permissions.
             </p>
-          </section>
-          <section className="account-card" aria-labelledby="agent-help">
-            <h2 id="agent-help">Give your AI the instructions</h2>
+          </details>
+          <details className="connection-details">
+            <summary>If your AI cannot open links</summary>
             <p>
-              Paste this message into your AI chat. It explains where to go, how to sign in, and how
-              to check the result.
+              Paste this longer message instead. It holds the same steps as{" "}
+              <a href={agentGuideUrl} target="_blank" rel="noopener noreferrer">
+                the setup guide<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              , which anyone can read before signing in.
             </p>
             <CopyField
               id="agent-instructions"
-              label="Message for your AI"
+              label="The same steps, written out"
               value={agentInstructions}
-              buttonLabel="Copy agent instructions"
+              buttonLabel="Copy the whole message"
               multiline
             />
-            <details className="connection-details">
-              <summary>Connection address and full guide</summary>
-              <CopyField
-                id="connection-address"
-                label="Slice MCP server address"
-                value={connectionAddress}
-                buttonLabel="Copy server address"
-              />
-              <p>
-                <a href={agentGuideUrl} target="_blank" rel="noopener noreferrer">
-                  Read the full setup guide<span className="sr-only"> (opens in a new tab)</span>
-                </a>
-                . This public guide can be read before signing in; Slice OS stays protected.
-              </p>
-            </details>
-          </section>
-        </div>
-        <section className="connection-boundary" aria-labelledby="where-to-add">
-          <h2 id="where-to-add">Where to add it</h2>
-          <ul className="connection-clients">
-            <li>
-              <strong>Claude</strong> (web and desktop): Customize → Connectors → Add → Add custom
-              connector. Enter the name Slice and the address. Free plans allow one custom
-              connector. On Team and Enterprise plans, an owner adds it for the organization first.
-            </li>
-            <li>
-              <strong>ChatGPT</strong>: Plugins → + → Add custom MCP server, with OAuth sign-in.
-              Full support is on Business, Enterprise and Edu plans; other plans may be limited to
-              reading.
-            </li>
-            <li>
-              <strong>Claude Code</strong>: run <code>claude mcp add --transport http slice</code>{" "}
-              followed by the address, then sign in when asked.
-            </li>
-          </ul>
-          <p className="field-note">
-            Menu names checked against Anthropic and OpenAI help pages on November 5, 2026. Apps
-            change; if a menu differs, ask your AI to check its current instructions.
-          </p>
+          </details>
         </section>
         <MakeAnApp />
         <section className="connection-boundary" aria-labelledby="connection-access">

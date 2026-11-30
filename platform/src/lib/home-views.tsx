@@ -11,7 +11,7 @@ export function Footer() {
     <footer className="site-footer">
       <span>Slice Consulting</span>
       <nav className="project-links" aria-label="Project resources">
-        <a href="/connect-ai">Connect your AI</a>
+        <a href="/connect-ai">Build with AI</a>
         <a
           href="https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/building-an-app.md"
           target="_blank"

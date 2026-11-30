@@ -712,10 +712,23 @@ button.member-row:hover,
 .connection-guide .notice p {
   margin: 6px 0 0;
 }
-.connection-columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
+.connection-part {
+  max-width: 800px;
+}
+.connection-part + .connection-part {
+  margin-top: 24px;
+}
+.connection-part > p {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.connection-part > .connection-steps:last-of-type {
+  margin-bottom: 16px;
+}
+.connection-steps .connection-copy,
+.connection-steps .connection-clients {
+  margin-top: 16px;
+  font-size: 14px;
 }
 .connection-guide a:not(.secondary-button) {
   text-decoration: underline;
@@ -794,6 +807,9 @@ button.member-row:hover,
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.connection-details > p {
+  margin: 0 0 16px;
+}
 .connection-boundary {
   max-width: 800px;
   margin-top: 32px;
@@ -806,11 +822,6 @@ button.member-row:hover,
   font-size: 14px;
   line-height: 1.7;
   color: var(--muted);
-}
-@media (max-width: 800px) {
-  .connection-columns {
-    grid-template-columns: 1fr;
-  }
 }
 @media (max-width: 650px) {
   .connection-guide .account-card {
@@ -1404,9 +1415,6 @@ button.member-row:hover,
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.build-blank-card .connection-copy textarea {
-  min-height: 200px;
-}
 .build-blank-card .field-note:last-child {
   margin: 12px 0 0;
 }
@@ -1717,6 +1725,66 @@ button.member-row:hover,
 }
 .app-toolbar .search-label {
   width: auto;
+}
+
+/* The word Private, with a note saying Slice's admins can open the app too. The note is always in
+   the page for a screen reader, and is shown while the word is hovered, focused or tapped. It
+   sits above a card's stretched link so the word can be pointed at. */
+.private-hint {
+  position: relative;
+  z-index: 1;
+  cursor: help;
+}
+.private-hint:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.private-hint-text {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+.private-hint-note {
+  position: absolute;
+  top: calc(100% + 8px);
+  /* Slid sideways by the page's script when it would leave the window or its card. */
+  left: var(--note-left, 0px);
+  z-index: 2;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-radius: 9px;
+  background: #f6f3e9;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  cursor: default;
+}
+.private-hint:not([data-closed]):hover > .private-hint-note,
+.private-hint:not([data-closed]):focus > .private-hint-note {
+  width: max-content;
+  max-width: 220px;
+  height: auto;
+  padding: 8px 12px;
+  border: 1px solid #ddd9c9;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+/* Fills the gap between the word and its note, so the pointer can move onto the note. */
+.private-hint-note::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 9px;
 }
 
 /* An app card's three dots. Shown when the card is hovered or holds focus, and always where

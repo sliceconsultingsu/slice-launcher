@@ -257,6 +257,7 @@ function Blank({
   saves: boolean;
   connected: boolean | null;
 }) {
+  const message = briefFor(app, { saves });
   return (
     <div className="build-blank">
       <svg className="build-grid" aria-hidden="true">
@@ -269,10 +270,7 @@ function Blank({
       </svg>
       <section className="account-card build-blank-card" aria-labelledby="build-blank-title">
         <h2 id="build-blank-title">Nothing here yet</h2>
-        <p>
-          Your own AI builds this app. Copy the message below into it and answer its questions. What
-          it builds appears here.
-        </p>
+        <p>Paste this into your AI. What it builds appears here on its own.</p>
         {connected === false && (
           <p className="notice">
             Your AI is not connected to Slice yet, so it cannot build here.{" "}
@@ -282,13 +280,11 @@ function Blank({
         <CopyField
           id={`brief-${app.id}`}
           label="Message for your AI"
-          value={briefFor(app, { saves })}
+          value={message}
           buttonLabel="Copy the message"
           multiline
+          rows={message.includes("\n") ? 7 : 2}
         />
-        <p className="field-note">
-          This page checks for a first version every 15 seconds while it is open.
-        </p>
       </section>
     </div>
   );

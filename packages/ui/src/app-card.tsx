@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AppIcon } from "./app-icon";
+import { PrivateHint } from "./private-hint";
 
 export interface AppCardProps {
   name: string;
@@ -28,12 +29,13 @@ export function WorkInProgressBadge() {
   );
 }
 
-/** Marks an app open only to the people added to it; used on its launcher card and page. */
+/**
+ * Marks an app open only to the people added to it; used on its launcher card and page. Hovering,
+ * focusing or tapping it says that Slice's admins can open the app as well.
+ */
 export function PrivateBadge() {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-(--line) px-3 py-1 text-[13px] leading-4 font-semibold text-(--muted)">
-      Private
-    </span>
+    <PrivateHint className="inline-flex shrink-0 items-center rounded-full border border-(--line) px-3 py-1 text-[13px] leading-4 font-semibold text-(--muted)" />
   );
 }
 

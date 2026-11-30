@@ -2,6 +2,7 @@
 // An app's pop-ups: Details for everyone who can see the app and Settings for its owners, both
 // behind its card's three dots, and History for its owners and editors, from its own view. What is shown follows the membership view; the server
 // enforces access on its own.
+import { PrivateHint } from "@slice/ui";
 import Markdown, { type Components } from "react-markdown";
 import { messageFor } from "../build/model";
 import { CopyField } from "../connect-ai/copy-field";
@@ -74,7 +75,7 @@ function Details({
     <>
       <p className="app-dialog-lead">{app.description}</p>
       <p className="about-summary">
-        {told.visibility === "public" ? "Public" : "Private"}
+        {told.visibility === "public" ? "Public" : <PrivateHint className="private-hint-text" />}
         {" · "}
         {told.managers.length ? `Owned by ${names(told.managers)}` : "Managed by Slice's admins"}
         {" · "}
@@ -93,7 +94,7 @@ function Details({
         <p>
           {told.member && told.canEdit
             ? told.member.manage?.latest === 0
-              ? "Your own AI builds this app. Give it this message and answer its questions."
+              ? "Paste this into your AI. It builds the app with you."
               : "Your AI can read this app's files and publish changes to it, with the access you have. Give it this message and finish the last line."
             : "Your AI works with the access you have and no more. Give it this message and finish the last line."}
         </p>
@@ -103,6 +104,7 @@ function Details({
           value={messageFor(view, told, app)}
           buttonLabel="Copy the message"
           multiline
+          rows={5}
         />
         <p className="field-note">
           Not connected yet? <a href="/connect-ai">Connect your AI</a>.

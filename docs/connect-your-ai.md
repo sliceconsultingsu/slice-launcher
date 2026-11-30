@@ -4,12 +4,12 @@ Use this guide when a consultant asks an AI agent to connect to Slice, is stoppe
 
 **Current status: switched on, still being checked with real AI apps** (since November 6, 2026). Remote sign-in is live, but a full connection from Claude or ChatGPT hasn't been confirmed yet. Help the person connect, and if any step fails, stop and report it to the Slice maintainer. Installing a client or opening Slice OS does not prove a working connection.
 
-Use **Connect your AI** in Slice OS’s footer to open the setup page and copy a message into your agent. This public repository guide is readable before sign-in; private application data requires a Slice sign-in.
+Use **Build with AI** in Slice OS’s footer to open the page. Its first part, **Connect your AI**, gives a person one line to paste into their agent: it points the agent at this guide, which holds the steps, so the person is not shown what only their agent needs to read. This public repository guide is readable before sign-in; private application data requires a Slice sign-in.
 
 **Where each thing is in Slice OS.** There are two jobs, and each has its places:
 
-- **Connecting, once per person.** The **Connect your AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to. It is reached from Slice OS’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
-- **The message for one app.** An app nobody has built yet shows the message that builds it. Every app’s **Details**, behind the three dots on its tile or in its own view, shows one message fitted to what the person may do with it: build it, change it, or use it. There is no general message for making an app, and no address to copy outside the Connect your AI page.
+- **Connecting, once per person.** The **Build with AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to: its first part connects a person’s AI, with the steps for doing it by hand folded away, and its second part says how to build with it. It is reached from Slice OS’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
+- **The message for one app.** An app nobody has built yet shows the message that builds it. Every app’s **Details**, behind the three dots on its tile or in its own view, shows one message fitted to what the person may do with it: build it, change it, or use it. There is no general message for making an app, and no address to copy outside the Build with AI page. Each message is a line or two: it names the app and, for building or changing one, the builder’s guide (`slice_app_guide`), which holds the rest.
 
 ## 1. Identify the AI client
 
