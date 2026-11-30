@@ -1,8 +1,8 @@
 name: CI
+# Main is not tested again here: it takes only pull requests that passed on an up-to-date branch,
+# and the release (deploy-launcher.yml) tests any commit whose files were not the ones checked.
 on:
   pull_request:
-  push:
-    branches: [main]
 permissions:
   contents: read
 concurrency:

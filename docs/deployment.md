@@ -10,11 +10,11 @@ flowchart LR
   PR --> Security[CodeQL and dependency review]
   Checks --> Gate[Required validate]
   Security --> Gate
-  Main[Protected main] --> ReleaseChecks[Same reusable validation]
-  Main --> ReleaseSecurity[Same security checks]
-  ReleaseChecks --> Artifact[Immutable artifact plus content digest]
+  Main[Protected main] --> Tested{Same files as a pull request that passed?}
+  Tested -->|yes| Artifact[Immutable artifact plus content digest]
+  Tested -->|no| ReleaseChecks[Same validation and security checks]
+  ReleaseChecks --> Artifact
   Artifact --> Production[Serialized production job]
-  ReleaseSecurity --> Production
   Production --> Smoke[release SHA, HTML, assets, sign-in boundary, membership/MCP denial]
   Smoke --> Provenance[Verified release record]
   Provenance --> Manual[Explicit rollback workflow]
@@ -24,7 +24,9 @@ The exact job name `validate` remains the branch protection context. It runs eve
 
 Tests must leave the checkout unchanged; validation fails if they modify or add repository files. Release validation then builds once, in a separate job from a fresh checkout and install, so files written by tests (including git-ignored ones such as `.env` files) cannot reach the release. It embeds `SLICE_RELEASE_SHA` in the health endpoint. It inspects every deployable file for synthetic harness markers, forbidden environment files, and symlinks, then records SHA-256 file hashes and a combined content digest. GitHub stores the immutable release artifact for 30 days. The production job downloads the exact artifact ID from its own validation job and compares its source, files, and digest against the separate validation output before invoking the locked Wrangler version with `--no-bundle`. It does not rebuild.
 
-The release workflow repeats the shared checks on main. This is deliberate: a merge commit may differ from the PR's checked merge candidate. The reusable definition prevents PR and release checks from drifting; their executions and artifacts are distinct.
+**The checks run side by side.** Shared validation is four jobs that start together: format, lint, types and build; unit tests; browser tests; and the Alumni directory's browser tests. A pull request waits for the slowest of them, about three minutes, where one job running them in a row took eight. The launcher's unit tests run once, with coverage; they used to run a second time without it.
+
+**The release tests only what was not tested.** Main accepts a pull request only when `validate` passed on a branch that was up to date, so a squash merge gives main the same files the pull request's last commit had. Before anything else, the release asks GitHub whether that is true of this commit (`scripts/tested-tree.mjs`): a merged pull request made it, the two commits have the same Git tree, and `validate` from GitHub Actions passed on that tree. If so, it builds from a clean checkout and deploys, and the security checks run beside it for main's code-scanning result without holding it up. If not, or if GitHub cannot say, it runs every check and the security checks first, as it always did. Until November 30, 2026 the release repeated all of them every time, and CI ran them a third time on the push to main; a merge commit that differs from what was checked is still the case the full run exists for. This departs from the CI standard's "trigger on default-branch pushes" for tests, on the maintainer's decision, to cut about fifteen minutes from each change.
 
 ## Production configuration
 
