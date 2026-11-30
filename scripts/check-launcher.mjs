@@ -6,6 +6,8 @@ import console from "node:console";
 import { pathToFileURL } from "node:url";
 
 class RolloutPending extends Error {}
+/** A page asset answered 404: the one asset failure that a release still switching over explains. */
+class AssetMissing extends Error {}
 
 export async function checkLauncher(
   baseUrl,
@@ -59,40 +61,69 @@ export async function checkLauncher(
     }
   }
 
-  const page = await request("/");
-  assert.equal(page.status, 200, "Launcher page must return 200");
-  assert.match(page.headers.get("content-type") ?? "", /text\/html/);
-  // Off by default so the same check still accepts older releases as rollback targets.
-  if (requireSecurityHeaders) {
-    const policy = page.headers.get("content-security-policy") ?? "";
-    assert.match(policy, /default-src 'self'/, "Pages must limit where they load from");
-    assert.match(policy, /frame-ancestors 'none'/, "Pages must forbid framing");
-    assert.equal(page.headers.get("x-content-type-options"), "nosniff");
-    assert.match(page.headers.get("strict-transport-security") ?? "", /max-age=\d+/);
-  }
-  const html = await page.text();
-  assert.match(html, /App Launcher/);
+  // While a release switches over, the old and new Worker versions both answer for a few seconds.
+  // A page written by one can name a file that only the other has, so that file answers 404
+  // although the release is healthy. Only that case reads the page again, in a window of its own
+  // as long as the health check's. One read of the page must have every asset it names.
+  const readPageAndAssets = async () => {
+    const page = await request("/");
+    assert.equal(page.status, 200, "Launcher page must return 200");
+    assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+    // Off by default so the same check still accepts older releases as rollback targets.
+    if (requireSecurityHeaders) {
+      const policy = page.headers.get("content-security-policy") ?? "";
+      assert.match(policy, /default-src 'self'/, "Pages must limit where they load from");
+      assert.match(policy, /frame-ancestors 'none'/, "Pages must forbid framing");
+      assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+      assert.match(page.headers.get("strict-transport-security") ?? "", /max-age=\d+/);
+    }
+    const html = await page.text();
+    assert.match(html, /App Launcher/);
 
-  const assets = new Map();
-  for (const tag of html.matchAll(/<(?:link|script)\b[^>]*>/gi)) {
-    const url = tag[0].match(/(?:href|src)="([^"]+)"/i)?.[1];
-    const normalizedTag = tag[0].toLowerCase();
-    if (!url || !url.startsWith("/") || url.startsWith("//")) continue;
-    if (normalizedTag.startsWith("<link") && /rel="stylesheet"/i.test(tag[0]))
-      assets.set(url, "text/css");
-    if (normalizedTag.startsWith("<script") && /\bsrc=/i.test(tag[0]))
-      assets.set(url, "javascript");
-  }
-  assert.ok([...assets.values()].includes("text/css"), "Page must reference a stylesheet");
-  assert.ok([...assets.values()].includes("javascript"), "Page must reference its JavaScript");
-  for (const [url, type] of assets) {
-    const response = await request(url);
-    assert.equal(response.status, 200, `Asset failed: ${url}`);
-    assert.ok(
-      (response.headers.get("content-type") ?? "").includes(type),
-      `Wrong asset type: ${url}`,
-    );
-    assert.ok((await response.text()).length > 0, `Empty asset: ${url}`);
+    const assets = new Map();
+    for (const tag of html.matchAll(/<(?:link|script)\b[^>]*>/gi)) {
+      const url = tag[0].match(/(?:href|src)="([^"]+)"/i)?.[1];
+      const normalizedTag = tag[0].toLowerCase();
+      if (!url || !url.startsWith("/") || url.startsWith("//")) continue;
+      if (normalizedTag.startsWith("<link") && /rel="stylesheet"/i.test(tag[0]))
+        assets.set(url, "text/css");
+      if (normalizedTag.startsWith("<script") && /\bsrc=/i.test(tag[0]))
+        assets.set(url, "javascript");
+    }
+    assert.ok([...assets.values()].includes("text/css"), "Page must reference a stylesheet");
+    assert.ok([...assets.values()].includes("javascript"), "Page must reference its JavaScript");
+    for (const [url, type] of assets) {
+      const response = await request(url);
+      if (response.status === 404) {
+        await response.body?.cancel();
+        throw new AssetMissing(`Asset failed: ${url} answered 404`);
+      }
+      assert.equal(response.status, 200, `Asset failed: ${url}`);
+      assert.ok(
+        (response.headers.get("content-type") ?? "").includes(type),
+        `Wrong asset type: ${url}`,
+      );
+      assert.ok((await response.text()).length > 0, `Empty asset: ${url}`);
+    }
+    return assets;
+  };
+
+  const pageDeadline = Date.now() + timeoutMs;
+  let assets;
+  let reported;
+  while (!assets) {
+    try {
+      assets = await readPageAndAssets();
+    } catch (error) {
+      // A wrong type, an empty file, a redirect, another origin or any other status fails at once.
+      if (!(error instanceof AssetMissing) || signal?.aborted || Date.now() >= pageDeadline)
+        throw error;
+      // Said once per missing file, so the log of a real release shows whether this happened.
+      if (reported !== error.message)
+        console.log(`${error.message}. Reading the page again while the release switches over.`);
+      reported = error.message;
+      await delay(retryDelayMs, undefined, { signal });
+    }
   }
   console.log(
     `Launcher page, health endpoint, and ${assets.size} assets passed at ${base.origin}.`,
