@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PrivateHintBehavior } from "../src/lib/private-hint-behavior";
 import "./globals.css";
 import { TAB_ICONS } from "../src/lib/tab-icons";
 
@@ -11,7 +12,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <PrivateHintBehavior />
+      </body>
     </html>
   );
 }

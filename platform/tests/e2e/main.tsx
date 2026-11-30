@@ -9,6 +9,7 @@ import { AppPageFrame } from "../../src/lib/app-bar";
 import { apps } from "../../src/lib/apps";
 import { findGuide } from "../../src/lib/guides";
 import { MemberAboutView } from "../../src/lib/member-about-view";
+import { PrivateHintBehavior } from "../../src/lib/private-hint-behavior";
 import "../../app/globals.css";
 
 /** The app page as the real route renders it, without the server-only header parts. */
@@ -49,18 +50,22 @@ function BuiltIn({ appId }: { appId: string }) {
 const about = /^\/about\/([a-z][a-z0-9-]{0,39})$/.exec(location.pathname);
 const workspace = /^\/build\/([a-z][a-z0-9-]{2,31})$/.exec(location.pathname);
 const builtIn = /^\/apps\/([a-z][a-z0-9-]{0,39})(?:\/.*)?$/.exec(location.pathname);
+// The real layout mounts this once for every page; so does this stand-in for it.
 createRoot(document.getElementById("root")!).render(
-  about ? (
-    <About appId={about[1]} />
-  ) : workspace ? (
-    <Workspace appId={workspace[1]} />
-  ) : builtIn ? (
-    <BuiltIn appId={builtIn[1]} />
-  ) : location.pathname === "/account" ? (
-    <Account />
-  ) : location.pathname === "/connect-ai" ? (
-    <ConnectAi />
-  ) : (
-    <Home />
-  ),
+  <>
+    {about ? (
+      <About appId={about[1]} />
+    ) : workspace ? (
+      <Workspace appId={workspace[1]} />
+    ) : builtIn ? (
+      <BuiltIn appId={builtIn[1]} />
+    ) : location.pathname === "/account" ? (
+      <Account />
+    ) : location.pathname === "/connect-ai" ? (
+      <ConnectAi />
+    ) : (
+      <Home />
+    )}
+    <PrivateHintBehavior />
+  </>,
 );

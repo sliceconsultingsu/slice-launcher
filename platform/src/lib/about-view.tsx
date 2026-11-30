@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { PrivateBadge, WorkInProgressBadge } from "@slice/ui";
+import { PrivateBadge, PrivateHint, WorkInProgressBadge } from "@slice/ui";
 import type { AppSettings, Command, View } from "../membership/contracts";
 import {
   loadView,
@@ -168,7 +168,11 @@ export function AboutContent({
       {open && (
         <>
           <p className="about-summary">
-            {open.visibility === "public" ? "Public" : "Private"}
+            {open.visibility === "public" ? (
+              "Public"
+            ) : (
+              <PrivateHint className="private-hint-text" />
+            )}
             {" · "}
             {open.managers.length
               ? `Owned by ${names(open.managers)}`
