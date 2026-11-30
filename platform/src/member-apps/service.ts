@@ -344,7 +344,8 @@ export class MemberApps {
    * The tools of one app this person is offered right now, with the version that answers them,
    * or null with none. Used both to list tools and, with membership read again, to run one.
    *
-   * Tools nobody has agreed to go only to the person who published them. That is the one
+   * Tools nobody has agreed to go only to the person who published them, with the version that
+   * answers them. That is the one
    * relationship to an app nobody can put on someone else: an owner can name any member an owner
    * or an editor, and Slice's admins manage every app, so offering unread tools to "the app's
    * owners and editors" would let a maker place their own words in front of anyone's AI, an
@@ -359,11 +360,14 @@ export class MemberApps {
     // they are shown its pages. A preview someone else published is not theirs to be handed.
     const shown = shownVersion(app, runs);
     const drafted = shown !== null && shown !== app.live ? await this.version(app.id, shown) : null;
-    // Whose words a version's tools are. Someone who saved the version by hand, changing its
-    // files, did not write its tools and may never have read them, so they are not theirs to be
-    // handed: such a version keeps the name of whoever published the tools.
-    const wrote = (record: VersionRecord) => (record.toolsBy ?? record.publishedBy) === member.id;
-    const own = drafted !== null && drafted.publishedBy === member.id && wrote(drafted);
+    // A version is this person's own, tools and all, only when they published it and its tools
+    // are their words. A save by hand keeps the tools of the version it started from, so it can
+    // split the two: the person who saved did not write the tools and may never have read them,
+    // and the person who wrote the tools did not write the code that now answers them. Neither
+    // is handed them unread; `toolsBy` is set exactly when the two differ.
+    const wrote = (record: VersionRecord) =>
+      record.publishedBy === member.id && record.toolsBy === undefined;
+    const own = drafted !== null && wrote(drafted);
     // The live version's tools are known without reading its record; a preview's are not.
     if (!own && (app.live === null || !app.tools)) return null;
     const record = own ? drafted : await this.version(app.id, app.live!);

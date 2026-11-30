@@ -180,9 +180,11 @@ export interface VersionRecord {
   /** The fingerprint of `tools`, or null with none. */
   toolsDigest?: string | null;
   /**
-   * The member whose words `tools` are: whoever published them. Missing when that is the person
-   * who published the version. It differs for a version someone else saved by hand, which keeps
-   * the tools of the version it started from; saving a file is not having read them.
+   * The member whose words `tools` are, set only when that is not the person who published the
+   * version: a version someone else saved by hand keeps the tools of the version it started
+   * from. Such a version's tools are offered to nobody until a Slice admin has agreed to them:
+   * the person who saved did not write them, and their author did not write the code that now
+   * answers them.
    */
   toolsBy?: string;
   /**

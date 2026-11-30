@@ -1267,15 +1267,24 @@ describe("tools a member app offers to a member's AI", () => {
     await change(2, `${page}<!-- two -->`);
     expect((await repository.version("notes", 3))!.toolsBy).toBe("ana-member");
     expect(await offered("max")).toEqual([]);
-    // Ana is still offered her own, from what is live.
+    // Ana is still offered her own, from what is live: the version she published herself.
     expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    // Made live, his version does not make them his either.
+    // Made live, his version does not make them his. Nor are they handed to Ana any more: the
+    // words are hers, but the code that would answer her AI is now a version he saved.
     await apps.setLive(who("ana"), "notes", 3);
     expect(await offered("max")).toEqual([]);
-    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    // Once a Slice admin has read and agreed to them, he is offered them like anyone on the app.
+    expect(await offered("ana")).toEqual([]);
+    expect(await status(() => apps.callTool(who("ana"), "notes", "find_entry", {}))).toBe(403);
+    // Once a Slice admin has read and agreed to them, both are offered them like anyone on the
+    // app.
     await approve();
     expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // And when Ana publishes again herself, the version and its tools are hers alone.
+    await apps.publish(who("ana"), "notes", withTools([find]), { replaces: 3 });
+    expect((await repository.version("notes", 4))!.toolsBy).toBeUndefined();
+    expect(await offered("ana")).toEqual(["notes__find_entry"]);
+    expect(await offered("max")).toEqual([]);
   });
 
   it("goes on offering a publisher their own unread tools by the powers they hold once they stop running the app", async () => {
