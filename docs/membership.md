@@ -64,7 +64,7 @@ New apps are not automatically accessible to ordinary members: a new app is priv
 
 Who can open an app, who can change it and who owns it is set in **Settings**, behind the three dots on its launcher tile, and on the app's own page at `/about/<id>`. An app a member made also has **Share** in [its own view](member-apps.md#the-workspace), which opens the same settings. The page shows the app's guide to everyone who can open it and a **Manage this app** section to its owners. Design: [app access](superpowers/specs/2026-11-18-app-access-design.md).
 
-- **Public or Private.** A public app is open to every active member. A private app is open only to the people named on it. Pending, invited and suspended people open nothing; an invited person added to an app gets it once they sign in and are active.
+- **Public or Private.** A public app is open to every active member. A private app is open only to the people named on it, and to Slice admins, who can open and manage every app. Wherever an app is called Private, hovering, focusing or tapping the word says so. Pending, invited and suspended people open nothing; an invited person added to an app gets it once they sign in and are active.
 - **A new app starts Private with nobody added.** Only Slice admins can open it until its settings are saved.
 - **Three roles.** Each person named on an app has one role, chosen in their row of the **People** list. Each role includes the ones before it.
 

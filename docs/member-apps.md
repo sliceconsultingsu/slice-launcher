@@ -178,7 +178,7 @@ A page can always send its viewer to another address, and a browser policy canno
 | Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                                          |
 | An app's tools for a member's AI      | `platform/src/member-apps/app-tools.ts`, `service.ts` (`offeredTools`, `callTool`), `platform/src/platform/mcp.ts` |
 
-A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, and each named person a viewer, an editor or an owner.
+A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, and each named person a viewer, an editor or an owner. **Private does not keep Slice's admins out.** A Slice admin can see, open, change and manage every app without being named on it. The word Private says so when it is hovered, focused or tapped, an app's settings say it beside the Private choice, and the builder's AI is told to say it when asked who can see an app.
 
 ## Switching member apps on
 

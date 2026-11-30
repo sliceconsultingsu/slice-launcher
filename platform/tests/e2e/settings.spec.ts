@@ -1,4 +1,11 @@
-import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { identityToken } from "./identity";
 
@@ -37,6 +44,13 @@ async function member(owner: BrowserContext, context: BrowserContext, name: stri
   });
   return joined.me.id as string;
 }
+/** Where the note beside the word Private is drawn; 1px wide while it is put away. */
+const noteBox = (hint: Locator) =>
+  hint.locator(".private-hint-note").evaluate((note) => {
+    const { left, right, width } = note.getBoundingClientRect();
+    return { left, right, width };
+  });
+
 async function accessible(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -203,7 +217,62 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     ).toBeChecked();
     await owner.page.getByRole("button", { name: "Save changes" }).click();
     await saved(owner.page);
-    await expect(owner.page.getByText("Private · Owned by Morgan Example")).toBeVisible();
+    await expect(owner.page.getByText(/^Private\..* · Owned by Morgan Example/)).toBeVisible();
+    // The word Private says nothing about Slice's admins until it is pointed at, focused or
+    // tapped; then a note says they can open the app too. Escape puts the note away.
+    const badge = owner.page
+      .getByRole("navigation", { name: "App page actions" })
+      .locator(".private-hint");
+    await expect(badge).toContainText("Slice admins can still see and open this app.");
+    expect((await noteBox(badge)).width).toBeLessThan(2);
+    await badge.hover();
+    await expect.poll(async () => (await noteBox(badge)).width).toBeGreaterThan(100);
+    await accessible(owner.page);
+    await owner.page.screenshot({ path: test.info().outputPath("private-note-desktop.png") });
+    await owner.page.mouse.move(0, 0);
+    await expect.poll(async () => (await noteBox(badge)).width).toBeLessThan(2);
+    await badge.focus();
+    await expect.poll(async () => (await noteBox(badge)).width).toBeGreaterThan(100);
+    await owner.page.keyboard.press("Escape");
+    await expect.poll(async () => (await noteBox(badge)).width).toBeLessThan(2);
+    await owner.page.keyboard.press("Tab");
+    // The settings say it in words, where the choice is made.
+    await expect(
+      owner.page.getByText(
+        "Only the people you add below. Slice admins can still see and open this app.",
+      ),
+    ).toBeVisible();
+    // On a phone the note slides sideways to stay inside the window.
+    await owner.page.setViewportSize({ width: 390, height: 844 });
+    await badge.focus();
+    await expect.poll(async () => (await noteBox(badge)).width).toBeGreaterThan(100);
+    const shown = await noteBox(badge);
+    expect(shown.left).toBeGreaterThanOrEqual(0);
+    expect(shown.right).toBeLessThanOrEqual(390);
+    await accessible(owner.page);
+    await owner.page.screenshot({ path: test.info().outputPath("private-note-mobile.png") });
+    await owner.page.keyboard.press("Tab");
+    await owner.page.setViewportSize({ width: 1280, height: 720 });
+    // On the app's launcher card the note stays inside the card, and the card still opens
+    // the app from its name.
+    await owner.page.goto("/");
+    const tile = owner.page.locator(".app-card", { hasText: "Alumni directory" });
+    const onTile = tile.locator(".private-hint");
+    await onTile.hover();
+    await expect.poll(async () => (await noteBox(onTile)).width).toBeGreaterThan(100);
+    const within = await tile.boundingBox();
+    const drawn = await noteBox(onTile);
+    expect(drawn.left).toBeGreaterThanOrEqual(within!.x);
+    expect(drawn.right).toBeLessThanOrEqual(within!.x + within!.width);
+    await accessible(owner.page);
+    await owner.page.screenshot({ path: test.info().outputPath("private-note-card.png") });
+    await owner.page.mouse.move(0, 0);
+    await expect(tile.getByRole("link", { name: "Alumni directory" })).toHaveAttribute(
+      "href",
+      "/apps/alumni",
+    );
+    await owner.page.goto("/about/alumni");
+    await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await owner.page.setViewportSize({ width: 390, height: 844 });
     await accessible(owner.page);
     await owner.page.screenshot({
@@ -217,7 +286,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
 
     // Olive sees the guide and the way in, with no settings. Morgan sees the settings.
     await olive.page.goto("/about/alumni");
-    await expect(olive.page.getByText("Private · Owned by Morgan Example")).toBeVisible();
+    await expect(olive.page.getByText(/^Private\..* · Owned by Morgan Example/)).toBeVisible();
     await expect(olive.page.getByRole("link", { name: "Open Alumni directory" })).toBeVisible();
     await expect(olive.page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
     await olive.page.setViewportSize({ width: 390, height: 844 });

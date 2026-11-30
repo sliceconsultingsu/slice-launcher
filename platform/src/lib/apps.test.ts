@@ -83,6 +83,11 @@ describe("AppCard", () => {
       createElement(AppCard, { ...card, href: "/apps/alumni", isPrivate: true }),
     );
     expect(html).toContain("Private");
+    // The label can be reached by keyboard, and carries its note.
+    expect(html).toContain('<span class="private-hint inline-flex');
+    expect(html).toContain(
+      '<span class="private-hint-note"><span class="sr-only">. </span>Slice admins can still see and open this app.</span>',
+    );
   });
 
   it("labels work-in-progress apps without changing where the card goes", () => {
