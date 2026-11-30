@@ -1287,6 +1287,36 @@ describe("tools a member app offers to a member's AI", () => {
     expect(await offered("max")).toEqual([]);
   });
 
+  it("keeps a version marked when the tools' author saves by hand on top of someone else's save", async () => {
+    const { apps, offered, save, repository } = await start();
+    await apps.publish(who("ana"), "notes", withTools());
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    const change = (name: string, base: number, text: string) =>
+      apps.edit(who(name), "notes", { base, changes: [{ path: "index.html", text }] });
+    // Max saves, then Ana saves on top. Her save carries what he changed, which she may not
+    // have read, so a version she saved is still not hers alone.
+    await change("max", 1, `${page}<!-- his -->`);
+    await change("ana", 2, `${page}<!-- his, then hers -->`);
+    expect((await repository.version("notes", 3))!).toMatchObject({
+      publishedBy: "ana-member",
+      toolsBy: "ana-member",
+    });
+    await apps.setLive(who("ana"), "notes", 3);
+    expect(await offered("ana")).toEqual([]);
+    expect(await offered("max")).toEqual([]);
+    // A full publish is hers from top to bottom, and makes it so again.
+    await apps.publish(who("ana"), "notes", withTools(), { replaces: 3 });
+    expect((await repository.version("notes", 4))!.toolsBy).toBeUndefined();
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
+  });
+
   it("goes on offering a publisher their own unread tools by the powers they hold once they stop running the app", async () => {
     const { apps, offered, save } = await start();
     await apps.publish(who("ana"), "notes", withTools());

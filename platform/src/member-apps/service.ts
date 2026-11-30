@@ -215,7 +215,10 @@ export class MemberApps {
       replaces?: number;
       edit?: VersionRecord["edit"];
       state?: State;
-      /** For a save by hand: whose words the tools it carries over are. */
+      /**
+       * For a save by hand of a version that is not all the work of the person saving: whose
+       * words the tools it carries over are.
+       */
       toolsBy?: string;
     },
   ) {
@@ -295,10 +298,8 @@ export class MemberApps {
         size: file.body.byteLength,
       })),
       ...(tools ? { tools: bundle.tools, toolsDigest: tools.digest } : {}),
-      // Recorded only when the tools are someone else's words, carried over by a save by hand.
-      ...(tools && options.toolsBy && options.toolsBy !== mutation.audit.actorId
-        ? { toolsBy: options.toolsBy }
-        : {}),
+      // Set by a save by hand whose version is not all one person's work (see `edit`).
+      ...(tools && options.toolsBy ? { toolsBy: options.toolsBy } : {}),
       ...(options.edit ? { edit: options.edit } : {}),
     };
     await this.deps.files.put(id, version.store, [
@@ -360,11 +361,12 @@ export class MemberApps {
     // they are shown its pages. A preview someone else published is not theirs to be handed.
     const shown = shownVersion(app, runs);
     const drafted = shown !== null && shown !== app.live ? await this.version(app.id, shown) : null;
-    // A version is this person's own, tools and all, only when they published it and its tools
-    // are their words. A save by hand keeps the tools of the version it started from, so it can
-    // split the two: the person who saved did not write the tools and may never have read them,
-    // and the person who wrote the tools did not write the code that now answers them. Neither
-    // is handed them unread; `toolsBy` is set exactly when the two differ.
+    // A version is this person's own, tools and all, only when they published it and nobody
+    // else has saved by hand between it and the last full publish. A save by hand keeps the
+    // tools of the version it started from, so it can split the two: the person who saved did
+    // not write the tools and may never have read them, and the person who wrote the tools did
+    // not write all of the code that now answers them. Neither is handed them unread; `toolsBy`
+    // is set from the first such save until the next full publish.
     const wrote = (record: VersionRecord) =>
       record.publishedBy === member.id && record.toolsBy === undefined;
     const own = drafted !== null && wrote(drafted);
@@ -572,6 +574,7 @@ export class MemberApps {
         409,
         "Nothing has been published yet. Ask your AI for a first preview.",
       );
+    const saving = authorizeMember(state, identity).id;
     if (parsed.data.base !== record.version)
       throw new MembershipError(
         409,
@@ -646,8 +649,10 @@ export class MemberApps {
           base: record.version,
           paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
         },
-        // The tools stay the words of whoever published them, not of the person saving a file.
-        toolsBy: record.toolsBy ?? record.publishedBy,
+        // The tools stay the words of whoever published them. Once a version in a run of saves
+        // by hand has had two people's hands on it, it stays marked, whoever saves next, the
+        // tools' author included: only a full publish makes a version one person's own again.
+        toolsBy: record.toolsBy ?? (record.publishedBy === saving ? undefined : record.publishedBy),
       },
     );
   }
