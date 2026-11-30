@@ -435,3 +435,33 @@ it("removes a deleted app's settings and keeps its record", async () => {
   expect(state.memberApps).toMatchObject([{ id: "notes", deletedAt: "then" }]);
   expect(await db.prepare("SELECT COUNT(*) AS n FROM app_settings").first()).toEqual({ n: 0 });
 });
+
+it("lists one member's own actions, newest first, without anyone's record in them", async () => {
+  const { repo } = await setup();
+  const act = async (subject: string, command: unknown, at: string) => {
+    const before = await repo.load();
+    await repo.commit(
+      before,
+      applyCommand(before, subject, command, { id: crypto.randomUUID(), now: at }),
+    );
+  };
+  await act("owner", { type: "level.save", name: "One", permissions: [] }, "2026-11-01T10:00:00Z");
+  await act(
+    "owner",
+    { type: "profile.update", name: "Owner", title: "Partner" },
+    "2026-11-02T10:00:00Z",
+  );
+  const state = await repo.load();
+  const me = state.members[0].id;
+  const mine = await repo.ownActivity(me);
+  // Signing in is not listed, and each entry is the action, when, and what it was done to.
+  expect(mine.map((item) => item.action)).toEqual(["profile.update", "level.save"]);
+  expect(mine[0]).toEqual({
+    id: expect.any(String),
+    at: "2026-11-02T10:00:00Z",
+    action: "profile.update",
+    targetId: me,
+  });
+  expect(await repo.ownActivity(me, 1)).toHaveLength(1);
+  expect(await repo.ownActivity("someone-else")).toEqual([]);
+});

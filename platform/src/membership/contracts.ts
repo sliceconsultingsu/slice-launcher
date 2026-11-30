@@ -31,12 +31,42 @@ export interface Identity {
 export interface SignedInIdentity extends Identity {
   emailManaged: boolean;
 }
+/** The class years a member can say they are in. */
+export const CLASS_YEARS = [
+  "First year",
+  "Sophomore",
+  "Junior",
+  "Senior",
+  "Graduate student",
+] as const;
+/** A semester as a member picks it, such as "Fall 2026". */
+export const SEMESTER = /^(Spring|Summer|Fall) (19|20)\d\d$/;
+/**
+ * What a member says about themselves beyond their name and role. It is private: shown to the
+ * member and to Slice's admins, and to nobody else, in the member list or in the access history.
+ */
+export interface MemberDetails {
+  phone: string;
+  university: string;
+  school: string;
+  major: string;
+  /** "" when not said. */
+  year: "" | (typeof CLASS_YEARS)[number];
+  /** The semester they joined the firm, such as "Fall 2025", or "". */
+  joinedSemester: string;
+  /** The semester they expect to graduate, or "". */
+  graduationSemester: string;
+  skills: string[];
+}
 export interface Member {
   id: string;
   subject: string | null;
   email: string;
   name: string;
+  /** The member's role at the firm, such as "Project manager". Named before it was called that. */
   title: string;
+  /** Absent until the member has filled any of it in. */
+  details?: MemberDetails;
   status: "pending" | "invited" | "active" | "suspended";
   levelId: string | null;
   allow: string[];
@@ -212,6 +242,13 @@ export interface Audit {
   before: unknown;
   after: unknown;
 }
+/** One thing a member did, as their own overview lists it: no record of anyone is in it. */
+export interface OwnAction {
+  id: string;
+  at: string;
+  action: string;
+  targetId: string;
+}
 export interface Mutation {
   state: State;
   audit: Audit;
@@ -348,8 +385,39 @@ export const emailSchema = z
   .email()
   .max(254)
   .transform((value) => value.toLowerCase());
+const line = z.string().trim().max(120);
+const semester = z.union([z.literal(""), z.string().regex(SEMESTER)]);
+export const detailsSchema = z.strictObject({
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .regex(/^[0-9+().\- ]*$/, "Use digits, spaces and + ( ) . - only"),
+  university: line,
+  school: line,
+  major: line,
+  year: z.union([z.literal(""), z.enum(CLASS_YEARS)]),
+  joinedSemester: semester,
+  graduationSemester: semester,
+  skills: z
+    .array(z.string().trim().min(1).max(40))
+    .max(20)
+    // The same skill typed twice, in any case, is kept once.
+    .transform((skills) =>
+      skills.filter(
+        (skill, at) =>
+          skills.findIndex((other) => other.toLowerCase() === skill.toLowerCase()) === at,
+      ),
+    ),
+});
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("profile.update"), name, title: z.string().trim().max(100) }),
+  z.strictObject({
+    type: z.literal("profile.update"),
+    name,
+    title: z.string().trim().max(100),
+    // Left out by a page that only knows the name and role; what is saved then stays as it was.
+    details: detailsSchema.optional(),
+  }),
   z.strictObject({ type: z.literal("member.add"), email: emailSchema, name, levelId: id }),
   z.strictObject({
     type: z.literal("member.update"),

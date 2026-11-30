@@ -6,6 +6,7 @@ import type {
   Member,
   MemberApp,
   Mutation,
+  OwnAction,
   State,
   VersionRecord,
 } from "./contracts";
@@ -236,6 +237,19 @@ export class Repository {
           ? { at: last.at, position: last.position }
           : null,
     };
+  }
+  /**
+   * What one member did lately, newest first: the action, when, and what it was done to. Signing
+   * in is left out, and so is everything the entry recorded about anyone.
+   */
+  async ownActivity(actorId: string, limit = 20): Promise<OwnAction[]> {
+    const result = await this.db
+      .prepare(
+        "SELECT json_extract(document, '$.id') AS id, at, json_extract(document, '$.action') AS action, json_extract(document, '$.targetId') AS targetId FROM access_audit WHERE json_extract(document, '$.actorId') = ? AND json_extract(document, '$.action') NOT IN ('member.signin', 'member.identity_migrated') ORDER BY at DESC, rowid DESC LIMIT ?",
+      )
+      .bind(actorId, limit)
+      .all<OwnAction>();
+    return result.results;
   }
   /** How many times this member has done this action since the given time. */
   async actionsSince(actorId: string, action: string, since: string): Promise<number> {
