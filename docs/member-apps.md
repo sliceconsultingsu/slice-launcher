@@ -26,6 +26,8 @@ An app's [tools for a member's AI](#tools-for-a-members-ai) were built on Novemb
 
 In the launcher an app sits on one of three shelves, each in alphabetical order: **Your apps** for the apps a person runs, **Apps** for the firm's built-in apps and the member apps open to everyone, and **Shared with you** for private apps someone else runs. A search box above them narrows all three by name and description. An app on **Your apps** opens in its workspace, and its tile says **Not built yet** or **Offline** when nobody else can open it. Every other app opens at its own address.
 
+A built-in app's pages carry the workspace's bar too, with the way back, **Details** and, for whoever runs the app, **Share**. They have no **Code** or **History**: a built-in app's code and the record of its changes are in this repository, so the bar says so and the three dots lead to both on GitHub. ([Screenshots](images/build/README.md#a-built-in-app).)
+
 **History**, in the same bar, lists every version, for the app's owners and editors: see [History](#history). In **Settings**, the app's owners can take the app offline (it keeps everything and opens for nobody) or delete it.
 
 ### Preview

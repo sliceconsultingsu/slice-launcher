@@ -78,10 +78,18 @@ async function serve(t, fixture, fault = {}) {
       return fault.oldGuideLinkBreaks
         ? send(404, { error: "Not found." })
         : send(308, undefined, { location: "/about/alumni" });
-    if (path === "/apps/alumni")
-      return who === "owner"
-        ? send(200, undefined, { "content-type": "text/html" })
-        : send(307, undefined, { location: "/account" });
+    if (path === "/apps/alumni") {
+      if (who !== "owner") return send(307, undefined, { location: "/account" });
+      response.writeHead(200, {
+        "content-type": "text/html",
+        "cache-control": "private, no-store",
+      });
+      return response.end(
+        fault.appPageLosesBar
+          ? "<main>Alumni</main>"
+          : '<header class="build-bar app-bar"><a href="/">Applications</a></header><main>Alumni</main>',
+      );
+    }
     return send(404, { error: "Not found." });
   });
   server.listen(0, "127.0.0.1");
@@ -149,5 +157,13 @@ test("fails when an old guide link no longer reaches the app's page", async (t) 
   await assert.rejects(
     checkSignedIn(await serve(t, fixture, { oldGuideLinkBreaks: true }), fixture),
     /old guide link must lead to the app's page/,
+  );
+});
+
+test("fails when a built-in app's page is shown without the app bar", async (t) => {
+  const fixture = signedInFixture();
+  await assert.rejects(
+    checkSignedIn(await serve(t, fixture, { appPageLosesBar: true }), fixture),
+    /built-in app's page must be shown under the app bar/,
   );
 });

@@ -125,6 +125,58 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
       fullPage: true,
     });
 
+    // The app's own pages carry the bar a member app's workspace has. A member is offered the
+    // way back and the app's details; nothing about sharing it or where its code is.
+    await olive.page.goto("/apps/alumni");
+    const olivesBar = olive.page.getByRole("banner");
+    await expect(olivesBar.getByRole("link", { name: "Applications" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(olivesBar.getByText("Alumni directory", { exact: true })).toBeVisible();
+    await expect(olivesBar.getByText("Public", { exact: true })).toBeVisible();
+    await expect(olivesBar.getByRole("button", { name: "Share" })).toHaveCount(0);
+    await expect(olivesBar.getByText(/on GitHub/)).toHaveCount(0);
+    await olivesBar.getByRole("button", { name: "More for Alumni directory" }).click();
+    await expect(
+      olive.page.getByRole("button", { name: "Code on GitHub for Alumni directory" }),
+    ).toHaveCount(0);
+    await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
+    const fromBar = olive.page.getByRole("dialog", { name: "Alumni directory" });
+    await expect(fromBar.getByText(/^Public · Managed by Slice's admins/)).toBeVisible();
+    // Already in the app, so its details offer no way into it.
+    await expect(fromBar.getByRole("link", { name: /^Open/ })).toHaveCount(0);
+    await accessible(olive.page);
+    await fromBar.getByRole("button", { name: "Close" }).click();
+
+    // Whoever runs the app gets Share there too, and is told where its code and history are.
+    await owner.page.goto("/apps/alumni/alumni/example");
+    const ownersBar = owner.page.getByRole("banner");
+    await expect(
+      ownersBar.getByText("Built into Slice, so its code and history are on GitHub."),
+    ).toBeVisible();
+    await ownersBar.getByRole("button", { name: "More for Alumni directory" }).click();
+    await expect(
+      owner.page.getByRole("button", { name: "Code on GitHub for Alumni directory" }),
+    ).toBeVisible();
+    await expect(
+      owner.page.getByRole("button", { name: "History on GitHub for Alumni directory" }),
+    ).toBeVisible();
+    await owner.page.keyboard.press("Escape");
+    await accessible(owner.page);
+    await owner.page.screenshot({ path: test.info().outputPath("built-in-bar-desktop.png") });
+    await ownersBar.getByRole("button", { name: "Share" }).click();
+    const sharing = owner.page.getByRole("dialog", { name: "Settings for Alumni directory" });
+    await expect(sharing.getByRole("radio", { name: /^Public/ })).toBeChecked();
+    await accessible(owner.page);
+    await sharing.getByRole("button", { name: "Close" }).click();
+    await owner.page.setViewportSize({ width: 390, height: 844 });
+    await accessible(owner.page);
+    await owner.page.screenshot({ path: test.info().outputPath("built-in-bar-mobile.png") });
+    await owner.page.setViewportSize({ width: 1280, height: 720 });
+    await owner.page.goto("/about/alumni");
+    await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
+
     // Back to private: Olive is added by name with one extra power, and Morgan owns the app.
     await owner.page.getByRole("radio", { name: /^Private/ }).check();
     await owner.page

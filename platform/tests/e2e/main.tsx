@@ -5,6 +5,8 @@ import Account from "../../app/account/page";
 import ConnectAi from "../../app/connect-ai/page";
 import { WorkspaceView } from "../../src/build/workspace-view";
 import { AboutView } from "../../src/lib/about-view";
+import { AppPageFrame } from "../../src/lib/app-bar";
+import { apps } from "../../src/lib/apps";
 import { findGuide } from "../../src/lib/guides";
 import { MemberAboutView } from "../../src/lib/member-about-view";
 import "../../app/globals.css";
@@ -34,13 +36,26 @@ function Workspace({ appId }: { appId: string }) {
     </div>
   );
 }
+/** A built-in app's page as the real route frames it; the app's own screens are server-rendered. */
+function BuiltIn({ appId }: { appId: string }) {
+  const name = apps.find((app) => app.id === appId)?.name ?? appId;
+  return (
+    <AppPageFrame app={{ id: appId, name }}>
+      <h1>{name}</h1>
+      <p>The app&apos;s own screens are shown here.</p>
+    </AppPageFrame>
+  );
+}
 const about = /^\/about\/([a-z][a-z0-9-]{0,39})$/.exec(location.pathname);
 const workspace = /^\/build\/([a-z][a-z0-9-]{2,31})$/.exec(location.pathname);
+const builtIn = /^\/apps\/([a-z][a-z0-9-]{0,39})(?:\/.*)?$/.exec(location.pathname);
 createRoot(document.getElementById("root")!).render(
   about ? (
     <About appId={about[1]} />
   ) : workspace ? (
     <Workspace appId={workspace[1]} />
+  ) : builtIn ? (
+    <BuiltIn appId={builtIn[1]} />
   ) : location.pathname === "/account" ? (
     <Account />
   ) : location.pathname === "/connect-ai" ? (
