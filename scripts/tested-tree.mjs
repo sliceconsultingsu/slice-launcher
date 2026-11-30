@@ -95,13 +95,19 @@ async function main() {
     // Not knowing is not a reason to stop a release: it runs the tests instead.
     result = { tested: false, reason: `Could not tell: ${error.message}` };
   }
-  const line = result.tested
-    ? `Tests skipped. ${result.reason}`
-    : `Tests will run. ${result.reason}`;
-  process.stdout.write(`${line}\n`);
+  const tested = result.tested === true;
+  // The reason holds what GitHub answered, so it goes to the job's log and nowhere else. What is
+  // written to the runner's files is one of two fixed lines.
+  process.stdout.write(`${tested ? "Tests skipped." : "Tests will run."} ${result.reason}\n`);
   if (process.env.GITHUB_OUTPUT)
-    appendFileSync(process.env.GITHUB_OUTPUT, `tested=${result.tested}\n`);
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, tested ? "tested=true\n" : "tested=false\n");
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      tested
+        ? "Tests skipped: a pull request passed the required check on these exact files.\n"
+        : "Tests will run: these files were not shown to have passed on a pull request. The reason is in this job's log.\n",
+    );
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) await main();
