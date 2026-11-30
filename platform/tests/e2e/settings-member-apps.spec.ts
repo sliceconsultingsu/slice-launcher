@@ -101,7 +101,7 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
     });
     await expect(noor.page.getByRole("button", { name: "New app" })).toBeVisible();
     await noor.page.goto("/connect-ai");
-    await expect(noor.page.getByRole("heading", { name: "Make an app" })).toBeVisible();
+    await expect(noor.page.getByRole("heading", { name: "2. Build with your AI" })).toBeVisible();
     // It points at the plus button. The only message on this page is the one for connecting.
     await expect(noor.page.getByText(/Press the plus button on/)).toBeVisible();
     await expect(noor.page.getByLabel("Message for your AI")).toHaveCount(1);
@@ -282,10 +282,9 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     expect(blank).toBeGreaterThan(0.85);
     await page.getByRole("button", { name: "Copy the message" }).click();
     const brief = await page.evaluate(() => navigator.clipboard.readText());
-    expect(brief).toContain(`App ID: ${id}`);
-    expect(brief).toContain('empty, as "Untitled Project 1"');
-    expect(brief).toContain("Do not call slice_app_create");
-    expect(brief).toContain("what to call it");
+    expect(brief).toBe(
+      `Build my Slice app. App ID: ${id}. Read slice_app_guide first and follow it.`,
+    );
     await accessible(page);
     await page.screenshot({ path: test.info().outputPath("workspace-blank-desktop.png") });
 
@@ -622,7 +621,7 @@ test("a member opens an app's code beside it, changes it by hand and saves a pre
     await expect(page.getByRole("button", { name: /Ask your AI/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Details for Rate card" }).click();
     const ask = page.getByRole("dialog", { name: "Rate card" });
-    await expect(ask.getByLabel("Message for your AI")).toHaveValue(/Call slice_app_files first/);
+    await expect(ask.getByLabel("Message for your AI")).toHaveValue(/Read slice_app_guide first/);
     await expect(ask.getByLabel("Message for your AI")).toHaveValue(/app ID: rate-card/);
     await expect(ask.getByText("MCP")).toHaveCount(0);
     await accessible(page);

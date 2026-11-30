@@ -325,11 +325,13 @@ describe("the workspace of an app nobody has built yet", () => {
     expect(html).toContain("Empty. Waiting for your AI to publish a first preview.");
     expect(html).toContain('<svg class="build-grid" aria-hidden="true">');
     expect(html).toContain('<h2 id="build-blank-title">Nothing here yet</h2>');
-    expect(html).toContain("Your own AI builds this app.");
-    expect(html).toContain("App ID: kickoff");
-    expect(html).toContain("what the app should help with, who will use it and what to call it");
+    expect(html).toContain("Paste this into your AI. What it builds appears here on its own.");
+    expect(html).toContain(
+      ">Build my Slice app. App ID: kickoff. Read slice_app_guide first and follow it.</textarea>",
+    );
     expect(html).toContain(">Copy the message</button>");
-    expect(html).toContain("checks for a first version every 15 seconds");
+    // What the AI is to do is in the guide it reads, not on the page.
+    expect(html).not.toContain("slice_app_create");
     expect(html).not.toContain("<iframe");
     expect(html).not.toMatch(LIVE_BUTTON);
   });
