@@ -6,12 +6,12 @@ The README shows this logo whole. Preserve its proportions and colors.
 
 ## In-app logo
 
-Inside Slice OS the logo is the orange slice from `slice-logo.png` with the words **Slice OS** beside it, on every page. It is two pictures, placed by `BrandMark` in `platform/src/lib/brand-mark.tsx`:
+Inside Slice OS the logo is the orange slice from `slice-logo.png` with the words **SLICE OS** beside it, on every page. It is two pictures, placed by `BrandMark` in `platform/src/lib/brand-mark.tsx`:
 
-| File                                       | What it is                                                                                                                                                                  |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `platform/public/brand/slice-mark.png`     | The slice: the logo's orange pixels, cropped to the slice's edges and scaled to 192 pixels tall. Nothing is recoloured or redrawn.                                          |
-| `platform/public/brand/slice-os-words.svg` | The words, as outlines of League Spartan Bold, the typeface that matches the original logo's lettering, in that lettering's colour, `#373741`. No page loads a font for it. |
+| File                                       | What it is                                                                                                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform/public/brand/slice-mark.png`     | The slice: the logo's orange pixels, cropped to the slice's edges and scaled to 192 pixels tall. Nothing is recoloured or redrawn.                                                                                                   |
+| `platform/public/brand/slice-os-words.svg` | The words, in capitals set a little apart like the original logo's, as outlines of League Spartan Bold, the typeface that matches the original logo's lettering, in that lettering's colour, `#373741`. No page loads a font for it. |
 
 The words are centred on the slice's height. The slice is open at its lower right, where the original logo sets its lettering, so the words start just inside the slice picture's own box, 22 units (of the slice's 192) clear of the slice's edge. `platform/src/lib/brand-mark.tsx` and `platform/app/globals.css` hold that fit as shares of the slice's height, and a test checks they agree.
 

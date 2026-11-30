@@ -11,7 +11,7 @@ Run the documented `pnpm` commands from the repository root; most contributors d
 | `check-sarif.mjs`                               | CodeQL severity enforcement                                                                       |
 | `required-gate.mjs`, `tested-tree.mjs`          | The required `validate` result; whether a release's files already passed on a pull request        |
 | `ai-review/`                                    | Advisory model review and synthetic evaluation fixtures                                           |
-| `make-logo-words.mjs`                           | Draws the in-app logo's words, "Slice OS", as outlines, and says where they sit; see brand assets |
+| `make-logo-words.mjs`                           | Draws the in-app logo's words, "SLICE OS", as outlines, and says where they sit; see brand assets |
 | `make-tab-icon.py`                              | Makes the browser tab icons and the in-app logo's slice from the logo; see brand assets           |
 | `*.test.mjs`                                    | Tests for the tooling; included in `pnpm test`                                                    |
 

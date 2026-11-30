@@ -80,9 +80,9 @@ a:focus-visible {
 /* The words are centred on the slice and start inside the empty lower right of its picture.
    These numbers are BRAND_WORDS_FIT in src/lib/brand-mark.tsx. */
 .brand-words {
-  height: 0.4068em;
+  height: 0.3131em;
   width: auto;
-  margin-left: -0.0417em;
+  margin-left: -0.0729em;
 }
 .header-divider {
   height: 28px;

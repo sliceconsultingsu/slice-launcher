@@ -58,10 +58,10 @@ test("signed-in people still land on the launcher", async ({ browser }) => {
     expect(fit.loaded).toBe(true);
     expect(fit.sliceHeight).toBe(48);
     expect(fit.offCentre).toBeLessThan(0.6);
-    expect(fit.gap).toBeGreaterThan(-3);
-    expect(fit.gap).toBeLessThan(0);
-    expect(fit.wordsHeight).toBeGreaterThan(19);
-    expect(fit.wordsHeight).toBeLessThan(20);
+    expect(fit.gap).toBeGreaterThan(-4.5);
+    expect(fit.gap).toBeLessThan(-2.5);
+    expect(fit.wordsHeight).toBeGreaterThan(14.5);
+    expect(fit.wordsHeight).toBeLessThan(15.5);
     await expect(page.getByText("App Launcher")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("header-desktop.png") });
     await expect(page.getByRole("link", { name: "Sign in with Google" })).toHaveCount(0);

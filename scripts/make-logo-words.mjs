@@ -1,4 +1,4 @@
-// Makes the words of the in-app logo, "Slice OS", as outlines, and says where they sit beside
+// Makes the words of the in-app logo, "SLICE OS", as outlines, and says where they sit beside
 // the slice (docs/brand-assets.md). The words are drawn once from a font file, so every browser
 // shows the same letters in the same place and no page loads a font for them.
 //
@@ -13,12 +13,15 @@ import process from "node:process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [, , lib, fontFile, profileFile, out] = process.argv;
-const TEXT = "Slice OS";
+// In capitals, a little apart, like the lettering of the original logo.
+const TEXT = "SLICE OS";
+/** Extra space after each letter, as a share of the type size. */
+const TRACKING = 0.04;
 /** The colour of the lettering in the original Slice Consulting logo. */
 const INK = "#373741";
 /** The slice picture's size, and how tall the capitals are beside it. */
 const SLICE = { width: 176, height: 192 };
-const CAP_HEIGHT = 72;
+const CAP_HEIGHT = 58;
 /** Clear space between the slice's edge and the first letter, at the letters' height. */
 const GAP = 22;
 
@@ -27,7 +30,10 @@ const bytes = readFileSync(fontFile);
 const font = opentype.parse(
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
 );
-const path = font.getPath(TEXT, 0, 0, font.unitsPerEm, { kerning: true });
+const path = font.getPath(TEXT, 0, 0, font.unitsPerEm, {
+  kerning: true,
+  letterSpacing: TRACKING,
+});
 const round = (n) => Math.round(n * 10) / 10;
 let d = "";
 let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];

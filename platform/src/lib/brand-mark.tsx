@@ -1,5 +1,5 @@
-// The Slice OS logo: the orange slice from the Slice Consulting logo, with the words "Slice OS"
-// beside it in the typeface that matches that logo's lettering. It is one link home, and every page has it: in the
+// The Slice OS logo: the orange slice from the Slice Consulting logo, with the words "SLICE OS"
+// beside it, in capitals in the typeface that matches that logo's lettering. It is one link home, and every page has it: in the
 // header, and smaller in the slim bar over an app (docs/design-profile.md, docs/brand-assets.md).
 
 /** The slice on its own, cut from the original logo by scripts/make-tab-icon.py. */
@@ -14,7 +14,7 @@ export const BRAND_SIZE = { header: 48, bar: 24 } as const;
  * picture's own box, whose lower right is empty. The styles in app/globals.css hold the same
  * numbers.
  */
-export const BRAND_WORDS_FIT = { height: 0.4068, width: 1.9884, tuck: -0.0417 } as const;
+export const BRAND_WORDS_FIT = { height: 0.3131, width: 1.9603, tuck: -0.0729 } as const;
 // The slice file's own proportions, so the page does not move when the image arrives.
 const RATIO = 176 / 192;
 
