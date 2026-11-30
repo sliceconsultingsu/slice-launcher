@@ -10,7 +10,7 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 import type { Identity, State } from "../membership/contracts";
 import { grantUserId, SCOPE, type GrantProps } from "./oauth";
-import { cleanName, returnTarget } from "./supported-apps";
+import { approvalDevice, cleanName, returnTarget } from "./supported-apps";
 
 export type ConsentDeps = {
   helpers: OAuthHelpers;
@@ -140,6 +140,7 @@ function consentPage(
 <p>It will return to <strong>${escape(description.redirectHost)}</strong>${where}.</p>
 ${warning}<p>Signed in as <strong>${escape(account)}</strong>.</p>
 <p>This app will be able to use Slice as you, with your current access.</p>
+<p>Each access token lasts 365 days. You can disconnect this client at any time under AI connections on your account.</p>
 <p class="note">Choose Allow only if you started this connection yourself, just now, from your AI app.</p>
 <form method="post" action="/authorize">
 <input type="hidden" name="handle" value="${escape(handle)}">
@@ -228,7 +229,10 @@ export async function authorize(request: Request, deps: ConsentDeps): Promise<Re
         userId: await grantUserId(member.subject),
         scope: [SCOPE],
         props,
-        metadata: { clientName: displayName(description) },
+        metadata: {
+          clientName: displayName(description),
+          approvalDevice: approvalDevice(request.headers.get("User-Agent")),
+        },
       });
       // A record of who connected which app, and where it returned to, for later review.
       console.log(

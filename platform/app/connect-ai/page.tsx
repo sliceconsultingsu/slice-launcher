@@ -101,7 +101,7 @@ export default function ConnectAiPage() {
               <li>
                 <h3>Check it worked</h3>
                 <p>
-                  Ask your AI to list your Slice apps. You can see and disconnect connected apps
+                  Ask your AI to list your Slice apps. You can see and disconnect AI connections
                   from <a href="/account#connected-apps">your account</a>.
                 </p>
               </li>

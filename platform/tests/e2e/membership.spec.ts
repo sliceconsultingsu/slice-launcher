@@ -200,3 +200,62 @@ test("unsigned, tampered and service identities cannot read membership or protec
   ).toBeVisible();
   await context.close();
 });
+
+test("the account shows AI connection history and clears the badge on disconnect", async ({
+  page,
+}) => {
+  await page.setExtraHTTPHeaders({
+    "Cf-Access-Jwt-Assertion": await identityToken("owner@example.test"),
+  });
+  const now = Date.now();
+  const day = 86400_000;
+  const connections = [
+    {
+      id: "example",
+      name: "Claude",
+      hostedAI: true,
+      connectedAt: new Date(now - day).toISOString(),
+      tokenIssuedAt: new Date(now - day).toISOString(),
+      tokenExpiresAt: new Date(now + 364 * day).toISOString(),
+      lapsesAt: new Date(now + 394 * day).toISOString(),
+      lastUsedAt: new Date(now - 5 * 60_000).toISOString(),
+      approvalDevice: "Safari on macOS",
+    },
+  ];
+  await page.route("**/api/membership/connections", (route) =>
+    route.fulfill({ json: { enabled: true, connections } }),
+  );
+  await page.route("**/api/membership/connections/example", async (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    connections.pop();
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/account");
+  const section = page.getByRole("region", { name: "AI connections" });
+  const join = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(join.or(section).first()).toBeVisible();
+  if (await join.isVisible()) await join.click();
+  await expect(section).toBeVisible();
+  await expect(section.getByText("Approved from Safari on macOS")).toBeVisible();
+  const badge = page.getByRole("link", { name: /AI connected: Claude/ });
+  await expect(badge).toBeVisible();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const axe = await new AxeBuilder({ page }).include("#connected-apps").analyze();
+    expect(axe.violations.map((v) => v.id)).toEqual([]);
+    await section.screenshot({ path: test.info().outputPath(`connections-${width}.png`) });
+    await page
+      .locator(".site-header")
+      .screenshot({ path: test.info().outputPath(`badge-${width}.png`) });
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await section.getByRole("button", { name: "Disconnect Claude" }).click();
+  await expect(section.getByText("No AI connections.", { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Connect your AI", exact: true }).first(),
+  ).toBeVisible();
+  await expect(badge).toHaveCount(0);
+});

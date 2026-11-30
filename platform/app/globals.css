@@ -976,6 +976,11 @@ button.member-row:hover,
   font-weight: 600;
   text-overflow: ellipsis;
 }
+.connected-apps small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
 .connected-apps td:last-child {
   padding-right: 0;
   text-align: right;

@@ -93,6 +93,10 @@ describe("connected apps", () => {
     const result = await listConnections(identity, deps());
     expect(result.connections.map((c) => c.id)).toEqual(["grant-me-0", "grant-me-1", "grant-me-2"]);
     expect(result.connections[0]).toEqual({
+      tokenIssuedAt: null,
+      tokenExpiresAt: null,
+      approvalDevice: null,
+      hostedAI: false,
       id: "grant-me-0",
       name: "Claude",
       connectedAt: "2026-11-01T09:00:00.000Z",
@@ -106,9 +110,39 @@ describe("connected apps", () => {
 
   it("measures the lapse from the last renewal", async () => {
     const { deps, activity } = await setup({ me: [{}] });
-    await activity.renewed(await grantUserId(identity.subject), "grant-me-0");
+    await activity.renewed(await grantUserId(identity.subject), "grant-me-0", 31536000);
     const [connection] = (await listConnections(identity, deps())).connections;
-    expect(connection.lapsesAt).toBe("2026-12-05T12:00:00.000Z");
+    expect(connection.tokenIssuedAt).toBe("2026-11-05T12:00:00.000Z");
+    expect(connection.tokenExpiresAt).toBe("2027-11-05T12:00:00.000Z");
+    expect(connection.lapsesAt).toBe("2027-12-05T12:00:00.000Z");
+  });
+
+  it("reports a legacy token's seven-day expiry and a recognized client's name", async () => {
+    const { deps } = await setup({
+      me: [
+        {
+          redirectUri: "https://claude.ai/api/mcp/auth_callback",
+          metadata: { clientName: "My publisher", approvalDevice: "Firefox on Linux" },
+        },
+      ],
+    });
+    const kv = memoryKv();
+    const id = await grantUserId(identity.subject);
+    await kv.put(
+      `slice-activity:${id}:grant-me-0`,
+      JSON.stringify({
+        renewedAt: "2026-11-02T12:00:00.000Z",
+        lastUsedAt: "2026-11-02T13:00:00.000Z",
+      }),
+    );
+    const [row] = (await listConnections(identity, deps({ activity: new ActivityStore(kv) })))
+      .connections;
+    expect(row).toMatchObject({
+      name: "Claude",
+      approvalDevice: "Firefox on Linux",
+      tokenExpiresAt: "2026-11-09T12:00:00.000Z",
+      lastUsedAt: null,
+    });
   });
 
   it("uses the library's own expiry when the grant has one", async () => {

@@ -67,3 +67,25 @@ export function cleanName(raw: unknown): string {
   const characters = [...name];
   return characters.length > NAME_LIMIT ? `${characters.slice(0, NAME_LIMIT - 1).join("")}…` : name;
 }
+
+/** Coarse approval device only. Never persist a raw user agent or infer a specific computer. */
+export function approvalDevice(agent: string | null): string | null {
+  if (!agent) return null;
+  const systems: [RegExp, string][] = [
+    [/iPhone|iPad|iPod/i, "iOS"],
+    [/Android/i, "Android"],
+    [/Macintosh|Mac OS X/i, "macOS"],
+    [/Windows/i, "Windows"],
+    [/CrOS/i, "ChromeOS"],
+    [/Linux/i, "Linux"],
+  ];
+  const browsers: [RegExp, string][] = [
+    [/Edg(?:e|A|iOS)?\//i, "Edge"],
+    [/Firefox|FxiOS/i, "Firefox"],
+    [/Chrome|CriOS/i, "Chrome"],
+    [/Safari/i, "Safari"],
+  ];
+  const system = systems.find(([match]) => match.test(agent))?.[1];
+  const browser = browsers.find(([match]) => match.test(agent))?.[1];
+  return browser && system ? `${browser} on ${system}` : (system ?? browser ?? null);
+}

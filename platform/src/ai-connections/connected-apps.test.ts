@@ -9,6 +9,10 @@ const response: ConnectionsResponse = {
   connections: [
     {
       id: "grant-1",
+      hostedAI: true,
+      tokenIssuedAt: "2026-11-05T11:00:00Z",
+      tokenExpiresAt: "2027-11-05T11:00:00Z",
+      approvalDevice: "Safari on macOS",
       name: "Claude",
       connectedAt: "2026-11-01T09:00:00.000Z",
       lastUsedAt: "2026-11-05T11:55:00.000Z",
@@ -16,6 +20,10 @@ const response: ConnectionsResponse = {
     },
     {
       id: "grant-2",
+      hostedAI: false,
+      tokenIssuedAt: null,
+      tokenExpiresAt: null,
+      approvalDevice: null,
       name: "<img src=x onerror=alert(1)>",
       connectedAt: "2026-11-02T09:00:00.000Z",
       lastUsedAt: null,
@@ -40,24 +48,24 @@ describe("ConnectedAppsView", () => {
   it("lists apps with connected, last used and lapse dates", () => {
     const html = render();
     expect(html).toContain('id="connected-apps"');
-    expect(html).toContain("Connected apps");
+    expect(html).toContain("AI connections");
     expect(html).toContain("Claude");
     expect(html).toContain("Nov 1, 2026");
     expect(html).toContain("Nov 5, 2026");
-    expect(html).toContain("Dec 5, 2026");
-    expect(html).toContain("Never");
+    expect(html).toContain("Nov 5, 2027");
+    expect(html).toContain("No verified use");
     expect(html).toContain("Disconnect");
   });
 
   it("shows the exact explanation copy", () => {
     expect(render()).toContain(
-      "Apps you allowed through sign-in. They act as you, with your current access. Disconnecting one stops it at once.",
+      "Clients you authorized to use Slice with your permissions. Disconnecting a client stops its access.",
     );
   });
 
   it("empty state links to Connect your AI", () => {
     const html = render({ response: { enabled: true, connections: [] } });
-    expect(html).toContain("No connected apps.");
+    expect(html).toContain("No AI connections.");
     expect(html).toContain('href="/connect-ai"');
   });
 
