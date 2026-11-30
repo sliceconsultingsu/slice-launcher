@@ -116,10 +116,12 @@ describe("the launcher grid with apps members made", () => {
       }),
     );
 
+  const count = (title: string, n: number) => `${title} <span class="app-tab-count">${n}</span>`;
+
   it("shows one someone shared under Shared with you, opening at its own address", () => {
     const html = grid([notes({}, null)]);
-    expect(html).toContain("Shared with you");
-    expect(html).not.toContain("Your apps");
+    expect(html).toContain(count("Shared with you", 1));
+    expect(html).toContain(count("Your apps", 0));
     expect(html).toContain('<a class="');
     expect(html).toContain('href="https://notes.slice.example"');
     expect(html).toContain("Team notes");
@@ -128,8 +130,8 @@ describe("the launcher grid with apps members made", () => {
 
   it("shows one the person runs under Your apps", () => {
     const html = grid([notes()]);
-    expect(html).toContain("Your apps");
-    expect(html).not.toContain("Shared with you");
+    expect(html).toContain(count("Your apps", 1));
+    expect(html).toContain(count("Shared with you", 0));
   });
 
   it("marks an offline app instead of offering to open it", () => {
@@ -168,7 +170,7 @@ describe("the launcher grid with apps members made", () => {
       createElement(AppGridView, { state: { kind: "ready", apps: [] } }),
     );
     expect(html).toContain("No apps have been shared with you yet.");
-    expect(html).not.toContain("Shared with you</h2>");
+    expect(html).not.toContain("app-tabs");
   });
 });
 
@@ -665,7 +667,7 @@ describe("an app's pop-ups", () => {
       },
       isPrivate: false,
       canManage: true,
-      section: "firmwide" as const,
+      sections: ["firmwide"] as const,
     };
     const render = (kind: "details" | "settings") =>
       renderToStaticMarkup(
