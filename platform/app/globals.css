@@ -1296,8 +1296,11 @@ button.member-row:hover,
   align-items: center;
   gap: 8px 12px;
 }
-.build-bar h1 {
+.build-bar h1,
+.build-bar-name {
   font-size: 19px;
+  line-height: 1.25;
+  font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0;
   overflow-wrap: anywhere;
@@ -1324,6 +1327,24 @@ button.member-row:hover,
 }
 .build-bar .card-menu-button {
   opacity: 1;
+}
+/* A built-in app's pages (src/lib/app-bar.tsx): the same bar across the window, then the app in
+   the usual centered shell, which scrolls like any page. */
+.app-page {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.app-page > .workspace-shell {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+/* In the bar the AI status sits with the actions and may not push them apart. */
+.build-bar .connection-status {
+  margin-left: 0;
+  max-width: 320px;
 }
 .build-workspace {
   flex: 1;

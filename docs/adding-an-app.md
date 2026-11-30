@@ -16,7 +16,7 @@ pnpm dev
 
 The command creates `platform/apps/my-tool/server.tsx`, its `app.json` settings, README, a grey starter `icon.svg` and a starter `guide.md`, and updates the generated catalog, server registry, published icons and guides. The app is served at `/apps/my-tool`; its optional API is `/api/apps/my-tool/...`. All URLs stay on the platform origin and use the existing sign-in session. The catalog includes the synthetic alumni learning starter. For that project, use [the team guide](team/README.md) rather than creating it again.
 
-Build the UI in the module's `Page` and any API in `api`. Import `AppModule` and context types from `../../src/platform/contracts`. Client components can be colocated; keep data reads and writes in guarded server handlers. The host owns routing and the page shell. Don't add server actions or unguarded Next route handlers for a module.
+Build the UI in the module's `Page` and any API in `api`. Import `AppModule` and context types from `../../src/platform/contracts`. Client components can be colocated; keep data reads and writes in guarded server handlers. The host owns routing and the page shell: every built-in app's pages are shown under the same slim bar as a member app's workspace (the way back, the app's name, **Share** for whoever runs it, and **Details**), with nothing for the module to add. Don't give the app a header or a way back of its own. Don't add server actions or unguarded Next route handlers for a module.
 
 ## Icon and guide
 

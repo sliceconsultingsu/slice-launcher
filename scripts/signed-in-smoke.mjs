@@ -114,7 +114,13 @@ export async function checkSignedIn(baseUrl, { sessions, emails }) {
   const page = await call("/apps/alumni", sessions.owner);
   assert.equal(page.status, 200, "A permitted member must reach the app page");
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
-  await page.body?.cancel();
+  // Every built-in app is shown under the one bar that leads back to the launcher and holds
+  // Share and Details. An app does nothing to get it, so losing it here loses it for all of them.
+  assert.match(
+    await page.text(),
+    /<header class="build-bar app-bar">/,
+    "A built-in app's page must be shown under the app bar",
+  );
   assert.ok(
     view.apps?.some((app) => app.id === "alumni" && app.canOpen && app.canManage),
     "An owner must be told they can open and manage every app",

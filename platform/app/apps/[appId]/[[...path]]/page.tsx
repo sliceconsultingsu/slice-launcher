@@ -1,9 +1,9 @@
 import { headers } from "next/headers";
-import { ConnectionStatus } from "../../../../src/ai-connections/connection-status";
 import { notFound, redirect } from "next/navigation";
 import { platform } from "../../../../src/platform/runtime";
 import { MembershipError } from "../../../../src/membership/contracts";
-import { getAboutUrl } from "../../../../src/lib/apps";
+import { AppPageFrame } from "../../../../src/lib/app-bar";
+import { apps, getAboutUrl } from "../../../../src/lib/apps";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -30,14 +30,8 @@ export default async function AppPage({
     }
     throw error;
   }
-  return (
-    <div className="workspace-shell">
-      <header className="site-header">
-        <a href="/">Slice Consulting</a>
-        <ConnectionStatus />
-        <a href="/account">My account</a>
-      </header>
-      <main className="workspace-main">{content}</main>
-    </div>
-  );
+  // Every built-in app is shown by this page, so every one gets the bar: an app adds nothing.
+  const name = apps.find((app) => app.id === appId)?.name ?? appId;
+  // The slim bar a member app's workspace has, in place of the launcher's header.
+  return <AppPageFrame app={{ id: appId, name }}>{content}</AppPageFrame>;
 }

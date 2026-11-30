@@ -45,4 +45,17 @@ One more, from a different source: the built Worker run locally (`wrangler dev`)
 
 ![The workspace against the built Worker](workspace-built-worker.png)
 
+## A built-in app
+
+The same bar over a built-in app's own pages (`/apps/<id>`). Captured on November 30, 2026 from the built Worker run locally (`wrangler dev`) with the made-up Slice admin from `scripts/signed-in-smoke.mjs` and an empty database, opened in Chromium. No real member or alumni data appears.
+
+| View                                                      | Screenshot                                                |
+| --------------------------------------------------------- | --------------------------------------------------------- |
+| The alumni directory under the bar, desktop (1280px)      | ![A built-in app under its bar](built-in-bar-desktop.png) |
+| The three dots, open: **Details** and the way to its code | ![The bar's three dots](built-in-bar-menu.png)            |
+| **Share**: the app's settings, opened from the bar        | ![A built-in app's settings](built-in-bar-share.png)      |
+| The same page, mobile (390px)                             | ![A built-in app on a phone](built-in-bar-mobile.png)     |
+
+`pnpm test:e2e` (`platform/tests/e2e/settings.spec.ts`) checks the bar for a member and for a Slice admin, and `pnpm smoke:launcher` fails if a built-in app's page is served without it.
+
 See [what a member does](../../member-apps.md#what-a-member-does).
