@@ -10,6 +10,9 @@
   --line: #e5e4df;
   --surface: #fffefb;
   --selected: #f3efe7;
+  /* The space between the window's edge and a page's content: small, so a page uses the width
+     of whatever screen it is on. */
+  --gutter: clamp(20px, 3vw, 48px);
   background: #faf9f6;
   color: var(--ink);
   font-family: "Avenir Next", Avenir, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
@@ -34,9 +37,7 @@ a:focus-visible {
   color: var(--ink);
 }
 .workspace-shell {
-  max-width: 1440px;
   min-height: 100svh;
-  margin: auto;
   display: flex;
   flex-direction: column;
 }
@@ -53,7 +54,7 @@ a:focus-visible {
 }
 .site-header {
   min-height: 88px;
-  margin: 0 6%;
+  margin: 0 var(--gutter);
   display: flex;
   align-items: center;
   gap: 24px;
@@ -93,7 +94,7 @@ a:focus-visible {
   font-size: 13px;
 }
 .workspace-main {
-  margin: 0 6%;
+  margin: 0 var(--gutter);
   padding: 40px 0 56px;
   flex: 1;
 }
@@ -135,7 +136,7 @@ h1 {
 }
 .app-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 20px;
 }
 .site-footer {
@@ -144,7 +145,7 @@ h1 {
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
-  margin: 0 6%;
+  margin: 0 var(--gutter);
   padding: 24px 0;
   border-top: 1px solid var(--line);
   font-size: 12px;
@@ -417,6 +418,13 @@ summary:focus-visible {
 .error-notice {
   background: #fff0ea;
   border-color: #e9baa6;
+}
+/* A form or a page of reading stays a comfortable width however wide the window is; lists,
+   grids and apps use all of it. */
+.profile-grid,
+.guide-actions,
+.about-manage {
+  max-width: 1120px;
 }
 .profile-grid {
   display: grid;
@@ -1354,7 +1362,10 @@ button.member-row:hover,
   flex: 1;
   width: 100%;
   min-height: 0;
-  margin: 0 auto;
+}
+/* A built-in app's bar starts and ends where the page under it does. */
+.app-bar {
+  padding-inline: var(--gutter);
 }
 /* In the bar the AI status sits with the actions and may not push them apart. */
 .build-bar .connection-status {
