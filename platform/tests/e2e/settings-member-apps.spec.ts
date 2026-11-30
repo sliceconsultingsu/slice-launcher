@@ -817,7 +817,7 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     await expect(
       page
         .getByRole("dialog", { name: "Team hours" })
-        .getByText("Private · Owned by Riley Example · You are an editor."),
+        .getByText(/^Private\..* · Owned by Riley Example · You are an editor\.$/),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await card.click();
@@ -1103,7 +1103,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     await noor.page.getByRole("button", { name: "Details for Field notes" }).click();
     const hers = noor.page.getByRole("dialog", { name: "Field notes" });
     await expect(
-      hers.getByText("Private · Owned by Riley Example · You are a viewer."),
+      hers.getByText(/^Private\..* · Owned by Riley Example · You are a viewer\.$/),
     ).toBeVisible();
     await accessible(noor.page);
     expect(

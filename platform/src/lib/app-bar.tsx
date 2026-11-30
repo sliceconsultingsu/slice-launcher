@@ -5,6 +5,7 @@
 // has no code or versions on Slice, so the bar says where they are instead of offering them.
 // What is shown follows the membership view; the server enforces access on its own.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { PrivateHint } from "@slice/ui";
 import { ConnectionStatus } from "../ai-connections/connection-status";
 import type { AppView, View } from "../membership/contracts";
 import { loadView } from "../membership/membership-client";
@@ -61,11 +62,12 @@ export function AppBarContent({
         <div className="build-bar-title">
           {/* Not a heading: each of the app's own pages has the page's one h1. */}
           <p className="build-bar-name">{app.name}</p>
-          {told && (
-            <span className="status-badge">
-              {told.visibility === "public" ? "Public" : "Private"}
-            </span>
-          )}
+          {told &&
+            (told.visibility === "public" ? (
+              <span className="status-badge">Public</span>
+            ) : (
+              <PrivateHint className="status-badge" />
+            ))}
           {told?.canManage && <span className="build-standing">{BUILT_IN_LINE}</span>}
         </div>
         <div className="build-app-actions">
