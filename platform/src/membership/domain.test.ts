@@ -161,6 +161,126 @@ describe("membership authorization", () => {
     expect(updated.audit).toMatchObject({ actorId: s.members[0].id, action: "profile.update" });
     expect(updated.audit.before).not.toEqual(updated.audit.after);
   });
+  const details = {
+    phone: "+1 (315) 555-0100",
+    university: "Syracuse University",
+    school: "Whitman",
+    major: "Finance",
+    year: "Junior",
+    joinedSemester: "Fall 2025",
+    graduationSemester: "Spring 2027",
+    skills: ["Excel", "SQL"],
+  };
+  const profile = (extra: object = {}) => ({
+    type: "profile.update",
+    name: "Person",
+    title: "Analyst",
+    ...extra,
+  });
+  /** An admin, a person who filled in their details, and a manager of members who is no admin. */
+  function threePeople() {
+    let s = run(setup(), {
+      type: "level.save",
+      name: "People lead",
+      permissions: ["members.manage"],
+    });
+    const lead = { subject: "lead-sub", email: "lead@example.test", emailManaged: true };
+    for (const [who, levelId] of [
+      [person, "member"],
+      [lead, s.levels.find((level) => level.name === "People lead")!.id],
+    ] as const) {
+      s = run(s, { type: "member.add", email: who.email, name: "Someone", levelId });
+      s = enroll(s, who, { ...meta, id: crypto.randomUUID() }).state;
+    }
+    s = run(s, profile({ details }), person.subject);
+    return { s, lead, personId: s.members.find((m) => m.subject === person.subject)!.id };
+  }
+
+  it("saves what a member says about themselves, and leaves it alone when a save does not mention it", () => {
+    const { s, personId } = threePeople();
+    const saved = () => s.members.find((m) => m.id === personId)!;
+    expect(saved().details).toEqual(details);
+    // A page that knows only the name and role changes only those.
+    const renamed = run(s, profile({ name: "New name" }), person.subject);
+    expect(renamed.members.find((m) => m.id === personId)).toMatchObject({
+      name: "New name",
+      details,
+    });
+    // Clearing every field leaves no record of blanks behind.
+    const blank = { ...details, phone: "", university: "", school: "", major: "", year: "" };
+    const cleared = run(
+      s,
+      profile({ details: { ...blank, joinedSemester: "", graduationSemester: "", skills: [] } }),
+      person.subject,
+    );
+    expect(cleared.members.find((m) => m.id === personId)).not.toHaveProperty("details");
+  });
+
+  it("refuses details that are not what the form offers", () => {
+    const { s } = threePeople();
+    for (const bad of [
+      { phone: "call me <script>" },
+      { phone: "1".repeat(41) },
+      { year: "Fifth year" },
+      { joinedSemester: "Autumn 2025" },
+      { graduationSemester: "Spring 27" },
+      { major: "x".repeat(121) },
+      { skills: Array.from({ length: 21 }, (_, at) => `skill ${at}`) },
+      { skills: ["x".repeat(41)] },
+      { skills: [""] },
+      { salary: "100" },
+    ])
+      expect(
+        () => run(s, profile({ details: { ...details, ...bad } }), person.subject),
+        JSON.stringify(bad),
+      ).toThrow();
+    // The same skill typed twice, in any case, is kept once.
+    const twice = run(
+      s,
+      profile({ details: { ...details, skills: ["Excel", "excel", "SQL"] } }),
+      person.subject,
+    );
+    expect(twice.members.find((m) => m.subject === person.subject)!.details!.skills).toEqual([
+      "Excel",
+      "SQL",
+    ]);
+  });
+
+  it("shows a member's details to that member and to Slice admins, and to nobody else", () => {
+    const { s, lead, personId } = threePeople();
+    const seenBy = (subject: string) =>
+      memberView(s, subject).members.find((m) => m.id === personId) as Record<string, unknown>;
+    expect(memberView(s, person.subject).me.details).toEqual(details);
+    expect(seenBy(ownerIdentity.subject).details).toEqual(details);
+    // Someone who manages members without being a Slice admin gets the record without them.
+    const forLead = seenBy(lead.subject);
+    expect(forLead).toMatchObject({ email: person.email, name: "Person" });
+    expect(forLead).not.toHaveProperty("details");
+    expect(JSON.stringify(memberView(s, lead.subject))).not.toContain("555-0100");
+    // Another ordinary member is told nothing about them beyond the directory, if that.
+    expect(JSON.stringify(memberView(s, person.subject).members)).not.toContain("555-0100");
+  });
+
+  it("keeps a member's details out of the access history for everyone but Slice admins", () => {
+    const { s } = threePeople();
+    const entry = applyCommand(
+      s,
+      person.subject,
+      profile({ details: { ...details, major: "Marketing" } }),
+      meta,
+    ).audit;
+    expect(JSON.stringify(entry)).toContain("555-0100");
+    for (const viewer of [undefined, { owner: false }]) {
+      const shown = auditView(entry, viewer);
+      expect(JSON.stringify(shown)).not.toContain("555-0100");
+      expect(shown.after).not.toHaveProperty("details");
+      expect(shown.after).toMatchObject({ name: "Person", signedIn: true });
+    }
+    expect(auditView(entry, { owner: true }).after).toMatchObject({
+      details: { ...details, major: "Marketing" },
+    });
+  });
+
   it("keeps directory email and administrative fields private", () => {
     let s = run(setup(), {
       type: "member.add",

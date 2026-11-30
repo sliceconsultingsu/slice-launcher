@@ -16,6 +16,16 @@ Slice's own Google sign-in proves who signed in: any Google account with a verif
 - **Activity** records membership and level changes. Only members with `audit.read` may see these records, which contain personal information. The Activity tab shows 50 entries at a time, newest first, with **Show older activity** for the rest. People's edits to their own profile are recorded too but left out of the list unless **Include profile edits** is ticked, so they cannot crowd out administrative changes.
 - **Limits on changes.** One person can make 30 membership changes a minute (the `WRITE_LIMITER` binding in `platform/wrangler.jsonc`, counted per person, not per network address) and save 20 profile edits a day. Saving a profile without changing it records nothing. Past a limit the app answers 429 with a message saying when to try again.
 
+## A member's account
+
+The account page (`/account`) opens on **Overview** and has two more tabs for everyone, ahead of the tabs for people who manage the organization. Each tab has its own place in the address (`/account#profile`, `/account#connected-apps`), so a link can open one and a reload stays on it.
+
+- **Overview** is what Slice already knows about the person: how many apps they can open, own and were given, when they joined, what they said about themselves, the apps they own, and their own last 20 actions (what and when, taken from the activity record; signing in is left out). It does not show a project, a team or how much an app is used: Slice does not record those yet.
+- **My profile** is where a person says who they are: name, **Role** (their role at the firm, once called job title), phone, the semester they joined the firm, university, school, major, year, graduation semester and up to 20 skills. Email comes from sign-in and cannot be typed.
+- **Connected apps**, for an active member, lists the AI apps they connected and links to both parts of **Build with AI**.
+
+**Who sees what a person said.** Other members see a person's name and role, as before. Phone, studies, semesters and skills are shown to the person and to Slice admins, and to nobody else: the server takes them off the record it sends anyone who manages members without being a Slice admin, and off the entries of the **Activity** tab for anyone who is not a Slice admin. They are stored with the member's record in D1 and are never in the repository.
+
 ## Organization role versus base access level
 
 The account shows the effective **organization role**, separate from the **base access level** in the member editor. An active member with the `owner` flag appears as **Slice admin**. That flag grants all permissions, regardless of whether the base level is named Member. The first Slice admin was intentionally bootstrapped with that base level; that name never limited their authority.

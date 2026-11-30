@@ -191,6 +191,12 @@ export function applyCommand(
     const before = structuredClone(actor);
     actor.name = command.name;
     actor.title = command.title;
+    if (command.details) {
+      const { skills, ...said } = command.details;
+      // Nothing said is not kept as a record of blanks.
+      if (skills.length > 0 || Object.values(said).some(Boolean)) actor.details = command.details;
+      else delete actor.details;
+    }
     return finish(state, meta, actor.id, command.type, actor.id, before, actor);
   }
   if (command.type === "level.save") {
@@ -490,13 +496,24 @@ export function memberRecord({ subject, ...member }: Member): MemberRecord {
   return { ...member, signedIn: subject !== null };
 }
 /**
+ * The same, without what the member said about themselves (phone, studies, skills). That is for
+ * the member and Slice's admins only, so it is taken off every record anyone else is sent.
+ */
+export function memberRecordFor(member: Member, viewer: Member): MemberRecord {
+  const record = memberRecord(member);
+  if (!viewer.owner && viewer.id !== member.id) delete record.details;
+  return record;
+}
+/**
  * A history entry for display. Entries store whole member records, so the account IDs inside
  * them are replaced the same way before they leave the server.
  */
-export function auditView(audit: Audit): Audit {
+export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
   const hide = (value: unknown) => {
     if (!value || typeof value !== "object" || !("subject" in value)) return value;
-    const { subject, ...rest } = value as { subject: unknown };
+    const { subject, ...rest } = value as { subject: unknown; details?: unknown };
+    // What a member said about themselves is shown in the history to Slice's admins only.
+    if (!viewer?.owner) delete rest.details;
     return { ...rest, signedIn: subject !== null };
   };
   return { ...audit, before: hide(audit.before), after: hide(audit.after) };
@@ -576,7 +593,7 @@ export function memberView(
     members: !directory
       ? []
       : manage
-        ? state.members.map(memberRecord)
+        ? state.members.map((member) => memberRecordFor(member, me))
         : state.members
             .filter((m) => m.status === "active")
             .map((m) => ({

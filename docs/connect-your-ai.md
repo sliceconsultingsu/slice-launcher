@@ -8,7 +8,7 @@ Use **Build with AI** in Slice OS’s footer to open the page. Its first part, *
 
 **Where each thing is in Slice OS.** There are two jobs, and each has its places:
 
-- **Connecting, once per person.** The **Build with AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to: its first part connects a person’s AI, with the steps for doing it by hand folded away, and its second part says how to build with it. It is reached from Slice OS’s footer, from the status in the top bar, from **Connected apps** on the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
+- **Connecting, once per person.** The **Build with AI** page (`/connect-ai`) is the one place that explains it and holds the address to connect to: its first part connects a person’s AI, with the steps for doing it by hand folded away, and its second part says how to build with it. It is reached from Slice OS’s footer, from the status in the top bar, from the **Connected apps** tab of the account page (where a person sees and disconnects what they connected), and from an app nobody has built yet when no AI is connected.
 - **The message for one app.** An app nobody has built yet shows the message that builds it. Every app’s **Details**, behind the three dots on its tile or in its own view, shows one message fitted to what the person may do with it: build it, change it, or use it. There is no general message for making an app, and no address to copy outside the Build with AI page. Each message is a line or two: it names the app and, for building or changing one, the builder’s guide (`slice_app_guide`), which holds the rest.
 
 ## 1. Identify the AI client

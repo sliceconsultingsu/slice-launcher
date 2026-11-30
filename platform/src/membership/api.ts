@@ -108,8 +108,14 @@ export async function membershipRequest(
         includeProfileEdits: query.get("profileEdits") === "1",
         before: readCursor(query.get("before")),
       });
-      return json({ history: page.items.map(auditView), next: writeCursor(page.next) });
+      return json({
+        history: page.items.map((item) => auditView(item, member)),
+        next: writeCursor(page.next),
+      });
     }
+    // A member's own recent actions, for their overview: what and when, never the records.
+    if (query.get("view") === "mine")
+      return json({ activity: await repository.ownActivity(member.id) });
     return json(memberView(state, identity.subject, view));
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
