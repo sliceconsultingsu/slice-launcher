@@ -1,6 +1,6 @@
-# Connect your AI previews
+# Build with AI previews
 
-Synthetic local browser previews of the connection guide, captured by `platform/tests/e2e/connect-ai.spec.ts` at desktop (1280px) and mobile (390px) widths. No production member data or credentials appear.
+Synthetic local browser previews of the **Build with AI** page (`/connect-ai`, called **Connect your AI** until November 30, 2026), with both of its folded parts opened, captured by `platform/tests/e2e/connect-ai.spec.ts` at desktop (1280px) and mobile (390px) widths. No production member data or credentials appear.
 
 - [Desktop](desktop.png)
 - [Mobile](mobile.png)

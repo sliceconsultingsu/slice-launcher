@@ -8,12 +8,15 @@ export function CopyField({
   value,
   buttonLabel,
   multiline = false,
+  rows = 7,
 }: {
   id: string;
   label: string;
   value: string;
   buttonLabel: string;
   multiline?: boolean;
+  /** How many lines a multiline field shows before it scrolls. */
+  rows?: number;
 }) {
   const [message, setMessage] = useState("");
   async function copy() {
@@ -28,7 +31,7 @@ export function CopyField({
     <div className="connection-copy">
       <label htmlFor={id}>{label}</label>
       {multiline ? (
-        <textarea id={id} readOnly value={value} rows={7} spellCheck={false} />
+        <textarea id={id} readOnly value={value} rows={rows} spellCheck={false} />
       ) : (
         <input id={id} readOnly value={value} spellCheck={false} />
       )}
