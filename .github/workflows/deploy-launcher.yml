@@ -6,21 +6,61 @@ on:
 permissions:
   contents: read
 jobs:
-  checks:
+  # Were these exact files already checked on a pull request? If so the release does not run the
+  # tests a second time. If not, or if GitHub cannot say, it runs all of them before it ships.
+  tested:
+    name: Were these files already tested
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      tested: ${{ steps.decide.outputs.tested }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: decide
+        run: node scripts/tested-tree.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+  checks:
+    needs: tested
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/validation.yml
     with:
       release: true
+      tests: ${{ needs.tested.outputs.tested != 'true' }}
+  # Files that were not tested on a pull request pass the security checks before they ship.
   security:
-    if: github.ref == 'refs/heads/main'
+    needs: tested
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.tested.outputs.tested != 'true' }}
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+  # Files that were tested passed them there. They run again beside the release, without holding
+  # it up, so that code scanning has a result for main.
+  scan-main:
+    needs: tested
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.tested.outputs.tested == 'true' }}
     uses: ./.github/workflows/security.yml
     permissions:
       contents: read
       security-events: write
       actions: read
   deploy-launcher:
-    needs: [checks, security]
-    if: github.ref == 'refs/heads/main' && vars.SLICE_LAUNCHER_DEPLOY_ENABLED == 'true'
+    needs: [tested, checks, security]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      vars.SLICE_LAUNCHER_DEPLOY_ENABLED == 'true' &&
+      needs.checks.result == 'success' &&
+      (needs.security.result == 'success' ||
+      (needs.security.result == 'skipped' && needs.tested.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
