@@ -18,8 +18,8 @@ This page says which kind of app to make and where the work happens. [Member app
 
 ## Make a member app
 
-1. **Connect your AI to Slice.** Follow [Connect your AI](connect-your-ai.md).
-2. **Press the plus button** beside the search box in the launcher. It makes an empty app called "Untitled Project 1" and opens it: an empty grid with a message for your AI on it. There is no form to fill in. The app's address is made up for you and says nothing about the app; it never changes.
+1. **Connect your AI to Slice.** Open **Build with AI** in the launcher's footer and paste its one-line message into your AI, or follow [Connect your AI](connect-your-ai.md) yourself.
+2. **Press the plus button** beside the search box in the launcher. It makes an empty app called "Untitled Project 1" and opens it: an empty grid with a one-line message for your AI on it. There is no form to fill in. The app's address is made up for you and says nothing about the app; it never changes.
 3. **Hand the message to your AI.** Copy it into Claude or ChatGPT. Your AI reads the builder's guide (`slice_app_guide`), asks what you need and what to call the app, and publishes a preview that only you can see (`slice_app_publish`).
 4. **Try it and make it live.** The app appears in place of the grid within a few seconds, under the name you agreed. Ask your AI for changes, and choose **Make it live** in the bar above the app when it is right.
 5. **Change small things yourself.** **Code**, at the top right, opens the app's code in a panel beside it. Change a word, a color or a number, choose **Save as preview**, and look at the result next to it. Your AI is told when you have changed something by hand, and builds on your version.

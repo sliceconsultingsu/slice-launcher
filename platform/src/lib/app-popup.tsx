@@ -93,7 +93,7 @@ function Details({
         <p>
           {told.member && told.canEdit
             ? told.member.manage?.latest === 0
-              ? "Your own AI builds this app. Give it this message and answer its questions."
+              ? "Paste this into your AI. It builds the app with you."
               : "Your AI can read this app's files and publish changes to it, with the access you have. Give it this message and finish the last line."
             : "Your AI works with the access you have and no more. Give it this message and finish the last line."}
         </p>
@@ -103,6 +103,7 @@ function Details({
           value={messageFor(view, told, app)}
           buttonLabel="Copy the message"
           multiline
+          rows={5}
         />
         <p className="field-note">
           Not connected yet? <a href="/connect-ai">Connect your AI</a>.

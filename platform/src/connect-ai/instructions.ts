@@ -2,6 +2,13 @@ export const connectionAddress = "https://sliceos.app/mcp";
 export const agentGuideUrl =
   "https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/connect-your-ai.md";
 
+/**
+ * What a person pastes into their AI: where the steps are. The guide holds them, so they are
+ * kept in one place and the person is not shown what only their AI needs to read.
+ */
+export const agentMessage = `Help me connect you to Slice Consulting. Read this guide and walk me through it one step at a time: ${agentGuideUrl}`;
+
+/** The same steps written out, for an AI that cannot open a link. */
 export const agentInstructions = `Help me connect my AI client to Slice Consulting. Explain one step at a time in plain language and tell me exactly where to go and what to do.
 
 Start with the current guide: ${agentGuideUrl}

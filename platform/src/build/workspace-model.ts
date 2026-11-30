@@ -88,13 +88,12 @@ export function sizeOf(bytes: number): string {
 }
 
 /**
- * The message that asks a member's AI for a change larger than a person would make by hand. It
- * tells the AI to read the app first, because the person may have changed it here.
+ * The message that asks a member's AI for a change larger than a person would make by hand. The
+ * builder's guide tells the AI to read the app first, because the person may have changed it
+ * here, and to publish a preview.
  */
 export function changeRequestFor(app: { id: string; name: string }): string {
-  return `Change my Slice app "${app.name}" (app ID: ${app.id}).
-
-Call slice_app_files first: I may have changed some of its files by hand on Slice, and you should build on my version. Publish the result as a preview ("preview": true) so I can try it on Slice before it goes live.
+  return `Change my Slice app "${app.name}" (app ID: ${app.id}). Read slice_app_guide first and follow it.
 
 What I want changed:
 `;

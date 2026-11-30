@@ -67,11 +67,10 @@ describe("a file's size in words", () => {
 });
 
 describe("the message that asks an AI for a bigger change", () => {
-  it("names the app and tells the AI to read it first and publish a preview", () => {
+  it("names the app and the guide, which says to read it first and publish a preview", () => {
     const message = changeRequestFor({ id: "kickoff-checklist", name: "Kickoff checklist" });
     expect(message).toContain('"Kickoff checklist" (app ID: kickoff-checklist)');
-    expect(message).toContain("Call slice_app_files first");
-    expect(message).toContain('"preview": true');
+    expect(message).toContain("Read slice_app_guide first and follow it.");
     expect(message.trimEnd().endsWith("What I want changed:")).toBe(true);
   });
 });

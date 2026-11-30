@@ -21,6 +21,12 @@ describe("the builder's guide", () => {
       "who will use it",
       "preview",
       "smallest",
+      // What the member's one-line message leaves to the guide.
+      "One question at a time",
+      "do not create another",
+      "ask what to call it",
+      "never straight to live",
+      "call slice_app_files",
       "Share",
       "a viewer opens the app",
       "an editor can also change it",
