@@ -18,7 +18,7 @@ const GUIDE = `Read this first when a member asks for an app. It returns the bui
 
 const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id" (and with "replaces" if the member changed the app by hand), to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
 
-const CREATE = `Create a new Slice app for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of an app they already started on Slice with the launcher's plus button: that app exists, so publish to it instead. The app is private to them until they share it from the launcher; you cannot share it for them. Slice's admins can see and open every app, private ones included, so say so if they ask who can see it.
+const CREATE = `Create a new Slice app for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of an app they already started with Slice OS's plus button: that app exists, so publish to it instead. The app is private to them until they share it from Slice OS; you cannot share it for them. Slice's admins can see and open every app, private ones included, so say so if they ask who can see it.
 
 The ID is permanent and becomes the app's address (https://<id>.<Slice's host>): 3 to 32 lower-case letters, digits and single hyphens, starting with a letter. Ask the member what to call the app if they have not said. Then call slice_app_publish.
 
@@ -27,13 +27,13 @@ If you have not read slice_app_guide in this conversation, call it first.`;
 const SCREENS_ONLY = `- Screens only: HTML, CSS, JavaScript and images, sent here as files. There is no server code and no database yet, so an app cannot save anything between visits or share data between people. Do not use localStorage as if it were shared storage, and tell the member plainly if what they want needs saved data.`;
 
 const WITH_SERVER = `- Screens (HTML, CSS, JavaScript and images, sent here as files) and, when the app needs to save or share data, server code: one extra file named worker.js.
-- worker.js is an ES module: export default { async fetch(request, env) { ... } }. It answers every address under /api/; the launcher answers everything else from the app's files. Pages call it with fetch("/api/...").
+- worker.js is an ES module: export default { async fetch(request, env) { ... } }. It answers every address under /api/; Slice OS answers everything else from the app's files. Pages call it with fetch("/api/...").
 - env.DB is the app's own database, and the only thing worker.js can reach. It is SQLite (Cloudflare D1): await env.DB.prepare("SELECT ... WHERE id = ?").bind(id).all(), .first() or .run(). It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS before using them, and keep existing data working when you change them.
-- Every request to worker.js carries who is asking, set by the launcher: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager ("true" for the app's owners and editors, otherwise "false") and X-Slice-Powers (comma-separated). Trust these and nothing else; there are no cookies. Decide in worker.js who may read or change what, and check it there, not only on the page.
+- Every request to worker.js carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager ("true" for the app's owners and editors, otherwise "false") and X-Slice-Powers (comma-separated). Trust these and nothing else; there are no cookies. Decide in worker.js who may read or change what, and check it there, not only on the page.
 - worker.js cannot call any other service (fetch to another address is refused), holds no secrets, gets 50 ms of processing per request, and receives at most 1 MB per request. Changes (POST, PUT, DELETE) are accepted only from the app's own pages.
 - An app with nothing to save needs no worker.js. Do not use localStorage as if it were shared storage.
-- An app with worker.js can also offer tools to the AI of the people it is shared with: list them in "tools" (up to ${MAX_TOOLS}). The launcher offers each as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers; answer with a JSON object, or with a 4xx status and { "error": "..." } to refuse in words the AI will see. No page can reach /__slice/tools/, so a request there is always a tool call. Check in worker.js who may do what, exactly as for /api/.
-- Until a Slice admin agrees to an app's tools on its page in the launcher, only the person who published them is offered them. Changing a tool's name, description, input or power needs that OK again, so settle the words before asking. Tell the member this. slice_app_guide has an example.`;
+- An app with worker.js can also offer tools to the AI of the people it is shared with: list them in "tools" (up to ${MAX_TOOLS}). Slice OS offers each as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers; answer with a JSON object, or with a 4xx status and { "error": "..." } to refuse in words the AI will see. No page can reach /__slice/tools/, so a request there is always a tool call. Check in worker.js who may do what, exactly as for /api/.
+- Until a Slice admin agrees to an app's tools on its page in Slice OS, only the person who published them is offered them. Changing a tool's name, description, input or power needs that OK again, so settle the words before asking. Tell the member this. slice_app_guide has an example.`;
 
 const publish = (
   server: boolean,
@@ -41,7 +41,7 @@ const publish = (
 
 An editor can replace what is live, but only an owner can put an app live while nothing is: before its first version has gone live, or after an owner took it offline. A publish from an editor is then refused unless it is a preview, and an owner makes it live.
 
-Prefer "preview": true while the member is still deciding. A preview is shown only to the app's owners and editors, at the same address; everyone else keeps what is live (or sees nothing, if nothing is live yet). Ask the member to open the app from the launcher and try it, then publish again without "preview", or have them choose "Make it live" there.
+Prefer "preview": true while the member is still deciding. A preview is shown only to the app's owners and editors, at the same address; everyone else keeps what is live (or sees nothing, if nothing is live yet). Ask the member to open the app from Slice OS and try it, then publish again without "preview", or have them choose "Make it live" there.
 
 What an app is, in this release:
 ${server ? WITH_SERVER : SCREENS_ONLY}
@@ -54,7 +54,7 @@ ${server ? WITH_SERVER : SCREENS_ONLY}
 
 The member can also change the app's text files by hand on Slice, under Code, and go back to an earlier version there, under History. A publish over a version they changed by hand, or over an earlier version they went back to, is refused until you have read it with slice_app_files and sent its number as "replaces"; build on what they chose and keep their changes in what you publish.
 
-"guide" is Markdown shown on the app's page in the launcher: what the app is for and how to use it, written for the people it will be shared with.
+"guide" is Markdown shown on the app's page in Slice OS: what the app is for and how to use it, written for the people it will be shared with.
 
 slice_app_guide has a starter app and the way to work with the member; read it before the first publish.`;
 
@@ -90,7 +90,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
             text:
               error instanceof MembershipError
                 ? error.message
-                : "The launcher could not do this just now. Try again in a moment.",
+                : "Slice OS could not do this just now. Try again in a moment.",
           },
         ],
       };

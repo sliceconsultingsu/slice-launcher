@@ -143,6 +143,12 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     // way back and the app's details; nothing about sharing it or where its code is.
     await olive.page.goto("/apps/alumni");
     const olivesBar = olive.page.getByRole("banner");
+    // The Slice OS logo is on an app's pages too, small, at the start of the bar.
+    await expect(olivesBar.getByRole("link", { name: "Slice OS home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(olivesBar.getByRole("link", { name: "Slice OS home" })).toContainText("Slice OS");
     await expect(olivesBar.getByRole("link", { name: "Applications" })).toHaveAttribute(
       "href",
       "/",

@@ -10,6 +10,7 @@ import { findGuide } from "../../../src/lib/guides";
 import { MemberAboutView } from "../../../src/lib/member-about-view";
 import { MEMBER_APP_ICON } from "../../../src/lib/member-app-model";
 import { validAppId } from "../../../src/member-apps/rules";
+import { BrandMark } from "../../../src/lib/brand-mark";
 
 // One page per app: its guide for everyone who can open it, and its settings for the people who
 // run it. The page shell is public catalog information, like app.json; what it shows a person
@@ -29,8 +30,8 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { appId } = await params;
   const guide = findGuide(appId);
-  if (guide) return { title: `${guide.app.name} | Slice Consulting` };
-  return { title: validAppId(appId) ? "App | Slice Consulting" : "App not found" };
+  if (guide) return { title: `${guide.app.name} | Slice OS` };
+  return { title: validAppId(appId) ? "App | Slice OS" : "App not found" };
 }
 
 export default async function AboutPage({ params }: { params: Promise<{ appId: string }> }) {
@@ -43,14 +44,7 @@ export default async function AboutPage({ params }: { params: Promise<{ appId: s
         Skip to content
       </a>
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Slice Consulting home">
-          <img
-            src="/brand/slice-logo.png"
-            alt="Slice Consulting — Syracuse University"
-            width="180"
-            height="100"
-          />
-        </a>
+        <BrandMark />
         <div className="header-divider" aria-hidden="true" />
         <span className="workspace-label guide-app-label">
           <AppIcon src={guide ? guide.app.icon : MEMBER_APP_ICON} size={20} />

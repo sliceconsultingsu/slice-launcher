@@ -1,6 +1,6 @@
 # Security policy
 
-This repository holds the Slice Consulting launcher: its sign-in, membership and permission checks, the shared AI endpoint (`/mcp`) and the apps that run inside it. The deployed launcher is built from `main`, so `main` is the only supported version.
+This repository holds Slice OS: its sign-in, membership and permission checks, the shared AI endpoint (`/mcp`) and the apps that run inside it. The deployed Slice OS is built from `main`, so `main` is the only supported version.
 
 ## Reporting a vulnerability
 
@@ -17,7 +17,7 @@ Slice is a student organization with one volunteer maintainer. Expect a reply wi
 ## Testing safely
 
 - **Test on your own copy.** `pnpm smoke:launcher` starts the compiled Worker on your computer with a throwaway database and synthetic people. The [testing guide](docs/testing.md) explains what it sets up.
-- **Do not test against the live launcher** beyond signed-out requests that any visitor's browser would make. Do not try to sign in as someone else, connect an AI app you did not start, flood it, or read, change or delete anyone's data.
+- **Do not test against the live Slice OS** beyond signed-out requests that any visitor's browser would make. Do not try to sign in as someone else, connect an AI app you did not start, flood it, or read, change or delete anyone's data.
 - **Never use real member, alumni or client records** in a report, an issue or a pull request. Use made-up examples.
 - If you come across real personal data or a credential by accident, stop, do not copy it, and say so in your report.
 

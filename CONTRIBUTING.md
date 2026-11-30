@@ -10,7 +10,7 @@ For the alumni project, start with the [beginner team guide](docs/team/README.md
 
 - **A new app:** not in this repository. See [making an app](docs/building-an-app.md).
 - **Features of a built-in app:** `platform/apps/<app-name>/`. Start with [the apps folder](platform/apps/README.md).
-- **Login, permissions, shared MCP or launcher behavior:** `platform/src/` and `platform/app/`.
+- **Login, permissions, shared MCP or Slice OS behavior:** `platform/src/` and `platform/app/`.
 - **Shared visual components:** `packages/ui/`.
 - **Shared development rules:** `packages/config/`.
 - **Guides:** `docs/`.

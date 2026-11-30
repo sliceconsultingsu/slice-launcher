@@ -4,19 +4,7 @@ import { AccountNav } from "../membership/account-nav";
 import { SignInCard } from "../membership/sign-in-card";
 import { ConnectionStatus } from "../ai-connections/connection-status";
 import { AppGrid } from "./app-grid";
-
-function Logo() {
-  return (
-    <a className="brand" href="/" aria-label="Slice Consulting home">
-      <img
-        src="/brand/slice-logo.png"
-        alt="Slice Consulting — Syracuse University"
-        width="180"
-        height="100"
-      />
-    </a>
-  );
-}
+import { BrandMark } from "./brand-mark";
 
 export function Footer() {
   return (
@@ -48,19 +36,19 @@ export function Checking() {
   return (
     <>
       <header className="site-header">
-        <Logo />
+        <BrandMark />
       </header>
       <main id="main" className="workspace-main" aria-busy="true" />
     </>
   );
 }
 
-/** What signed-out visitors see: the Slice name and Google sign-in, nothing else. */
+/** What signed-out visitors see: the logo, whose apps these are, and Google sign-in. */
 export function FrontPage() {
   return (
     <>
       <header className="site-header">
-        <Logo />
+        <BrandMark />
       </header>
       <main id="main" className="workspace-main">
         <section className="front-page" aria-labelledby="front-page-title">
@@ -76,9 +64,7 @@ export function Launcher() {
   return (
     <>
       <header className="site-header">
-        <Logo />
-        <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label">App Launcher</span>
+        <BrandMark />
         <ConnectionStatus />
         <AccountNav />
       </header>

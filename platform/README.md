@@ -1,6 +1,6 @@
 # Shared Slice platform
 
-**Adding a business app? Start in [apps/](apps/README.md).** This folder also contains the launcher, account administration and shared infrastructure. `app/` contains shared routes; `src/` contains the implementation. See the [repository map](../docs/repository-map.md) for config ownership.
+**Adding a business app? Start in [apps/](apps/README.md).** This folder also contains Slice OS, account administration and shared infrastructure. `app/` contains shared routes; `src/` contains the implementation. See the [repository map](../docs/repository-map.md) for config ownership.
 
 ## Configuration
 

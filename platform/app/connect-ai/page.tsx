@@ -8,6 +8,7 @@ import {
   agentMessage,
   connectionAddress,
 } from "../../src/connect-ai/instructions";
+import { BrandMark } from "../../src/lib/brand-mark";
 
 export default function ConnectAiPage() {
   return (
@@ -16,16 +17,7 @@ export default function ConnectAiPage() {
         Skip to content
       </a>
       <header className="site-header">
-        <a className="brand" href="/" aria-label="Slice Consulting home">
-          <img
-            src="/brand/slice-logo.png"
-            alt="Slice Consulting — Syracuse University"
-            width="180"
-            height="100"
-          />
-        </a>
-        <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label">App Launcher</span>
+        <BrandMark />
         <ConnectionStatus />
         <a className="account-link" href="/">
           Applications
