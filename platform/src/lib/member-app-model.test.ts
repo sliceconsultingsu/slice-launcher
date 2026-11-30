@@ -7,6 +7,7 @@ import {
   memberTiles,
   publicNote,
   publicRule,
+  toolsWaitingForAdmin,
   waitingForAdmin,
 } from "./member-app-model";
 
@@ -17,6 +18,7 @@ const manage = {
   latest: 1,
   publicApproved: false,
   publicRequestedBy: null as string | null,
+  tools: null as { digest: string; count: number; approved: boolean } | null,
   brief: null as { audience: "me" | "team" | "everyone"; saves: boolean } | null,
 };
 /** Someone the app is shared with as a viewer, unless a test says otherwise. */
@@ -295,6 +297,38 @@ describe("the rows of an app's History", () => {
 
   it("has nothing for someone who is not told how the app stands", () => {
     expect(historyRows(told("notes"), versions)).toEqual([]);
+  });
+});
+
+describe("tools waiting for an owner", () => {
+  const tools = { digest: "d".repeat(32), count: 3, approved: false };
+  const apps = [
+    told("notes", {
+      canManage: true,
+      member: { name: "Notes", description: "", live: true, manage: { ...manage, tools } },
+    }),
+    told("agreed", {
+      canManage: true,
+      member: {
+        name: "Agreed",
+        description: "",
+        live: true,
+        manage: { ...manage, tools: { ...tools, approved: true } },
+      },
+    }),
+    told("plain", {
+      canManage: true,
+      member: { name: "Plain", description: "", live: true, manage },
+    }),
+    builtIn,
+  ];
+
+  it("lists for an owner the apps whose tools nobody has agreed to", () => {
+    expect(toolsWaitingForAdmin(apps, true)).toEqual([{ id: "notes", name: "Notes", count: 3 }]);
+  });
+
+  it("lists nothing for anyone else", () => {
+    expect(toolsWaitingForAdmin(apps, false)).toEqual([]);
   });
 });
 

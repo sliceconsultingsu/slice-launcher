@@ -112,6 +112,16 @@ export function waitingForAdmin(told: readonly AppView[], admin: boolean) {
   );
 }
 
+/** For a Slice admin: the member apps whose live tools nobody has agreed to yet. */
+export function toolsWaitingForAdmin(told: readonly AppView[], admin: boolean) {
+  if (!admin) return [];
+  return told.flatMap((view) =>
+    view.member?.manage?.tools && !view.member.manage.tools.approved
+      ? [{ id: view.id, name: view.member.name, count: view.member.manage.tools.count }]
+      : [],
+  );
+}
+
 /**
  * What saving an app as Public does. "free": it becomes Public. "ask": it stays Private and a
  * Slice admin is asked. "approve": a Slice admin's save is the one-time OK.

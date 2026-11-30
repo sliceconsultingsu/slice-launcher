@@ -3,14 +3,31 @@
 // the same commands and history as a change made in the launcher.
 import { editsApp, managesApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
-import type { Identity, MemberApp, State, VersionRecord } from "../membership/contracts";
-import { applyCommand } from "../membership/domain";
+import type {
+  AppToolDeclaration,
+  Identity,
+  Member,
+  MemberApp,
+  State,
+  VersionRecord,
+} from "../membership/contracts";
+import { applyCommand, effectivePermissions } from "../membership/domain";
 import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
 import { appAddress } from "../platform/address";
+import {
+  MAX_TOOL_INPUT_BYTES,
+  MAX_TOOL_RESULT_BYTES,
+  offeredDescription,
+  offeredName,
+  TOOL_MILLISECONDS,
+  toolsDigest,
+} from "./app-tools";
+import { setAsking } from "./asking";
 import type { AppCloud } from "./cloud";
 import { z } from "zod";
 import type { AppFiles, StoredFile } from "./files";
+import { readUpTo } from "./front-door";
 import { liveCommand } from "./live";
 import {
   isText,
@@ -23,7 +40,7 @@ import {
   readBundle,
   type Bundle,
 } from "./publish";
-import { memberApps, shownVersion } from "./registry";
+import { memberAppDescriptor, memberApps, shownVersion, toolsApproved } from "./registry";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
 
 export { CREATES_PER_DAY };
@@ -37,7 +54,31 @@ export type MemberAppsDeps = {
   cloud?: AppCloud;
   /** Makes a one-time upload address's token (src/member-apps/uploads.ts). */
   startUpload?: (identity: Identity, appId: string, preview: boolean) => Promise<string>;
+  /**
+   * The Worker a version's server code was uploaded as, by name. An app's tools are answered by
+   * it. Left out while server code is switched off.
+   */
+  server?: (script: string) => { fetch(request: Request): Promise<Response> } | null;
+  /** A saved version record. Records never change, so this may remember them between requests. */
+  version?: (appId: string, version: number) => Promise<VersionRecord | null>;
+  /** How long a tool has to answer, in milliseconds. Left out except in tests. */
+  toolMilliseconds?: number;
 };
+
+/** One tool of a member app, as one person's AI is offered it. */
+export type OfferedTool = {
+  appId: string;
+  /** The name the AI calls it by: "<app id>__<tool>". */
+  name: string;
+  description: string;
+  tool: AppToolDeclaration;
+};
+
+/** The most member-app tools one person's AI is offered. Apps are taken in order of their IDs. */
+export const MAX_OFFERED_TOOLS = 60;
+
+const plainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** How often one member can publish, and create apps. Every one adds a history entry. */
 export const PUBLISHES_PER_HOUR = 30;
@@ -169,12 +210,24 @@ export class MemberApps {
     identity: Identity,
     id: string,
     bundle: Bundle,
-    options: { preview: boolean; replaces?: number; edit?: VersionRecord["edit"]; state?: State },
+    options: {
+      preview: boolean;
+      replaces?: number;
+      edit?: VersionRecord["edit"];
+      state?: State;
+      /**
+       * For a save by hand of a version that is not all the work of the person saving: whose
+       * words the tools it carries over are.
+       */
+      toolsBy?: string;
+    },
   ) {
     const { preview } = options;
     const state = options.state ?? (await this.load(identity));
     await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
     const stamp = meta();
+    const digest = await toolsDigest(bundle.tools);
+    const tools = digest ? { digest, count: bundle.tools.length } : null;
     const apply = (database: string | null) =>
       applyCommand(
         state,
@@ -187,6 +240,7 @@ export class MemberApps {
           powers: bundle.powers,
           database,
           preview,
+          tools,
         },
         stamp,
       );
@@ -243,6 +297,9 @@ export class MemberApps {
         type: file.type,
         size: file.body.byteLength,
       })),
+      ...(tools ? { tools: bundle.tools, toolsDigest: tools.digest } : {}),
+      // Set by a save by hand whose version is not all one person's work (see `edit`).
+      ...(tools && options.toolsBy ? { toolsBy: options.toolsBy } : {}),
       ...(options.edit ? { edit: options.edit } : {}),
     };
     await this.deps.files.put(id, version.store, [
@@ -267,7 +324,175 @@ export class MemberApps {
       preview,
       files: bundle.files.length,
       server: server !== null,
+      ...(tools
+        ? {
+            tools: tools.count,
+            toolsNote: preview
+              ? "Only you, who published this preview, are offered its tools."
+              : toolsApproved(app)
+                ? "A Slice admin already agreed to these tools, so the people this app is shared with are offered them."
+                : "Only you, who published this version, are offered its tools until a Slice admin agrees to them on the app's page. Changing a tool's name, description, input or power needs that OK again.",
+          }
+        : {}),
     };
+  }
+
+  private version(appId: string, version: number) {
+    return (this.deps.version ?? ((id, v) => this.deps.repository.version(id, v)))(appId, version);
+  }
+
+  /**
+   * The tools of one app this person is offered right now, with the version that answers them,
+   * or null with none. Used both to list tools and, with membership read again, to run one.
+   *
+   * Tools nobody has agreed to go only to the person who published them, with the version that
+   * answers them. That is the one
+   * relationship to an app nobody can put on someone else: an owner can name any member an owner
+   * or an editor, and Slice's admins manage every app, so offering unread tools to "the app's
+   * owners and editors" would let a maker place their own words in front of anyone's AI, an
+   * admin's included. Everyone else gets the live version's tools, and only once a Slice admin
+   * has agreed to exactly those.
+   */
+  private async toolsOf(state: State, member: Member, app: MemberApp) {
+    const permissions = effectivePermissions(state, member, [memberAppDescriptor(app)]);
+    if (!permissions.includes(`app.${app.id}.open`)) return null;
+    const runs = editsApp(state, member, app.id);
+    // An owner or editor who published the app's preview is offered the preview's tools, as
+    // they are shown its pages. A preview someone else published is not theirs to be handed.
+    const shown = shownVersion(app, runs);
+    const drafted = shown !== null && shown !== app.live ? await this.version(app.id, shown) : null;
+    // A version is this person's own, tools and all, only when they published it and nobody
+    // else has saved by hand between it and the last full publish. A save by hand keeps the
+    // tools of the version it started from, so it can split the two: the person who saved did
+    // not write the tools and may never have read them, and the person who wrote the tools did
+    // not write all of the code that now answers them. Neither is handed them unread; `toolsBy`
+    // is set from the first such save until the next full publish.
+    const wrote = (record: VersionRecord) =>
+      record.publishedBy === member.id && record.toolsBy === undefined;
+    const own = drafted !== null && wrote(drafted);
+    // The live version's tools are known without reading its record; a preview's are not.
+    if (!own && (app.live === null || !app.tools)) return null;
+    const record = own ? drafted : await this.version(app.id, app.live!);
+    if (!record?.server || !record.tools?.length) return null;
+    const mine = wrote(record);
+    // The record is what an AI would be told, so the admin's OK is checked against it too.
+    if (!mine && !(toolsApproved(app) && record.toolsDigest === app.toolsApproved?.digest))
+      return null;
+    return {
+      record,
+      server: record.server,
+      runs,
+      permissions,
+      // An owner or editor holds every power, including one only their preview declares.
+      tools: record.tools.filter(
+        (tool) =>
+          (mine && runs) ||
+          tool.power === null ||
+          permissions.includes(`app.${app.id}.${tool.power}`),
+      ),
+    };
+  }
+
+  /** The member-app tools this person's AI is offered, from the membership already loaded. */
+  async offeredTools(state: State, identity: Identity): Promise<OfferedTool[]> {
+    if (!this.deps.server) return [];
+    const member = authorizeMember(state, identity);
+    const offered: OfferedTool[] = [];
+    const apps = memberApps(state).sort((a, b) => a.id.localeCompare(b.id));
+    for (const app of apps) {
+      const found = await this.toolsOf(state, member, app);
+      for (const tool of found?.tools ?? []) {
+        if (offered.length >= MAX_OFFERED_TOOLS) return offered;
+        offered.push({
+          appId: app.id,
+          name: offeredName(app.id, tool.name),
+          description: offeredDescription(app.id, tool),
+          tool,
+        });
+      }
+    }
+    return offered;
+  }
+
+  /**
+   * Runs one tool for this person. Membership, access to the app, the admin's OK and the power
+   * are all worked out again here, so a change made since the tools were listed applies. The
+   * call goes to the app's own server code at an address no browser can reach, with who is
+   * asking set by the launcher. A refusal thrown here is worded for the AI.
+   */
+  async callTool(
+    identity: Identity,
+    appId: string,
+    name: string,
+    input: unknown,
+  ): Promise<Record<string, unknown>> {
+    const state = await this.load(identity);
+    const member = authorizeMember(state, identity);
+    const app = memberApps(state).find((item) => item.id === appId);
+    const found = app ? await this.toolsOf(state, member, app) : null;
+    const tool = found?.tools.find((item) => item.name === name);
+    if (!found || !tool) throw new MembershipError(403, "You can no longer use this tool.");
+    const worker = this.deps.server?.(found.server.script) ?? null;
+    if (!worker) throw new MembershipError(503, "This app's server code is switched off.");
+    const body = JSON.stringify(input ?? {});
+    if (new TextEncoder().encode(body).byteLength > MAX_TOOL_INPUT_BYTES)
+      throw new MembershipError(413, "That is too much to send to a tool in one call.");
+    const headers = setAsking(
+      new Headers({ "Content-Type": "application/json" }),
+      appId,
+      member,
+      found.runs,
+      found.permissions,
+    );
+    const failed = () => new MembershipError(502, "This app's tool failed. Its maker can fix it.");
+    // One deadline for the whole exchange: the answer's headers and all of its body. When it
+    // passes, the request is cancelled, so an app that stalls part-way holds nothing open.
+    const cancel = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const exchange = async () => {
+      const response = await worker.fetch(
+        new Request(`${appAddress(this.deps.origin, appId)}/__slice/tools/${tool.name}`, {
+          method: "POST",
+          headers,
+          body,
+          redirect: "manual",
+          signal: cancel.signal,
+        }),
+      );
+      return { response, read: await readUpTo(response, MAX_TOOL_RESULT_BYTES) };
+    };
+    let answered: Response;
+    let read: ArrayBuffer | null;
+    try {
+      ({ response: answered, read } = await Promise.race([
+        exchange(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            cancel.abort();
+            reject(new Error("timeout"));
+          }, this.deps.toolMilliseconds ?? TOOL_MILLISECONDS);
+        }),
+      ]));
+    } catch {
+      // What went wrong inside the app's code is the app's; it is not passed on.
+      throw failed();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (read === null)
+      throw new MembershipError(502, "This app's tool answered with more than can be passed on.");
+    let value: unknown;
+    try {
+      value = JSON.parse(new TextDecoder().decode(read));
+    } catch {
+      throw failed();
+    }
+    if (!plainObject(value)) throw failed();
+    if (answered.ok) return value;
+    // The app refusing in its own words (no such entry, not allowed) is useful to the AI.
+    if (answered.status >= 400 && answered.status < 500 && typeof value.error === "string")
+      throw new MembershipError(422, `The app refused: ${value.error.slice(0, 300)}`);
+    throw failed();
   }
 
   /** An app and the version its owners and editors are looking at, for one of them. */
@@ -349,6 +574,7 @@ export class MemberApps {
         409,
         "Nothing has been published yet. Ask your AI for a first preview.",
       );
+    const saving = authorizeMember(state, identity).id;
     if (parsed.data.base !== record.version)
       throw new MembershipError(
         409,
@@ -412,6 +638,9 @@ export class MemberApps {
         powers: record.powers,
         files: screens,
         server,
+        // A change by hand is to the files. What the app offers a member's AI stays as it was,
+        // so it keeps the OK it had: the fingerprint is of these words, not of the files.
+        tools: record.tools ?? [],
       },
       {
         preview: true,
@@ -420,6 +649,10 @@ export class MemberApps {
           base: record.version,
           paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
         },
+        // The tools stay the words of whoever published them. Once a version in a run of saves
+        // by hand has had two people's hands on it, it stays marked, whoever saves next, the
+        // tools' author included: only a full publish makes a version one person's own again.
+        toolsBy: record.toolsBy ?? (record.publishedBy === saving ? undefined : record.publishedBy),
       },
     );
   }
@@ -476,6 +709,8 @@ export class MemberApps {
       visibility: settings.visibility,
       waitingForAdmin: app.publicRequestedBy !== null,
       people: settings.people.length,
+      // Until an owner agrees, an app's tools are offered only to the person who published them.
+      tools: app.tools ? { count: app.tools.count, approvedByAdmin: toolsApproved(app) } : null,
       lastPublished: last
         ? {
             version: last.version,

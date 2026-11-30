@@ -39,6 +39,8 @@ export type AppGridState =
       apps: VisibleApp[];
       /** For a Slice admin: member apps whose owners asked to make them Public. */
       waiting?: { id: string; name: string; by: string }[];
+      /** For a Slice admin: member apps whose tools for a member's AI nobody has agreed to yet. */
+      toolsWaiting?: { id: string; name: string; count: number }[];
       /** Whether members can make their own apps: true while member apps are switched on. */
       canMake?: boolean;
     };
@@ -145,6 +147,7 @@ export function AppGridView({
   const waiting = state.waiting ?? [];
   const shelves = shelve(state.apps, query);
   const found = shelves.reduce((count, shelf) => count + shelf.tiles.length, 0);
+  const toolsWaiting = state.toolsWaiting ?? [];
   return (
     <>
       <div className="app-toolbar">
@@ -183,6 +186,19 @@ export function AppGridView({
             {waiting.map((item) => (
               <li key={item.id}>
                 <a href={getAboutUrl(item)}>{item.name}</a>, asked by {item.by}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {toolsWaiting.length > 0 && (
+        <div className="notice" role="status">
+          <p>Tools for members&apos; AI, waiting for you to read and approve:</p>
+          <ul>
+            {toolsWaiting.map((item) => (
+              <li key={item.id}>
+                <a href={getAboutUrl(item)}>{item.name}</a>, {item.count}{" "}
+                {item.count === 1 ? "tool" : "tools"}
               </li>
             ))}
           </ul>

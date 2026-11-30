@@ -42,6 +42,7 @@ const app = (
             publicApproved: false,
             publicRequestedBy: null,
             brief: null,
+            tools: null,
           },
         }
       : {}),

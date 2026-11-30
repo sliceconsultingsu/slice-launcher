@@ -11,6 +11,7 @@ const manage = {
   publicApproved: false,
   publicRequestedBy: null as string | null,
   brief: null as { audience: "me" | "team" | "everyone"; saves: boolean } | null,
+  tools: null as { digest: string; count: number; approved: boolean } | null,
 };
 const app = (
   id: string,

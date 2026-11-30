@@ -111,10 +111,43 @@ export interface MemberApp {
    */
   preview: number | null;
   /**
+   * The tools the live version offers to a member's AI, in short: how many, and a fingerprint of
+   * everything an AI is told about them. The tools themselves are in the version's record.
+   * Missing or null: none.
+   */
+  tools?: ToolsSummary | null;
+  /**
+   * The fingerprint of the tools a Slice admin agreed to, with who and when. An app's tools reach
+   * anyone but the person who published them only while this matches `tools`. Missing or null:
+   * never.
+   */
+  toolsApproved?: { digest: string; by: string; at: string } | null;
+  /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
   brief?: AppBrief | null;
+}
+/** How many tools a version offers, and a fingerprint of what an AI is told about them. */
+export interface ToolsSummary {
+  digest: string;
+  count: number;
+}
+/** A JSON value, as a tool's input is described. */
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+/**
+ * One tool a member app offers to a member's AI (src/member-apps/app-tools.ts). Everything here
+ * is read by an AI, so all of it is covered by the fingerprint a Slice admin agrees to.
+ */
+export interface AppToolDeclaration {
+  name: string;
+  description: string;
+  /** False when calling it can change anything. */
+  readOnly: boolean;
+  /** The extra power a person needs to be offered it, or null: anyone who can open the app. */
+  power: string | null;
+  /** A JSON Schema for the input: always an object, limited to what the launcher keeps. */
+  input: { [key: string]: Json };
 }
 /** The two answers the former Build page asked for beyond an app's name and what it is for. */
 export interface AppBrief {
@@ -142,6 +175,18 @@ export interface VersionRecord {
   guide: string;
   powers: { id: string; label: string }[];
   files: { path: string; type: string; size: number }[];
+  /** The tools this version offers to a member's AI. Missing in versions with none. */
+  tools?: AppToolDeclaration[];
+  /** The fingerprint of `tools`, or null with none. */
+  toolsDigest?: string | null;
+  /**
+   * The member whose words `tools` are, set once someone else has saved by hand since they were
+   * published, and kept through every later save by hand, by anyone, until a full publish: a
+   * save by hand keeps the tools of the version it started from. Such a version's tools are
+   * offered to nobody until a Slice admin has agreed to them: the person who saved did not write
+   * them, and their author did not write all of the code that now answers them.
+   */
+  toolsBy?: string;
   /**
    * Set when a person saved this version by hand in the app's workspace: the version they started
    * from, and every file changed by hand since an AI last published. Missing for a version an AI
@@ -222,6 +267,11 @@ export interface AppView {
       /** The name of the owner waiting for a Slice admin's OK to make it Public, if any. Told
        * only to someone who can manage the app. */
       publicRequestedBy: string | null;
+      /**
+       * The live version's tools for a member's AI: how many, their fingerprint, and whether a
+       * Slice admin has agreed to them. Null with none.
+       */
+      tools: (ToolsSummary & { approved: boolean }) | null;
       /** What its maker said when they started it on the former Build page, if they did. */
       brief: AppBrief | null;
     };
@@ -288,6 +338,12 @@ const appPowers = z
     (values) => new Set(values.map((power) => power.id)).size === values.length,
     "A power is listed twice.",
   );
+/** A fingerprint of a version's tools, as src/member-apps/app-tools.ts makes it. */
+const toolsDigest = z.string().regex(/^[0-9a-f]{32}$/);
+const toolsSummary = z
+  .strictObject({ digest: toolsDigest, count: z.number().int().min(1).max(50) })
+  .nullable()
+  .default(null);
 export const emailSchema = z
   .email()
   .max(254)
@@ -356,6 +412,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     database: z.string().min(1).max(80).nullable().default(null),
     /** Store the version for the app's owners and editors only; what is live does not change. */
     preview: z.boolean().default(false),
+    /** The tools this version offers to a member's AI, in short. */
+    tools: toolsSummary,
   }),
   // Which version people get. null takes the app offline and keeps everything else.
   z.strictObject({
@@ -366,7 +424,9 @@ export const commandSchema = z.discriminatedUnion("type", [
      * What that version called itself, so the app is described by what is live. Filled in by the
      * server from the version's saved record; anything a browser sends here is replaced.
      */
-    as: z.strictObject({ name, description: appDescription, powers: appPowers }).optional(),
+    as: z
+      .strictObject({ name, description: appDescription, powers: appPowers, tools: toolsSummary })
+      .optional(),
   }),
   // Which version the app's owners and editors are shown instead of the live one. null: none.
   z.strictObject({
@@ -375,5 +435,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     version: z.number().int().positive().nullable(),
   }),
   z.strictObject({ type: z.literal("memberapp.delete"), id }),
+  // An owner's OK for a member app's tools to reach the people it is shared with. `approve` is
+  // the fingerprint of the tools the owner read; null takes the OK back.
+  z.strictObject({ type: z.literal("memberapp.tools"), id, approve: toolsDigest.nullable() }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
