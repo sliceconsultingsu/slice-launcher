@@ -125,17 +125,18 @@ const AUDIENCE_SAID: Record<AppBrief["audience"], string> = {
 };
 
 /**
- * The message that hands an app to a member's AI. It names the app that already exists, so the
- * AI publishes to it instead of creating another, and it asks for a preview first. An app that
- * was started with the plus button has nothing to say about itself yet, so the AI asks.
+ * The message that hands an app to a member's AI: one line naming the app that already exists
+ * and the builder's guide, which holds everything else (how to work with the member, that the app
+ * is not to be created again, that a preview comes first). What the member said about the app
+ * when they started it, if anything, follows as plain facts.
  */
 export function briefFor(
   app: Pick<BuildApp, "id" | "name" | "purpose" | "brief">,
   options: { saves: boolean },
 ): string {
-  const untitled = isUntitled(app.name);
-  const told = [`App ID: ${app.id}`];
-  if (!untitled) told.push(`Name: ${app.name}`, `What it should help with: ${app.purpose}`);
+  const told: string[] = [];
+  if (!isUntitled(app.name))
+    told.push(`Name: ${app.name}`, `What it should help with: ${app.purpose}`);
   if (app.brief) {
     told.push(`Who it is for: ${AUDIENCE_SAID[app.brief.audience]}`);
     told.push(
@@ -146,13 +147,8 @@ export function briefFor(
           : "Saved data: I would like it to remember what people enter, or show people each other's entries. Slice apps cannot do that yet, so tell me what can work without it before you build.",
     );
   }
-  return `Help me build an app for Slice Consulting. I have already started it on Slice, so it exists there${untitled ? `, empty, as "${app.name}"` : " as a draft"}.
-
-${told.join("\n")}
-
-Call the slice_app_guide tool first and follow it. Do not call slice_app_create: the app exists, so publish to the app ID above.
-
-Before you build anything, ask me what I need, one question at a time${untitled ? ": what the app should help with, who will use it and what to call it" : ""}. Tell me plainly if my idea needs something a Slice app cannot do. Start with the smallest thing that would help. Publish it as a preview first (slice_app_publish with "preview": true)${untitled ? ", under the name we agree" : ""}, then tell me to open the app on Slice, where the preview appears and I can try it and make it live.`;
+  const ask = `Build my Slice app. App ID: ${app.id}. Read slice_app_guide first and follow it.`;
+  return told.length > 0 ? `${ask}\n\n${told.join("\n")}` : ask;
 }
 
 /**
@@ -166,9 +162,7 @@ export function messageFor(view: View, told: AppView, app: { id: string; name: s
     return made.shown === null
       ? briefFor(made, { saves: view.making?.saves ?? false })
       : changeRequestFor(made);
-  return `Help me use the Slice app "${app.name}" (app ID: ${app.id}) through my Slice connection.
-
-You have the access I have and no more. Check which Slice tools you have for this app. If there are none, tell me so: I can still open the app myself.
+  return `Help me use the Slice app "${app.name}" (app ID: ${app.id}). If you have no Slice tools for it, tell me.
 
 What I want to do:
 `;

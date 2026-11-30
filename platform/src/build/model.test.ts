@@ -166,38 +166,27 @@ describe("the message that hands an app to a member's AI", () => {
   it("names the app that already exists, so the AI publishes to it and does not create another", () => {
     const brief = briefFor(started, { saves: false });
     for (const fact of [
-      "it exists there as a draft",
       "App ID: kickoff-checklist",
+      "Read slice_app_guide first and follow it.",
       "Name: Kickoff checklist",
       "What it should help with: A checklist for kicking off a new client project.",
       "Who it is for: my project team",
       "it does not need to remember anything between visits",
-      "slice_app_guide",
-      "Do not call slice_app_create",
-      '"preview": true',
-      "one question at a time.",
-      "open the app on Slice",
     ])
       expect(brief).toContain(fact);
-    expect(brief).not.toContain("Build page");
+    // How to work with the member is the guide's to say, so the person is not shown it.
+    for (const left of ["slice_app_create", "preview", "one question"])
+      expect(brief).not.toContain(left);
   });
 
-  it("has the AI ask what an app started with the plus button is for and what to call it", () => {
+  it("is one line for an app started with the plus button, which has nothing to say yet", () => {
     const brief = briefFor(
       { id: "p-7k2m9q", name: "Untitled Project 2", purpose: BLANK_PURPOSE, brief: null },
       { saves: false },
     );
-    for (const fact of [
-      'it exists there, empty, as "Untitled Project 2"',
-      "App ID: p-7k2m9q",
-      "Do not call slice_app_create",
-      "what the app should help with, who will use it and what to call it",
-      "under the name we agree",
-    ])
-      expect(brief).toContain(fact);
-    // Nothing it says about itself is worth passing on.
-    expect(brief).not.toContain("Name:");
-    expect(brief).not.toContain("empty app.");
+    expect(brief).toBe(
+      "Build my Slice app. App ID: p-7k2m9q. Read slice_app_guide first and follow it.",
+    );
   });
 
   it("says plainly when the member wants saved data and apps cannot save any yet", () => {
@@ -271,14 +260,14 @@ describe("the one message a person gives their AI about an app", () => {
     const empty = app("notes");
     const text = messageFor(view([empty]), empty, named);
     expect(text).toBe(briefFor(workspaceApp(view([empty]), "notes")!, { saves: false }));
-    expect(text).toContain("Do not call slice_app_create");
+    expect(text).toContain("App ID: notes. Read slice_app_guide first");
   });
 
   it("asks for a change to an app the person owns or edits, after reading what is there", () => {
     const built = app("notes", { latest: 2, liveVersion: 2 });
     const text = messageFor(view([built]), built, named);
     expect(text).toContain('Change my Slice app "notes app" (app ID: notes).');
-    expect(text).toContain("Call slice_app_files first");
+    expect(text).toContain("Read slice_app_guide first");
     expect(text.endsWith("What I want changed:\n")).toBe(true);
     const edited = app(
       "notes",
@@ -295,8 +284,8 @@ describe("the one message a person gives their AI about an app", () => {
     delete shared.member!.manage;
     const text = messageFor(view([shared]), shared, named);
     expect(text).toContain('Help me use the Slice app "notes app" (app ID: notes)');
-    expect(text).toContain("You have the access I have and no more.");
-    expect(text).not.toContain("slice_app_files");
+    expect(text).toContain("If you have no Slice tools for it, tell me.");
+    expect(text).not.toContain("slice_app_guide");
     expect(text).not.toContain("slice_app_publish");
     // A built-in app is one a person can open and not change here, whoever they are.
     const builtIn: AppView = {
