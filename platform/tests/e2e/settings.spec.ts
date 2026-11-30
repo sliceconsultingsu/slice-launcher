@@ -148,7 +148,9 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
       "href",
       "/",
     );
-    await expect(olivesBar.getByRole("link", { name: "Slice OS home" })).toContainText("Slice OS");
+    await expect(olivesBar.getByRole("link", { name: "Slice OS home" }).locator("img")).toHaveCount(
+      2,
+    );
     await expect(olivesBar.getByRole("link", { name: "Applications" })).toHaveAttribute(
       "href",
       "/",
