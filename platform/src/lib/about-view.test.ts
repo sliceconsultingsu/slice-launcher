@@ -117,7 +117,10 @@ describe("the app page", () => {
 
   it("shows a member the guide, who owns the app and the way in, but no settings", () => {
     const html = loaded({});
-    expect(html).toContain("Private · Owned by Max Example");
+    // The word Private carries its note about Slice's admins, then the line goes on.
+    expect(html).toContain(
+      "Slice admins can still see and open this app.</span></span> · Owned by Max Example",
+    );
     expect(html).toContain("How to use the alumni directory.");
     expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Open/);
     expect(html).toContain("Work in progress");
@@ -133,7 +136,10 @@ describe("the app page", () => {
     expect(choice("private")).toContain("checked");
     expect(choice("public")).not.toContain("checked");
     expect(html).toContain("Every active member of Slice");
-    expect(html).toContain("Only the people you add below");
+    // Private does not keep Slice's admins out, and the choice says so.
+    expect(html).toContain(
+      "Only the people you add below. Slice admins can still see and open this app.",
+    );
     // Each person once, by name, with their role. A built-in app has no code to change on Slice,
     // so nobody can be made its editor.
     const row = (name: string) =>
