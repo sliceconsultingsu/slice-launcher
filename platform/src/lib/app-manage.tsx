@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { PRIVATE_NOTE } from "@slice/ui";
 import type { AppRole, AppSettings, Command, View } from "../membership/contracts";
 import {
   addPerson,
@@ -144,7 +145,7 @@ export function AppManage({
             />
             <span>
               <strong>Private</strong>
-              <span className="field-note">Only the people you add below</span>
+              <span className="field-note">Only the people you add below. {PRIVATE_NOTE}</span>
             </span>
           </label>
         </fieldset>
