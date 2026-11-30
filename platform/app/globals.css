@@ -65,24 +65,24 @@ a:focus-visible {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
   flex-shrink: 0;
-  color: var(--ink);
-  text-decoration: none;
-}
-.brand-name {
-  font-size: 24px;
-  line-height: 1;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+  /* The slice's height. The two pictures are sized from it, so they keep their fit at any size. */
+  font-size: 48px;
+  line-height: 0;
 }
 .brand-compact {
-  gap: 8px;
+  font-size: 24px;
 }
-.brand-compact .brand-name {
-  font-size: 15px;
-  letter-spacing: -0.01em;
+.brand-slice {
+  height: 1em;
+  width: auto;
+}
+/* The words are centred on the slice and start inside the empty lower right of its picture.
+   These numbers are BRAND_WORDS_FIT in src/lib/brand-mark.tsx. */
+.brand-words {
+  height: 0.4068em;
+  width: auto;
+  margin-left: -0.0417em;
 }
 .header-divider {
   height: 28px;

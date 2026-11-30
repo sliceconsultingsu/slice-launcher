@@ -58,14 +58,14 @@ function page(
 :root{color-scheme:light;--ink:#292c30;--muted:#666962;--accent:#a4461c;--accent-hover:#853915;--line:#e5e4df;--surface:#fffefb}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#faf9f6;color:var(--ink);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI",ui-sans-serif,system-ui,sans-serif}
 main{box-sizing:border-box;width:min(460px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:20px;font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.brand{display:flex;align-items:center;margin-bottom:20px;line-height:0}.brand img+img{margin-left:-1.5px}
 h1{font-size:22px;line-height:1.3;margin:0 0 16px;overflow-wrap:anywhere}p{margin:0 0 12px;color:var(--muted);overflow-wrap:anywhere}strong{color:var(--ink)}
 .note{font-size:14px}.actions{display:flex;gap:12px;margin-top:24px}
 button,.button{flex:1;box-sizing:border-box;text-align:center;text-decoration:none;font:inherit;font-weight:600;padding:11px 14px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
 button:focus-visible,.button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}button.primary:hover{background:var(--accent-hover)}
 .warning{border:1px solid #c9772b;border-left-width:4px;border-radius:9px;background:#fdf3e7;color:var(--ink);padding:12px 14px}
-</style></head><body><main><span class="brand"><img src="/brand/slice-mark.png" alt="" width="33" height="36">Slice OS</span>${body}</main></body></html>`,
+</style></head><body><main><span class="brand"><img src="/brand/slice-mark.png" alt="" width="33" height="36"><img src="/brand/slice-os-words.svg" alt="Slice OS" width="72" height="15"></span>${body}</main></body></html>`,
     { status, headers },
   );
 }
