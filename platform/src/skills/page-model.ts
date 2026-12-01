@@ -177,8 +177,12 @@ export function planAdd(
         replaces: false,
         problem: "A skill cannot hold this kind of file.",
       };
-    // A file that differs from one there only in capitals takes that file's place.
-    const wanted = `${folder}/${cleaned}`;
+    // The instructions live at the top of the skill, whatever group was chosen. Any other file
+    // that differs from one there only in capitals takes that file's place.
+    const wanted =
+      cleaned.toLowerCase() === INSTRUCTIONS_PATH.toLowerCase()
+        ? INSTRUCTIONS_PATH
+        : `${folder}/${cleaned}`;
     const there = existing.find((file) => file.path.toLowerCase() === wanted.toLowerCase());
     const path = there?.path ?? wanted;
     const most = skillType(cleaned)?.kind === "text" ? MAX_TEXT_BYTES : MAX_FILE_BYTES;

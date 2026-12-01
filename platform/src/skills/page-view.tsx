@@ -132,7 +132,16 @@ function MediaGrid({
 }
 
 /** An empty skill: the one line that hands it to its maker's AI. */
-function Blank({ skillId, connected }: { skillId: string; connected: boolean | null }) {
+function Blank({
+  skillId,
+  connected,
+  onPick,
+}: {
+  skillId: string;
+  connected: boolean | null;
+  /** Left out for someone who may not change the skill. */
+  onPick?: (files: File[]) => void;
+}) {
   return (
     <div className="build-blank">
       <section className="account-card build-blank-card" aria-labelledby="skill-blank-title">
@@ -152,6 +161,24 @@ function Blank({ skillId, connected }: { skillId: string; connected: boolean | n
           multiline
           rows={2}
         />
+        {onPick && (
+          <p className="field-note skill-blank-add">
+            Or add its files from your computer, starting with SKILL.md.{" "}
+            <label className="text-button">
+              Choose files
+              <input
+                className="sr-only"
+                type="file"
+                multiple
+                onChange={(event) => {
+                  const picked = [...(event.target.files ?? [])];
+                  event.target.value = "";
+                  if (picked.length) onPick(picked);
+                }}
+              />
+            </label>
+          </p>
+        )}
       </section>
     </div>
   );
@@ -161,13 +188,18 @@ function Blank({ skillId, connected }: { skillId: string; connected: boolean | n
 function AddPanel({
   adding,
   busy,
+  starting,
   actions,
 }: {
   adding: readonly AddItem[];
   busy: boolean;
+  /** Whether the skill has no version yet, so what is added must include its instructions. */
+  starting: boolean;
   actions: Actions;
 }) {
   const count = adding.filter((item) => !item.problem).length;
+  const missing =
+    starting && !adding.some((item) => item.path === INSTRUCTIONS_PATH && !item.problem);
   return (
     <>
       <h2 id="skill-file-title">Add files</h2>
@@ -185,19 +217,22 @@ function AddPanel({
               <p className="skill-add-problem">Left out: {item.problem}</p>
             ) : (
               <>
-                <label>
-                  <span>Group</span>
-                  <select
-                    value={item.folder}
-                    onChange={(event) => actions.onFolder(index, event.target.value as AddFolder)}
-                  >
-                    {ADD_FOLDERS.map((folder) => (
-                      <option key={folder.id} value={folder.id}>
-                        {folder.title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {/* The instructions are not in a group. */}
+                {item.path !== INSTRUCTIONS_PATH && (
+                  <label>
+                    <span>Group</span>
+                    <select
+                      value={item.folder}
+                      onChange={(event) => actions.onFolder(index, event.target.value as AddFolder)}
+                    >
+                      {ADD_FOLDERS.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p className="field-note">
                   Saved as <code>{item.path}</code>.
                   {item.replaces && " Replaces the file there now."}
@@ -207,11 +242,17 @@ function AddPanel({
           </li>
         ))}
       </ul>
+      {missing && (
+        <p className="notice">
+          A skill starts with a SKILL.md: three lines of front matter with its name and description,
+          then its instructions. Add one with these files, or ask your AI to write it.
+        </p>
+      )}
       <div className="manage-actions">
         <button
           className="primary-button"
           type="button"
-          disabled={busy || count === 0}
+          disabled={busy || count === 0 || missing}
           onClick={actions.onAddFiles}
         >
           {count === 0
@@ -399,7 +440,19 @@ export function SkillContent({
         </div>
       )}
       {page.version === 0 ? (
-        <Blank skillId={skillId} connected={connected} />
+        adding ? (
+          <div className="skill-body skill-body-start">
+            <section className="skill-file" aria-labelledby="skill-file-title">
+              <AddPanel adding={adding} busy={busy} starting actions={actions} />
+            </section>
+          </div>
+        ) : (
+          <Blank
+            skillId={skillId}
+            connected={connected}
+            onPick={runs ? actions.onPick : undefined}
+          />
+        )
       ) : (
         <div className="skill-body">
           <nav className="skill-files" aria-label="What this skill holds">
@@ -457,7 +510,7 @@ export function SkillContent({
           </nav>
           <section className="skill-file" aria-labelledby="skill-file-title">
             {adding ? (
-              <AddPanel adding={adding} busy={busy} actions={actions} />
+              <AddPanel adding={adding} busy={busy} starting={false} actions={actions} />
             ) : selected === MEDIA || !file ? (
               <>
                 <h2 id="skill-file-title">Media</h2>

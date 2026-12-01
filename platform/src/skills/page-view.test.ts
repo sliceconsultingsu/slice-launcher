@@ -237,6 +237,30 @@ describe("a skill's page", () => {
     expect(html).toContain("Not built yet");
   });
 
+  it("lets the owner of an empty skill start it from files on their computer", () => {
+    const empty = { ...owner, version: 0, liveVersion: null, files: [], instructions: "" };
+    const blank = show(loaded(empty));
+    expect(blank).toContain("Or add its files from your computer, starting with SKILL.md.");
+    expect(blank).toMatch(/<input[^>]+type="file"/);
+    const item = { size: 300, folder: "media" as const, replaces: false, problem: null };
+    const without = show(loaded(empty), {
+      adding: [{ ...item, name: "title.png", path: "media/title.png" }],
+    });
+    expect(without).toContain("A skill starts with a SKILL.md");
+    expect(without).toMatch(/<button[^>]+disabled=""[^>]*>Add 1 file as a preview<\/button>/);
+    const withIt = show(loaded(empty), {
+      adding: [
+        { ...item, name: "SKILL.md", path: "SKILL.md", folder: "references" as const },
+        { ...item, name: "title.png", path: "media/title.png" },
+      ],
+    });
+    expect(withIt).not.toContain("A skill starts with a SKILL.md");
+    expect(withIt).toContain(">Add 2 files as a preview</button>");
+    // The instructions are not in a group, so there is no group to choose for them.
+    expect(withIt.match(/<select/g)).toHaveLength(1);
+    expect(withIt).not.toContain("Nothing here yet");
+  });
+
   it("says what is wrong when there is nothing to show", () => {
     expect(show({ kind: "loading" })).toContain("Loading this skill");
     expect(

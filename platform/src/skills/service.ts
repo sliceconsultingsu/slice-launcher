@@ -77,7 +77,7 @@ function toBase64(bytes: Uint8Array): string {
  * longer changed.
  */
 function byHand(
-  from: VersionRecord,
+  from: Pick<VersionRecord, "version" | "edit">,
   changed: readonly string[],
   removed: readonly string[],
 ): NonNullable<VersionRecord["edit"]> {
@@ -506,15 +506,17 @@ export class Skills {
   ) {
     const { state, member, app } = await this.reachToChange(identity, id);
     const record = await this.shown(app, true);
-    if (!record)
+    // A skill nobody has built yet can be started by hand, from its instructions.
+    if (!record && !input.files.some((file) => file.path === INSTRUCTIONS_PATH))
       throw new MembershipError(
         409,
-        "Nothing has been published yet. Ask your AI for a first preview.",
+        "Nothing has been published yet. Add a SKILL.md first: it holds the skill's name, description and instructions.",
       );
-    if (input.base !== record.version)
+    const shown = record?.version ?? 0;
+    if (input.base !== shown)
       throw new MembershipError(
         409,
-        `This skill has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`,
+        `This skill has changed since you opened it: it now shows version ${shown}. Load that version, then make your change again.`,
       );
     if (input.files.length === 0 && input.remove.length === 0)
       throw new MembershipError(400, "Choose at least one file to add or remove.");
@@ -527,7 +529,7 @@ export class Skills {
     const saved = await this.save(state, member, identity, app, changes, {
       preview: true,
       edit: byHand(
-        record,
+        record ?? { version: 0 },
         changes.files.map((file) => file.path),
         changes.remove,
       ),

@@ -188,6 +188,18 @@ describe("what adding some files would do", () => {
     });
   });
 
+  it("puts SKILL.md at the top of the skill, where the instructions live", () => {
+    expect(planAdd([chosen("skill.MD")], [])[0]).toMatchObject({
+      path: "SKILL.md",
+      replaces: false,
+      problem: null,
+    });
+    expect(planAdd([chosen("SKILL.md")], existing)[0]).toMatchObject({
+      path: "SKILL.md",
+      replaces: true,
+    });
+  });
+
   it("puts a file in the group the person chose", () => {
     expect(planAdd([chosen("before.png")], existing, { 0: "examples" })[0]).toMatchObject({
       folder: "examples",
@@ -209,8 +221,8 @@ describe("what adding some files would do", () => {
     expect(kind).toMatchObject({ path: null, problem: "A skill cannot hold this kind of file." });
     expect(large).toMatchObject({ path: "media/huge.png", problem: "Larger than 10 MB." });
     expect(text).toMatchObject({ problem: "Larger than 512 KB." });
-    // The instructions live at the top of the skill, not in a group, and are changed with Edit.
-    expect(twice.path).toBe("references/SKILL.md");
+    // The instructions live at the top of the skill, whatever group was chosen.
+    expect(twice).toMatchObject({ path: "SKILL.md", replaces: true, problem: null });
     expect(
       planAdd([chosen("a.png"), chosen("A.PNG")], existing).map((item) => item.problem),
     ).toEqual([null, "Another file being added has this name."]);

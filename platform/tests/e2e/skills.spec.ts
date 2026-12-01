@@ -349,3 +349,43 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await Promise.all([owner, devi, omar].map(({ context }) => context.close()));
   }
 });
+
+test("a skill is started from files on a computer, with no AI involved", async ({ browser }) => {
+  const owner = await signIn(browser, "owner@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    const { page } = owner;
+    await page.goto("/");
+    await startNew(page, "skill");
+    await page.waitForURL(/\/skills\/s-[a-z0-9]{6}$/);
+    await expect(
+      page.getByText("Or add its files from your computer, starting with SKILL.md."),
+    ).toBeVisible();
+    // A picture alone is not a skill: it needs its instructions.
+    const picture = {
+      name: "Title Slide.svg",
+      mimeType: "image/svg+xml",
+      buffer: Buffer.from(slide("A made-up title", lines(20))),
+    };
+    await page.getByLabel("Choose files").setInputFiles([picture]);
+    await expect(page.getByText(/A skill starts with a SKILL\.md/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add 1 file as a preview" })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page
+      .getByLabel("Choose files")
+      .setInputFiles([
+        picture,
+        { name: "skill.md", mimeType: "text/markdown", buffer: Buffer.from(SKILL) },
+      ]);
+    await expect(page.getByText("Saved as SKILL.md.")).toBeVisible();
+    await accessible(page);
+    await page.getByRole("button", { name: "Add 2 files as a preview" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Slide basics" })).toBeVisible();
+    await expect(page.getByText("Preview, version 1")).toBeVisible();
+    await expect(page.locator(".skill-media img")).toHaveCount(1);
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByText("Live, version 1")).toBeVisible();
+  } finally {
+    await owner.context.close();
+  }
+});

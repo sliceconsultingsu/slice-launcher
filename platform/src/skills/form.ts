@@ -5,8 +5,9 @@ import { MembershipError } from "../membership/contracts";
 import { checkChanges, type SkillChange } from "./bundle";
 import { MAX_VERSION_BYTES } from "./rules";
 
+// "base" is 0 for a skill nobody has built yet; a version an AI read is never 0.
 const version = (name: string, value: string): number => {
-  if (!/^[1-9]\d{0,8}$/.test(value.trim()))
+  if (!(name === "base" ? /^(0|[1-9]\d{0,8})$/ : /^[1-9]\d{0,8}$/).test(value.trim()))
     throw new MembershipError(400, `"${name}" is a version number, such as 3.`);
   return Number(value.trim());
 };

@@ -512,6 +512,31 @@ describe("adding and removing files by hand", () => {
     ).resolves.toMatchObject({ version: 3 });
   });
 
+  it("starts an empty skill from a SKILL.md added by hand, with no AI involved", async () => {
+    const { skills } = await setup();
+    await expect(skills.change(ana, id, { base: 0, files: [picture], remove: [] })).rejects.toThrow(
+      "Nothing has been published yet. Add a SKILL.md first: it holds the skill's name, description and instructions.",
+    );
+    const saved = await skills.change(ana, id, {
+      base: 0,
+      files: [{ path: "SKILL.md", body: bytes(SKILL) }, picture],
+      remove: [],
+    });
+    expect(saved).toEqual({ id, version: 1 });
+    expect(await skills.open(ana, id)).toMatchObject({
+      name: "Slice slides",
+      version: 1,
+      previewVersion: 1,
+      liveVersion: null,
+      byHand: true,
+      changedByHand: ["SKILL.md", "media/title.png"],
+    });
+    // Once there is a version, a change must say which one it started from.
+    await expect(skills.change(ana, id, { base: 0, files: [picture], remove: [] })).rejects.toThrow(
+      /has changed since you opened it: it now shows version 1/,
+    );
+  });
+
   it("refuses what it should", async () => {
     const { skills, share } = await started();
     const add = { base: 1, files: [picture], remove: [] as string[] };

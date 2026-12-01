@@ -1908,6 +1908,12 @@ button.member-row:hover,
 .skill-file .guide-content {
   max-width: 72ch;
 }
+.skill-body-start {
+  grid-template-columns: minmax(0, 720px);
+}
+.skill-blank-add label {
+  cursor: pointer;
+}
 .skill-add {
   align-self: flex-start;
   margin: 4px 12px 0;
