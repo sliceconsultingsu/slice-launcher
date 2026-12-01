@@ -50,6 +50,7 @@ const made = (id: string, name: string, extra: Partial<AppView> = {}): AppView =
 const view = (apps: AppView[] = [], me: Partial<View["me"]> = {}): View => ({
   revision: 3,
   organization: "Slice Consulting",
+  firm: { semester: "Fall 2026", positions: [], projects: [] },
   me: {
     id: "me",
     email: "riley@example.test",
@@ -92,6 +93,7 @@ describe("a person's overview", () => {
       { label: "Apps you can open", value: "3" },
       { label: "Apps you own", value: "1" },
       { label: "Shared with you", value: "1" },
+      { label: "Projects you have been on", value: "0" },
       { label: "Member since", value: "Jan 2026" },
     ]);
     expect(
@@ -173,6 +175,70 @@ describe("a person's overview", () => {
   });
 });
 
+describe("this semester on the overview", () => {
+  const assigned = (): View => {
+    const base = view(apps, {
+      positions: [
+        { semester: "Fall 2026", position: "council", office: "DEI Chair" },
+        { semester: "Spring 2026", position: "consultant", office: "" },
+      ],
+    });
+    return {
+      ...base,
+      firm: {
+        semester: "Fall 2026",
+        positions: [],
+        projects: [
+          {
+            id: "p1",
+            client: "Northwind Bakery",
+            semester: "Fall 2026",
+            team: [
+              { memberId: "pm", name: "Pat Lee", role: "pm" },
+              { memberId: "me", name: "Riley Example", role: "consultant" },
+            ],
+          },
+          {
+            id: "p0",
+            client: "Contoso Clinic",
+            semester: "Spring 2026",
+            team: [{ memberId: "me", name: "Riley Example", role: "consultant" }],
+          },
+        ],
+      },
+    };
+  };
+
+  it("shows the position Slice assigned and the team the person is on", () => {
+    const html = render({ view: assigned(), onRoster: () => {} });
+    expect(html).toContain('<h2 id="overview-semester">Fall 2026 at Slice</h2>');
+    expect(html).toContain("<dt>Position</dt><dd>DEI Chair, Executive Council</dd>");
+    expect(html).toContain("<h3>Northwind Bakery</h3>");
+    expect(html).toContain("<span>Pat Lee</span>");
+    expect(html).toContain("<span>Riley Example (you)</span>");
+    // Last semester's project is history, and is counted.
+    expect(html).not.toContain("<h3>Contoso Clinic</h3>");
+    expect(overviewStats(assigned())).toContainEqual({
+      label: "Projects you have been on",
+      value: "2",
+    });
+    expect(html).toContain("See all positions and projects");
+    // Their role is the assigned position, not what they once wrote.
+    expect(aboutRows(assigned().me, "Fall 2026")[0]).toEqual({
+      label: "Role",
+      value: "DEI Chair, Executive Council",
+    });
+    expect(aboutRows(assigned().me, "Spring 2027")[0].value).toBe("Project manager");
+  });
+
+  it("says so when nothing is assigned, and offers the full list only to someone shown it", () => {
+    const html = render();
+    expect(html).toContain('<dd class="about-blank">Not assigned</dd>');
+    expect(html).toContain("You are not on a project team for Fall 2026.");
+    expect(html).not.toContain("See all positions and projects");
+  });
+});
+
 describe("the Connected apps tab's way to Build with AI", () => {
   it("links both parts of that page", () => {
     const html = renderToStaticMarkup(createElement(BuildWithAiCard));
@@ -205,6 +271,22 @@ describe("the profile form", () => {
     expect(html).toContain('<option selected="">Junior</option>');
     expect(html).toContain('<option selected="">Fall 2025</option>');
     expect(html).toContain("shown only to you and Slice admins");
+  });
+
+  it("shows an assigned position as the role, and keeps what the person wrote before", () => {
+    const html = form({
+      title: "Analyst",
+      positions: [{ semester: "Fall 2026", position: "pm", office: "" }],
+    });
+    expect(html).toContain(
+      '<input readOnly="" aria-describedby="role-note" value="Project Manager"/>',
+    );
+    expect(html).toContain('<input type="hidden" name="title" value="Analyst"/>');
+    expect(html).toContain("Your position for Fall 2026, assigned by a Slice admin.");
+    // A position for another semester leaves the role theirs to write.
+    expect(
+      form({ positions: [{ semester: "Spring 2026", position: "pm", office: "" }] }),
+    ).toContain('aria-describedby="role-note" name="title" value="Project manager"');
   });
 
   it("offers recent semesters to have joined in and coming ones to graduate in", () => {

@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { CLASS_YEARS } from "./contracts";
 import type { Command, Level, MemberDetails, MemberRecord, View } from "./contracts";
 import { organizationRole } from "./access-summary";
+import { assignedRole } from "./semester";
 export type Save = (command: Command) => Promise<void>;
 function data(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
@@ -72,6 +73,7 @@ export function ProfileEditor({
   thisYear?: number;
 }) {
   const said = view.me.details;
+  const assigned = assignedRole(view.me.positions, view.firm.semester);
   return (
     <form
       className="account-card form-stack"
@@ -112,19 +114,30 @@ export function ProfileEditor({
               maxLength={80}
             />
           </label>
-          <label>
-            Role
-            <input
-              name="title"
-              autoComplete="organization-title"
-              defaultValue={view.me.title}
-              maxLength={100}
-              aria-describedby="role-note"
-            />
-          </label>
+          {assigned ? (
+            <label>
+              Role
+              <input value={assigned} readOnly aria-describedby="role-note" />
+              {/* What they wrote before Slice assigned a position is kept as it was. */}
+              <input type="hidden" name="title" value={view.me.title} />
+            </label>
+          ) : (
+            <label>
+              Role
+              <input
+                name="title"
+                autoComplete="organization-title"
+                defaultValue={view.me.title}
+                maxLength={100}
+                aria-describedby="role-note"
+              />
+            </label>
+          )}
         </div>
         <p className="field-note" id="role-note">
-          Your role at the firm, such as Project manager. It does not change your permissions.
+          {assigned
+            ? `Your position for ${view.firm.semester}, assigned by a Slice admin. It does not change your permissions.`
+            : "Your role at the firm, such as Project manager. It does not change your permissions."}
         </p>
         <div className="field-pair">
           <label>

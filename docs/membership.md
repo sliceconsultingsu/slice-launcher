@@ -18,13 +18,28 @@ Slice's own Google sign-in proves who signed in: any Google account with a verif
 
 ## A member's account
 
-The account page (`/account`) opens on **Overview** and has two more tabs for everyone, ahead of the tabs for people who manage the organization. Each tab has its own place in the address (`/account#profile`, `/account#connected-apps`), so a link can open one and a reload stays on it.
+The account page (`/account`) opens on **Overview** and has two more tabs for everyone, ahead of **Positions and projects** and the tabs for people who manage the organization. Each tab has its own place in the address (`/account#profile`, `/account#connected-apps`, `/account#positions-and-projects`), so a link can open one and a reload stays on it.
 
-- **Overview** is what Slice already knows about the person: how many apps they can open, own and were given, when they joined, what they said about themselves, the apps they own, and their own last 20 actions (what and when, taken from the activity record; signing in is left out). It does not show a project, a team or how much an app is used: Slice does not record those yet.
-- **My profile** is where a person says who they are: name, **Role** (their role at the firm, once called job title), phone, the semester they joined the firm, university, school, major, year, graduation semester and up to 20 skills. Email comes from sign-in and cannot be typed.
+- **Overview** is what Slice already knows about the person: how many apps they can open, own and were given, when they joined, what they said about themselves, the apps they own, and their own last 20 actions (what and when, taken from the activity record; signing in is left out). It also shows the position Slice assigned them for the semester it is now, and the team of each project they are on. It does not show how much an app is used: Slice does not record that yet.
+- **My profile** is where a person says who they are: name, **Role** (their role at the firm, once called job title), phone, the semester they joined the firm, university, school, major, year, graduation semester and up to 20 skills. Email comes from sign-in and cannot be typed. Once Slice has assigned them a position for the semester it is now, that position is their role and the field cannot be typed in; what they wrote before is kept and comes back in a semester with no position. **Your history at Slice** lists every position and every project team they have had, by semester.
 - **Connected apps**, for an active member, lists the AI apps they connected and links to both parts of **Build with AI**.
 
 **Who sees what a person said.** Other members see a person's name and role, as before. Phone, studies, semesters and skills are shown to the person and to Slice admins, and to nobody else: the server takes them off the record it sends anyone who manages members without being a Slice admin, and off the entries of the **Activity** tab for anyone who is not a Slice admin. They are stored with the member's record in D1 and are never in the repository.
+
+## Positions and projects
+
+Slice records two things about where a person stands at the firm, one semester at a time. Neither gives any access: access still comes from a person's level and each app's settings.
+
+- **A position** is one of Executive Board, Executive Council, Project Manager, Junior Project Manager or Consultant, held for one semester. A board or council position carries an office, such as "VP of Finance". A person can hold more than one in a semester, such as a council member who also consults. Positions are kept in the member's own record, so they need no table.
+- **A project** is the work for one client in one semester, with its team: each person is on it as project manager, junior project manager or consultant. The same client in another semester is another project, so an earlier team stays on record. Projects are in the `projects` table (migration `0013_projects.sql`).
+
+**Who assigns them.** Anyone with the **Assign positions and project teams** permission (`projects.manage`), which every Slice admin holds and which an access level or an individual grant can give to someone else, such as the officer who staffs projects (the permission also shows them the member directory, since they have to see who there is to assign). On the **Positions and projects** tab they pick the semester, assign a position to a person (ticking the next semester too for an office held all year), add a client's project and add people to its team. A person has to be a member first: add someone who has not signed in under **Members**, and they can be given a position and a team before they ever sign in. Every assignment is in the **Activity** record.
+
+**Who sees them.** A member who can see the member directory (`members.read`, which the Member level has) reads everyone's positions and every team on that tab, by name. Someone without the directory is told only their own positions and the teams they are on, with their teammates' names. A suspended person is listed for nobody, and a removed person is taken off every team. No email, phone or other detail is shown through positions or teams.
+
+**Semesters.** The semester "now" is worked out from the date in round terms: Spring until the end of May, Summer until the middle of August, Fall after that.
+
+**Until the migration is applied.** The code is released before `0013_projects.sql` is applied to production ([migration policy](migrations.md)). Until it is, positions work in full, there are no projects, and adding one is refused with "Projects cannot be saved yet."
 
 ## Organization role versus base access level
 

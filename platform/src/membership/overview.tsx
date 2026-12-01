@@ -6,6 +6,8 @@ import { browse } from "../lib/app-sections";
 import { tilesFor } from "../lib/app-popup-state";
 import { apps as builtIn, getAppUrl } from "../lib/apps";
 import type { MemberDetails, OwnAction, View } from "./contracts";
+import { projectsOf, Team } from "./roster";
+import { assignedRole } from "./semester";
 
 /** The numbers across the top of the overview. */
 export function overviewStats(view: View): { label: string; value: string }[] {
@@ -14,6 +16,7 @@ export function overviewStats(view: View): { label: string; value: string }[] {
     { label: "Apps you can open", value: String(all.tiles.length) },
     { label: "Apps you own", value: String(yours.tiles.length) },
     { label: "Shared with you", value: String(shared.tiles.length) },
+    { label: "Projects you have been on", value: String(projectsOf(view.firm, view.me.id).length) },
     {
       label: "Member since",
       value: new Date(view.me.joinedAt).toLocaleDateString("en-US", {
@@ -25,11 +28,14 @@ export function overviewStats(view: View): { label: string; value: string }[] {
   ];
 }
 
-/** What a person said about themselves, as label and value; a blank value was never filled in. */
-export function aboutRows(me: View["me"]): { label: string; value: string }[] {
+/**
+ * What is known about a person, as label and value; a blank value was never filled in. Their role
+ * is the position Slice assigned them for `semester` where it has, and what they wrote otherwise.
+ */
+export function aboutRows(me: View["me"], semester = ""): { label: string; value: string }[] {
   const said: Partial<MemberDetails> = me.details ?? {};
   return [
-    { label: "Role", value: me.title },
+    { label: "Role", value: assignedRole(me.positions, semester) || me.title },
     { label: "Email", value: me.email },
     { label: "Phone", value: said.phone ?? "" },
     { label: "University", value: said.university ?? "" },
@@ -55,6 +61,10 @@ const DID: Record<string, (what: string) => string> = {
   "member.update": () => "Changed a member's access",
   "member.remove": () => "Removed a member",
   "level.save": () => "Saved an access level",
+  "position.assign": () => "Assigned a position",
+  "position.remove": () => "Took a position away",
+  "project.save": () => "Saved a project team",
+  "project.remove": () => "Removed a project",
 };
 
 /** One of the person's own actions, in words. An app that is gone is "an app". */
@@ -72,14 +82,22 @@ export function Overview({
   view,
   activity,
   onEdit,
+  onRoster,
 }: {
   view: View;
   activity: ActivityLoad;
   /** Opens the tab where the person changes what they said about themselves. */
   onEdit: () => void;
+  /** Opens the tab that lists everyone's positions and teams, for someone who is shown it. */
+  onRoster?: () => void;
 }) {
   const yours = browse(tilesFor(view))[1].tiles;
-  const about = aboutRows(view.me);
+  const { semester } = view.firm;
+  const about = aboutRows(view.me, semester);
+  const role = assignedRole(view.me.positions, semester);
+  const teams = projectsOf(view.firm, view.me.id).filter(
+    (project) => project.semester === semester,
+  );
   const missing = about.filter((row) => !row.value).length;
   return (
     <div className="overview">
@@ -92,6 +110,31 @@ export function Overview({
         ))}
       </dl>
       <div className="overview-grid">
+        <section className="account-card" aria-labelledby="overview-semester">
+          <h2 id="overview-semester">{semester} at Slice</h2>
+          <dl className="about-list">
+            <div>
+              <dt>Position</dt>
+              <dd className={role ? undefined : "about-blank"}>{role || "Not assigned"}</dd>
+            </div>
+          </dl>
+          {teams.length === 0 ? (
+            <p>You are not on a project team for {semester}.</p>
+          ) : (
+            teams.map((project) => (
+              <div key={project.id}>
+                <h3>{project.client}</h3>
+                <Team project={project} me={view.me.id} />
+              </div>
+            ))
+          )}
+          <p className="field-note">Slice admins assign positions and project teams.</p>
+          {onRoster && (
+            <button type="button" className="secondary-button" onClick={onRoster}>
+              See all positions and projects
+            </button>
+          )}
+        </section>
         <section className="account-card" aria-labelledby="overview-about">
           <h2 id="overview-about">About you</h2>
           <dl className="about-list">
