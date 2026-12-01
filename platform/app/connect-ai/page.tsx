@@ -1,14 +1,13 @@
 import { SetupNotice } from "../../src/ai-connections/setup-notice";
 import { CopyField } from "../../src/connect-ai/copy-field";
 import { MakeAnApp } from "../../src/connect-ai/make-an-app";
-import { ConnectionStatus } from "../../src/ai-connections/connection-status";
 import {
   agentGuideUrl,
   agentInstructions,
   agentMessage,
   connectionAddress,
 } from "../../src/connect-ai/instructions";
-import { BrandMark } from "../../src/lib/brand-mark";
+import { SiteHeader } from "../../src/lib/site-header";
 
 export default function ConnectAiPage() {
   return (
@@ -16,13 +15,7 @@ export default function ConnectAiPage() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="site-header">
-        <BrandMark />
-        <ConnectionStatus />
-        <a className="account-link" href="/">
-          Applications
-        </a>
-      </header>
+      <SiteHeader here="build" />
       <main id="main" className="workspace-main connection-guide">
         <p className="eyebrow">Your account. Your permissions.</p>
         <h1>Build with AI</h1>

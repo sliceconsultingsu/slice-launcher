@@ -2,6 +2,8 @@
 // The launcher's tiles for one person: only the apps they can open or run, with a list beside
 // them that narrows the tiles to their own apps, the firm's, or the ones shared with them.
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
 import { OwnerChips } from "../people/owner-chips";
@@ -9,6 +11,7 @@ import { ownersOf } from "../people/owners";
 import { AppCardMenu } from "./app-card-menu";
 import { browse, builtInSections, type TabId, type VisibleApp } from "./app-sections";
 import { getAboutUrl, getAppUrl, type LauncherApp } from "./apps";
+import { SIDE_SLOT } from "./site-header";
 
 export type { VisibleApp } from "./app-sections";
 
@@ -130,6 +133,55 @@ const NEW: readonly { kind: NewKind; title: string; line: string }[] = [
   { kind: "skill", title: "New skill", line: "Instructions and material for an AI." },
 ];
 
+/** A small picture for each tab, drawn like the others in the page's side bar. */
+function TabIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      className="site-nav-icon"
+      viewBox="0 0 24 24"
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+const TAB_ICONS: Record<TabId, ReactNode> = {
+  all: (
+    <TabIcon>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </TabIcon>
+  ),
+  yours: (
+    <TabIcon>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </TabIcon>
+  ),
+  firmwide: (
+    <TabIcon>
+      <path d="M12 3l9 5-9 5-9-5z" />
+      <path d="M3 13l9 5 9-5" />
+    </TabIcon>
+  ),
+  shared: (
+    <TabIcon>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2 20a7 7 0 0 1 14 0" />
+      <path d="M16 5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6" />
+    </TabIcon>
+  ),
+};
+
 /**
  * The plus button: it asks which kind of thing to start, an app or a skill, and starts it.
  * Escape closes the list and gives focus back to the button; the arrow keys move through it.
@@ -238,6 +290,10 @@ export function AppGridView({
 }) {
   const [query, setQuery] = useState(startingQuery);
   const [tab, setTab] = useState<TabId>(startingTab);
+  // The page's side bar has a place for the tabs (src/lib/site-header.tsx). They are shown there
+  // once the page is in a browser; anywhere without that place they stay beside the tiles.
+  const [slot, setSlot] = useState<Element | null>(null);
+  useEffect(() => setSlot(document.getElementById(SIDE_SLOT)), []);
   if (state.kind === "loading") return <div className="app-grid" aria-busy="true" />;
   if (state.kind === "error")
     return (
@@ -370,21 +426,27 @@ export function AppGridView({
   );
   // Someone with no apps at all has nothing to narrow, so there is no list beside the page.
   if (state.apps.length === 0) return main;
+  const rail = (
+    <nav className="app-tabs" aria-label="Which apps to show">
+      {tabs.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          aria-current={item.id === current.id ? "true" : undefined}
+          onClick={() => setTab(item.id)}
+        >
+          <span className="app-tab-name">
+            {TAB_ICONS[item.id]}
+            {item.title}
+          </span>{" "}
+          <span className="app-tab-count">{item.tiles.length + item.skills.length}</span>
+        </button>
+      ))}
+    </nav>
+  );
   return (
-    <div className="app-browser">
-      <nav className="app-tabs" aria-label="Which apps to show">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={item.id === current.id ? "true" : undefined}
-            onClick={() => setTab(item.id)}
-          >
-            {item.title}{" "}
-            <span className="app-tab-count">{item.tiles.length + item.skills.length}</span>
-          </button>
-        ))}
-      </nav>
+    <div className={slot ? "app-browser app-browser-wide" : "app-browser"}>
+      {slot ? createPortal(rail, slot) : rail}
       <div className="app-browser-main">{main}</div>
     </div>
   );
