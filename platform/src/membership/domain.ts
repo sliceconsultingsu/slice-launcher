@@ -17,6 +17,7 @@ import {
   MembershipError,
   OFFICE_POSITIONS,
   organizationPermissions,
+  POSITIONS,
   PROJECT_ROLES,
 } from "./contracts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
@@ -32,6 +33,7 @@ import type {
   MemberRecord,
   Meta,
   Mutation,
+  OrganizationView,
   Project,
   SignedInIdentity,
   State,
@@ -712,6 +714,49 @@ function firmView(state: State, me: Member, directory: boolean, semester: string
           ),
   };
 }
+/**
+ * Whether someone with these permissions is told who the firm's people are. Someone who assigns
+ * positions and teams has to see who there is to assign.
+ */
+const seesDirectory = (permissions: readonly string[]) =>
+  permissions.includes("members.read") ||
+  permissions.includes("members.manage") ||
+  permissions.includes("projects.manage");
+/**
+ * Positions and project teams as an app's page is told them for the person using it: exactly
+ * what their own account shows them (firmView), without anyone's picture. An app cannot load a
+ * picture from another site, and a person's picture address is not an app's to keep.
+ */
+export function organizationView(
+  state: State,
+  me: Member,
+  today: Date = new Date(),
+): OrganizationView {
+  const firm = firmView(
+    state,
+    me,
+    seesDirectory(effectivePermissions(state, me)),
+    semesterOf(today),
+  );
+  return {
+    semester: firm.semester,
+    positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),
+    roleNames: Object.fromEntries(PROJECT_ROLES.map((item) => [item.id, item.name])),
+    positions: firm.positions.map(({ memberId, name, semester, position, office }) => ({
+      memberId,
+      name,
+      semester,
+      position,
+      office,
+    })),
+    projects: firm.projects.map(({ id, client, semester, team }) => ({
+      id,
+      client,
+      semester,
+      team: team.map(({ memberId, name, role }) => ({ memberId, name, role })),
+    })),
+  };
+}
 export function memberView(
   state: State,
   subject: string,
@@ -720,9 +765,7 @@ export function memberView(
   const me = subjectMember(state, subject);
   const permissions = effectivePermissions(state, me);
   const manage = permissions.includes("members.manage");
-  // Someone who assigns positions and teams has to see who there is to assign.
-  const directory =
-    permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const directory = seesDirectory(permissions);
   const semester = semesterOf(options.today ?? new Date());
   // A person's role: what Slice assigned them this semester, where it has; what they wrote
   // otherwise.

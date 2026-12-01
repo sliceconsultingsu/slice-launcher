@@ -3,7 +3,7 @@
 // every request, and serves the live version's files itself, with the browser rules it chooses.
 import { editsApp } from "../membership/app-access";
 import type { State, VersionRecord } from "../membership/contracts";
-import { effectivePermissions } from "../membership/domain";
+import { effectivePermissions, organizationView } from "../membership/domain";
 import { appAddress } from "../platform/address";
 import { cookie } from "../membership/session";
 import { appIdentity, redeemPass, startState, STATE_COOKIE } from "./app-sessions";
@@ -268,6 +268,12 @@ export function createFrontDoor(deps: FrontDoorDeps) {
           .filter((p) => p.startsWith(prefix) && p !== `${prefix}open`)
           .map((p) => p.slice(prefix.length)),
       });
+    }
+    // Who holds which position and who is on which team, as this person is already shown them
+    // on their own account. An app is told names, never an email, a phone number or a picture.
+    if (url.pathname === "/__slice/organization") {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      return json(200, organizationView(state, member));
     }
     // A page saying it is still in use, and the script that says so. Both are for someone who
     // may open the app, which is everyone who reaches this point.

@@ -85,6 +85,8 @@ Each member app has a workspace at `/build/<id>`, for its owners and editors. An
 
 **What an app knows about its user.** A page can fetch `/__slice/me` and gets `{ id, name, manager, powers }` for the signed-in member, where `manager` is true for the app's owners and editors. It never gets an email address.
 
+**What an app knows about the firm.** A page can fetch `/__slice/organization` and gets who holds which position and who is on which client's team: `{ semester, positionNames, roleNames, positions, projects }`, with each person as a member ID and a name. It is exactly what the signed-in member's own account already shows them (the same rule as the Positions and projects tab in [membership.md](membership.md)): someone shown the member directory gets the whole firm, and anyone else gets their own positions and teams. No email address, phone number or picture is included, and the address is read only. Any app a member can open can read this for that member, so nothing more than names, positions and teams should ever be added to it without a way for a Slice admin to say which apps get it.
+
 **What the launcher adds to a page.** One thing: at the end of each page a person opens at the app's address, a script tag for `/__slice/seen.js`, which is the launcher's own. It tells the launcher every 30 seconds that the page is in use, so the person can see their own time in apps on their account ([App use](membership.md#app-use)). It shows nothing, reads nothing from the page and sends no content, and a page loaded by the app's own code or shown in the app's workspace is served exactly as published.
 
 ## Server code and a database

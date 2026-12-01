@@ -228,6 +228,111 @@ describe("serving a member app to someone who may open it", () => {
     });
   });
 
+  it("tells the app's page the positions and teams the person is already shown, by name only", async () => {
+    const { door, enter, save } = await setup();
+    await save("owner-sub", {
+      type: "position.assign",
+      memberId: "ana-member",
+      position: "board",
+      office: "VP of Finance",
+      semesters: ["Fall 2026"],
+    });
+    await save("owner-sub", {
+      type: "position.assign",
+      memberId: "max-member",
+      position: "consultant",
+      office: "",
+      semesters: ["Fall 2026"],
+    });
+    await save("owner-sub", {
+      type: "project.save",
+      client: "Example Client",
+      semester: "Fall 2026",
+      team: [
+        { memberId: "sam-member", role: "pm" },
+        { memberId: "max-member", role: "consultant" },
+      ],
+    });
+    const ask = async (name: string) =>
+      door(
+        request("notes", "/__slice/organization", { cookie: (await enter(name)).cookie }),
+        "notes",
+      );
+
+    const answer = await ask("max");
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Cache-Control")).toBe("private, no-store");
+    const told = (await answer.json()) as Record<string, unknown>;
+    expect(told.semester).toMatch(/^(Spring|Summer|Fall) \d{4}$/);
+    expect(told.positionNames).toMatchObject({
+      board: "Executive Board",
+      "junior-pm": "Junior Project Manager",
+    });
+    expect(told.roleNames).toMatchObject({ pm: "Project manager", consultant: "Consultant" });
+    // Exactly these fields: no email, phone or picture goes to an app.
+    expect(told.positions).toEqual([
+      {
+        memberId: "ana-member",
+        name: "Ana",
+        semester: "Fall 2026",
+        position: "board",
+        office: "VP of Finance",
+      },
+      {
+        memberId: "max-member",
+        name: "Max",
+        semester: "Fall 2026",
+        position: "consultant",
+        office: "",
+      },
+    ]);
+    expect(told.projects).toEqual([
+      {
+        id: expect.any(String),
+        client: "Example Client",
+        semester: "Fall 2026",
+        team: [
+          { memberId: "sam-member", name: "Sam", role: "pm" },
+          { memberId: "max-member", name: "Max", role: "consultant" },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(told)).not.toContain("example.test");
+
+    // Someone who is not shown the member directory is told their own position and teams only.
+    await save("owner-sub", {
+      type: "member.update",
+      id: "max-member",
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny: ["members.read"],
+      owner: false,
+    });
+    const own = (await (await ask("max")).json()) as { positions: unknown[]; projects: unknown[] };
+    expect(own.positions).toEqual([
+      {
+        memberId: "max-member",
+        name: "Max",
+        semester: "Fall 2026",
+        position: "consultant",
+        office: "",
+      },
+    ]);
+    expect(own.projects).toHaveLength(1);
+
+    // It is read only.
+    const posted = await door(
+      request("notes", "/__slice/organization", {
+        cookie: (await enter("ana")).cookie,
+        method: "POST",
+        headers: { Origin: "https://notes.slice.example" },
+      }),
+      "notes",
+    );
+    expect(posted.status).toBe(405);
+  });
+
   it("serves the version that is live, and an earlier one when that is put back", async () => {
     const { door, enter, apps, save } = await setup();
     const { cookie } = await enter("max");
