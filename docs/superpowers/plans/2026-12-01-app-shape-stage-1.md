@@ -68,9 +68,9 @@
 - `buildApp(files: readonly SentFile[], most: { files: number; fileBytes: number; bundleBytes: number }): Built` where `Built = { name; description; powers; guide; built: StoredFile[]; source: StoredFile[]; screens: string[] }`.
 - `screenAddress(path)`: `screens/home.tsx` is `/`, `screens/tasks.tsx` is `/tasks`. A screen's name is lower-case letters, digits and hyphens; screens are not nested.
 
-**Rules it enforces, each with a refusal that says what to do:** `app.json` is `{ "shape": 1, "name", "description", "powers"? }` and nothing else; `guide.md` is required; `screens/home.tsx` (or `.jsx`) is required; allowed source is code files, `app.css`, `media/*` in the existing picture and font types, and `.json` files; `server.ts` and `worker.js` are refused as "comes later"; `index.html` and anything under `__app/` or `__slice/` are refused as Slice OS's own; the limits count source bytes.
+**Rules it enforces, each with a refusal that says what to do:** `app.json` is `{ "shape": 1, "name", "description", "powers"? }` and nothing else; `guide.md` is required; `screens/home.tsx` (or `.jsx`) is required; allowed source is code files, `app.css`, `media/*` in the existing picture and font types, and `.json` files; `server.ts` and `worker.js` are refused as "comes later"; `index.html` and `app.entry.js` are refused as Slice OS's own; the limits count source bytes.
 
-**What it writes:** each code file built at its own path with the JavaScript type; `app.css`, media and `.json` as they are; `index.html` (title from the name, the import map for `react`, `react/jsx-runtime`, `react-dom/client` and `@slice/kit` under `KIT`, the kit's stylesheet, `app.css` if there is one, and the entry); `__app/main.js`, which imports every screen and calls the kit's `start`.
+**What it writes:** each code file built at its own path with the JavaScript type; `app.css`, media and `.json` as they are; `index.html` (title from the name, the import map for `react`, `react/jsx-runtime`, `react-dom/client` and `@slice/kit` under `KIT`, the kit's stylesheet, `app.css` if there is one, and the entry); `app.entry.js`, which imports every screen and calls the kit's `start`.
 
 - [ ] Tests: the starter builds; every refusal; the page's import map and entry; source is kept byte for byte; limits.
 - [ ] Implement, run, commit.
@@ -79,7 +79,7 @@
 
 **Files:** create `packages/kit/package.json`, `src/index.tsx`, `src/start.tsx`, `src/kit.css`, `src/kit.test.tsx`; create `scripts/build-kit.mjs`, `scripts/build-kit.test.mjs`; generated `platform/public/slice-kit/1/{react.js,jsx-runtime.js,react-dom-client.js,kit.js,kit.css}`; add `esbuild` as a development dependency and `kit:build` / `kit:check` scripts, with `kit:check` run by `pnpm lint`.
 
-**Interfaces (produced):** from `@slice/kit`: `Page`, `Section`, `Button`, `Field`, `Notice`, `Badge`, `Rows`, `Link`, `useMe()`, `useStored(key, start)`, `useScreen()`, `go(address)`, and `start(screens: Record<string, { default: ComponentType }>)`, which `__app/main.js` calls. `start` shows the screen for the address, and "There is no page here." for one that is not a screen.
+**Interfaces (produced):** from `@slice/kit`: `Page`, `Section`, `Button`, `Field`, `Notice`, `Badge`, `Rows`, `Link`, `useMe()`, `useStored(key, start)`, `useScreen()`, `go(address)`, and `start(screens: Record<string, { default: ComponentType }>)`, which `app.entry.js` calls. `start` shows the screen for the address, and "There is no page here." for one that is not a screen.
 
 - [ ] Tests: components render Slice's classes; `useStored` keeps a value under a key of the app's own; `start` picks the screen for `/` and `/tasks`; the build script's output exports what the import map promises, and `--check` fails on a stale file.
 - [ ] Implement, build, commit the generated files.

@@ -4,7 +4,7 @@
 // left to fail in front of the person using the app.
 import { parse, type Node } from "acorn";
 import { transform } from "sucrase";
-import { LIBRARIES, ShapeError, WRITTEN, ending, resolve } from "./rules";
+import { LIBRARIES, ShapeError, WRITTEN, ending, isCode, resolve } from "./rules";
 
 /** One file of source built to JavaScript. Types are removed, not checked. */
 export function compileSource(path: string, text: string): string {
@@ -87,6 +87,10 @@ export function checkImports(path: string, built: string, files: ReadonlySet<str
       if (!files.has(target))
         throw new ShapeError(
           `${where}: the app has no file "${target}". Write the file's whole name, ending included, such as "./parts/list.tsx".`,
+        );
+      if (!isCode(target))
+        throw new ShapeError(
+          `${where}: "${target}" is not code, so it cannot be imported. Read it when the app runs, with fetch("/${target}").`,
         );
       continue;
     }
