@@ -84,20 +84,63 @@ const input = z.strictObject({
         base64: z.string().optional(),
       }),
     )
-    .max(1000)
+    .max(MAX_SKILL_FILES)
     .default([]),
-  remove: z.array(z.string().max(200)).max(1000).default([]),
+  remove: z.array(z.string().max(200)).max(MAX_SKILL_FILES).default([]),
 });
 
+// Checked on every path however it arrives, before anything else is done with it.
+const MAX_PATH = 200;
 const usable = (path: string) =>
-  pathPattern.test(path) ||
+  (path.length <= MAX_PATH && pathPattern.test(path)) ||
   refuse(
     `"${path.slice(0, 80)}" is not a usable file path. Use letters, digits, dots, hyphens and underscores, with / between folders.`,
   );
 
 /**
- * The files one call adds or replaces, and the ones it removes. `most` is how many bytes the call
- * may carry in all. Whether the skill is still within its limits afterwards is checkVersion's job.
+ * Checks the files one call adds or replaces, already as bytes, and the ones it removes. `most`
+ * is how many bytes the call may carry in all. Whether the skill is still within its limits
+ * afterwards is checkVersion's job.
+ */
+export function checkChanges(
+  sent: readonly { path: string; body: Uint8Array }[],
+  removed: readonly string[],
+  most: number,
+): { files: SkillChange[]; remove: string[] } {
+  // A skill holds at most this many files, so no call has reason to name more. Checked first: a
+  // form upload is not read by the schema a tool call goes through.
+  if (sent.length > MAX_SKILL_FILES || removed.length > MAX_SKILL_FILES)
+    refuse(`One call can send up to ${MAX_SKILL_FILES} files and remove up to ${MAX_SKILL_FILES}.`);
+  if (sent.length === 0 && removed.length === 0)
+    refuse("Send at least one file, or name one to remove.");
+  const seen = new Set<string>();
+  const files: SkillChange[] = [];
+  let total = 0;
+  for (const { path, body } of sent) {
+    usable(path);
+    if (seen.has(path.toLowerCase())) refuse(`"${path}" is listed twice.`);
+    seen.add(path.toLowerCase());
+    const kind = skillType(path);
+    if (!kind) refuse(`"${path}" is not a file type a skill can hold. Allowed: ${ALLOWED_TYPES}.`);
+    total += body.byteLength;
+    files.push({ path, type: kind.type, body });
+  }
+  if (total > most)
+    refuse(
+      `The files in one call add up to more than ${megabytes(most)}. Send fewer at a time, or use slice_skill_upload.`,
+    );
+  const remove = new Set<string>();
+  for (const path of removed) {
+    usable(path);
+    if (seen.has(path.toLowerCase())) refuse(`"${path}" is both sent and removed. Choose one.`);
+    remove.add(path);
+  }
+  return { files, remove: [...remove] };
+}
+
+/**
+ * The files one tool call adds or replaces, and the ones it removes, from what an AI sent: text
+ * as text, pictures as base64.
  */
 export function readChanges(
   value: unknown,
@@ -109,39 +152,22 @@ export function readChanges(
     const where = issue?.path.join(".");
     refuse(`${where ? `${where}: ` : ""}${issue?.message ?? "Invalid request."}`);
   }
-  if (parsed.data.files.length === 0 && parsed.data.remove.length === 0)
-    refuse("Send at least one file, or name one to remove.");
-  const seen = new Set<string>();
-  const files: SkillChange[] = [];
-  let total = 0;
-  for (const file of parsed.data.files) {
+  const sent = parsed.data.files.map((file) => {
     const { path } = file;
     usable(path);
-    if (seen.has(path.toLowerCase())) refuse(`"${path}" is listed twice.`);
-    seen.add(path.toLowerCase());
     const kind = skillType(path);
-    if (!kind) refuse(`"${path}" is not a file type a skill can hold. Allowed: ${ALLOWED_TYPES}.`);
     if ((file.text === undefined) === (file.base64 === undefined))
       refuse(`"${path}": give each file either text or base64, not both.`);
     // An SVG is a picture written as text, so it may come either way.
-    if (file.base64 === undefined && kind.kind === "picture" && kind.type !== "image/svg+xml")
+    if (file.base64 === undefined && kind?.kind === "picture" && kind.type !== "image/svg+xml")
       refuse(`"${path}" must be sent as base64.`);
-    const body =
-      file.base64 === undefined ? new TextEncoder().encode(file.text) : decode(path, file.base64);
-    total += body.byteLength;
-    files.push({ path, type: kind.type, body });
-  }
-  if (total > most)
-    refuse(
-      `The files in one call add up to more than ${megabytes(most)}. Send fewer at a time, or use slice_skill_upload.`,
-    );
-  const remove: string[] = [];
-  for (const path of parsed.data.remove) {
-    usable(path);
-    if (seen.has(path.toLowerCase())) refuse(`"${path}" is both sent and removed. Choose one.`);
-    if (!remove.includes(path)) remove.push(path);
-  }
-  return { files, remove };
+    return {
+      path,
+      body:
+        file.base64 === undefined ? new TextEncoder().encode(file.text) : decode(path, file.base64),
+    };
+  });
+  return checkChanges(sent, parsed.data.remove, most);
 }
 
 /** Refuses a version that is not a skill: no SKILL.md, or over a skill's limits. */
