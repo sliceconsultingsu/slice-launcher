@@ -680,6 +680,7 @@ describe("owners, editors and viewers of a member app", () => {
       role: "editor",
       visibility: "private",
       managers: ["Ana"],
+      owners: [{ id: ids.ana, name: "Ana", title: "", made: true }],
       member: {
         name: "Team notes",
         description: "Notes the team shares.",

@@ -1,6 +1,7 @@
 // How apps members made (docs/member-apps.md) appear in the launcher, kept apart from React so it
 // can be tested directly. What anyone may do is decided by the server; this only words it.
 import type { AppView } from "../membership/contracts";
+import { ownersOf } from "../people/owners";
 import { memberSections, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
@@ -51,7 +52,12 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     // An app's owners and editors can open its preview even while nothing is live.
     const openable = view.member.live || (manage?.preview ?? null) !== null;
     const sections = memberSections(view);
-    const shared = { app, isPrivate: view.visibility === "private", canManage: view.canManage };
+    const shared = {
+      app,
+      isPrivate: view.visibility === "private",
+      canManage: view.canManage,
+      owners: ownersOf(view),
+    };
     if ((view.role === "owner" || view.role === "editor") && manage)
       tiles.push({
         ...shared,

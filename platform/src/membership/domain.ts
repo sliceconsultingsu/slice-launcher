@@ -21,6 +21,7 @@ import {
 } from "./contracts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
+  AppOwner,
   AppSettings,
   AppView,
   Audit,
@@ -689,11 +690,23 @@ export function memberView(
   // Someone who assigns positions and teams has to see who there is to assign.
   const directory =
     permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const semester = semesterOf(options.today ?? new Date());
+  // A person's role: what Slice assigned them this semester, where it has; what they wrote
+  // otherwise.
+  const roleNow = (m: Member) => assignedRole(m.positions, semester) || m.title;
   const describe = (id: string): AppView => {
     const settings = settingsFor(state, id);
     const canManage = managesApp(state, me, id);
     const canEdit = editsApp(state, me, id);
     const canOpen = permissions.includes(`app.${id}.open`);
+    // Who owns it, and only to someone who can already see the member directory or is on this
+    // app. Anyone else is told to ask a Slice admin.
+    const owners: AppOwner[] =
+      directory || canOpen || canManage
+        ? state.members
+            .filter((m) => m.status === "active" && settings.managers.includes(m.id))
+            .map((m) => ({ id: m.id, name: m.name || "Member", title: roleNow(m) }))
+        : [];
     return {
       id,
       canOpen,
@@ -701,18 +714,11 @@ export function memberView(
       canEdit,
       role: roleOn(state, me, id),
       visibility: settings.visibility,
-      // Names only, and only to someone who can already see the member directory or is on this
-      // app. Anyone else is told to ask a Slice admin.
-      managers:
-        directory || canOpen || canManage
-          ? state.members
-              .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-              .map((m) => m.name || "Member")
-          : [],
+      managers: owners.map((owner) => owner.name),
+      owners,
       ...(canManage ? { settings } : {}),
     };
   };
-  const semester = semesterOf(options.today ?? new Date());
   const appViews: AppView[] = apps.map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {
@@ -720,6 +726,10 @@ export function memberView(
     if (!view.canOpen && !view.canEdit) continue;
     appViews.push({
       ...view,
+      // The owner who started it is marked, so its card can say who built it.
+      owners: view.owners.map((owner) =>
+        owner.id === made.createdBy ? { ...owner, made: true as const } : owner,
+      ),
       member: {
         ...(isSkill(made)
           ? { kind: "skill" as const, added: (me.skills ?? []).includes(made.id) }
@@ -765,8 +775,7 @@ export function memberView(
             .map((m) => ({
               id: m.id,
               name: m.name || "Member",
-              // What Slice assigned them this semester, where it has; what they wrote otherwise.
-              title: assignedRole(m.positions, semester) || m.title,
+              title: roleNow(m),
               levelName: state.levels.find((l) => l.id === m.levelId)?.name ?? "",
             })),
     levels: manage || permissions.includes("levels.manage") ? state.levels : [],

@@ -20,6 +20,7 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   role: null,
   visibility: "private",
   managers: [],
+  owners: [],
   ...overrides,
 });
 const catalog = [app("alumni"), app("notes"), app("ledger")];
