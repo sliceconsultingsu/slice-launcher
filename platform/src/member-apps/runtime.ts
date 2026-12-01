@@ -12,6 +12,7 @@ import { startUpload } from "./uploads";
 import { Skills } from "../skills/service";
 import { kvDownloads } from "../skills/downloads";
 import { kvSkillStore } from "../skills/store";
+import { answerHistory } from "../history/history";
 
 type MemberAppsEnv = {
   MEMBER_APPS_ENABLED?: string;
@@ -135,6 +136,7 @@ export function memberAppRequest(
         type: name.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8",
       };
     },
+    history: (ask, reader) => answerHistory(source.MEMBERSHIP_DB, ask, reader),
     usage: {
       open: (memberId, id) => recordOpen(source.MEMBERSHIP_DB, memberId, id),
       seen: (memberId, id) => recordSeen(source.MEMBERSHIP_DB, memberId, id),

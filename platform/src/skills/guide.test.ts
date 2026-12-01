@@ -62,6 +62,10 @@ describe("the skill builder's guide", () => {
     );
   });
 
+  it("points a skill at Slice's own records in place of carrying a copy", () => {
+    expect(skillGuide().guide).toContain("slice_history");
+  });
+
   it("is honest that nothing in a skill runs and what a person must do themselves", () => {
     expect(guide).toContain("Nothing in a skill runs");
     for (const theirs of ["share", "Public", "Add to your AI", "delete"])
