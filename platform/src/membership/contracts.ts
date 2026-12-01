@@ -7,6 +7,7 @@ export const organizationPermissions = [
   { id: "members.manage", label: "Add and manage members" },
   { id: "levels.manage", label: "Create and edit access levels" },
   { id: "audit.read", label: "View access history" },
+  { id: "projects.manage", label: "Assign positions and project teams" },
 ];
 /** Every permission there is. App permissions come only from each app's own settings. */
 export const permissionCatalog = [
@@ -31,18 +32,93 @@ export interface Identity {
 export interface SignedInIdentity extends Identity {
   emailManaged: boolean;
 }
+/** The class years a member can say they are in. */
+export const CLASS_YEARS = [
+  "First year",
+  "Sophomore",
+  "Junior",
+  "Senior",
+  "Graduate student",
+] as const;
+/** A semester as a member picks it, such as "Fall 2026". */
+export const SEMESTER = /^(Spring|Summer|Fall) (19|20)\d\d$/;
+/**
+ * What a member says about themselves beyond their name and role. It is private: shown to the
+ * member and to Slice's admins, and to nobody else, in the member list or in the access history.
+ */
+export interface MemberDetails {
+  phone: string;
+  university: string;
+  school: string;
+  major: string;
+  /** "" when not said. */
+  year: "" | (typeof CLASS_YEARS)[number];
+  /** The semester they joined the firm, such as "Fall 2025", or "". */
+  joinedSemester: string;
+  /** The semester they expect to graduate, or "". */
+  graduationSemester: string;
+  skills: string[];
+}
+/** The positions a person can hold at the firm, in the order they are listed. */
+export const POSITIONS = [
+  { id: "board", name: "Executive Board" },
+  { id: "council", name: "Executive Council" },
+  { id: "pm", name: "Project Manager" },
+  { id: "junior-pm", name: "Junior Project Manager" },
+  { id: "consultant", name: "Consultant" },
+] as const;
+export type PositionId = (typeof POSITIONS)[number]["id"];
+/** The positions that come with an office of their own, such as "VP of Finance". */
+export const OFFICE_POSITIONS: readonly PositionId[] = ["board", "council"];
+/**
+ * One position a person holds for one semester. Slice assigns it; the person cannot. Someone
+ * can hold more than one in a semester, such as a council member who is also a consultant.
+ */
+export interface Position {
+  semester: string;
+  position: PositionId;
+  /** The office on the board or council, such as "VP of Finance"; "" for every other position. */
+  office: string;
+}
+/** What a person can be on a client's project team. */
+export const PROJECT_ROLES = [
+  { id: "pm", name: "Project manager" },
+  { id: "junior-pm", name: "Junior project manager" },
+  { id: "consultant", name: "Consultant" },
+] as const;
+export type ProjectRole = (typeof PROJECT_ROLES)[number]["id"];
+/**
+ * The work for one client in one semester, and the team on it. The same client in another
+ * semester is another project, so a person's past teams are kept as they were.
+ */
+export interface Project {
+  id: string;
+  client: string;
+  semester: string;
+  team: { memberId: string; role: ProjectRole }[];
+}
 export interface Member {
   id: string;
   subject: string | null;
   email: string;
   name: string;
+  /** The member's role at the firm, such as "Project manager". Named before it was called that. */
   title: string;
+  /** Absent until the member has filled any of it in. */
+  details?: MemberDetails;
+  /** Every position Slice has assigned them, newest semester first. Absent with none. */
+  positions?: Position[];
   status: "pending" | "invited" | "active" | "suspended";
   levelId: string | null;
   allow: string[];
   deny: string[];
   owner: boolean;
   joinedAt: string;
+  /**
+   * The skills this member added to their AI (docs/skills.md), by ID. Their AI can read a skill
+   * only while it is here and they can still open it. Absent with none.
+   */
+  skills?: string[];
 }
 export interface Level {
   id: string;
@@ -84,6 +160,11 @@ export interface AppSettings {
 export interface MemberApp {
   /** Also its address. Never reused, even after the app is deleted. */
   id: string;
+  /**
+   * Set for a skill (docs/skills.md): files for a member's AI to read, with no address and nothing
+   * that runs. It is shared, versioned and owned exactly as an app is. Missing: an app.
+   */
+  kind?: "skill";
   name: string;
   description: string;
   /** Extra powers its managers can give to named people, as its latest version declares them. */
@@ -174,7 +255,8 @@ export interface VersionRecord {
   /** Markdown shown on the app's page in the launcher. */
   guide: string;
   powers: { id: string; label: string }[];
-  files: { path: string; type: string; size: number }[];
+  /** `hash` is set for a skill's files, which are stored once under a fingerprint of their bytes. */
+  files: { path: string; type: string; size: number; hash?: string }[];
   /** The tools this version offers to a member's AI. Missing in versions with none. */
   tools?: AppToolDeclaration[];
   /** The fingerprint of `tools`, or null with none. */
@@ -202,6 +284,7 @@ export interface State {
   levels: Level[];
   apps: AppSettings[];
   memberApps: MemberApp[];
+  projects: Project[];
 }
 export interface Audit {
   id: string;
@@ -211,6 +294,13 @@ export interface Audit {
   targetId: string;
   before: unknown;
   after: unknown;
+}
+/** One thing a member did, as their own overview lists it: no record of anyone is in it. */
+export interface OwnAction {
+  id: string;
+  at: string;
+  action: string;
+  targetId: string;
 }
 export interface Mutation {
   state: State;
@@ -231,6 +321,40 @@ export interface DirectoryMember {
   title: string;
   levelName: string;
 }
+/**
+ * One of an app's owners, as its card and a person's profile show them. The ID is what a profile's
+ * address is made from; it is told only to someone who is told the owner's name.
+ */
+export interface AppOwner {
+  id: string;
+  name: string;
+  /** Their role at the firm, such as "Project manager", or "". */
+  title: string;
+  /** True when this owner is also the member who started the app. Only on an app a member made. */
+  made?: true;
+}
+/** A position with who holds it, as the account pages list it. */
+export interface PositionView extends Position {
+  memberId: string;
+  name: string;
+}
+/** A project with its team's names, as the account pages list it. */
+export interface ProjectView {
+  id: string;
+  client: string;
+  semester: string;
+  team: { memberId: string; name: string; role: ProjectRole }[];
+}
+/**
+ * Who holds which position and who is on which project. Someone who can see the member directory
+ * is told all of it; anyone else is told their own positions and the teams they are on.
+ */
+export interface FirmView {
+  /** The semester it is now, such as "Fall 2026". */
+  semester: string;
+  positions: PositionView[];
+  projects: ProjectView[];
+}
 /** What one person is told about one app: enough to draw their launcher and the app's page. */
 export interface AppView {
   id: string;
@@ -248,10 +372,16 @@ export interface AppView {
   /** Names of the app's active owners; empty unless the viewer can see the member directory or
    * is on this app. */
   managers: string[];
+  /** The same owners, in the same order and under the same rule, as people. */
+  owners: AppOwner[];
   /** The full settings, only for someone who can manage the app. */
   settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */
   member?: {
+    /** Set for a skill; missing for an app. */
+    kind?: "skill";
+    /** For a skill: whether this person added it to their AI. */
+    added?: boolean;
     name: string;
     description: string;
     /** Whether a version is live. An offline app opens for nobody. */
@@ -290,13 +420,20 @@ export interface View {
   apps: AppView[];
   /** The host member apps live under ("<id>.<appHost>"), or null while they are switched off. */
   appHost: string | null;
+  firm: FirmView;
   /** How many people making an app public would reach; only for someone who manages an app. */
   counts?: { active: number; invited: number };
   /**
    * For an active member while member apps are on: how many apps they have made, the most they
    * can have (null: no limit), and whether an app can save data yet (server code switched on).
    */
-  making?: { used: number; most: number | null; saves: boolean };
+  making?: {
+    used: number;
+    most: number | null;
+    saves: boolean;
+    /** The same count for skills, which are counted apart from apps. */
+    skills: { used: number; most: number | null };
+  };
 }
 export class MembershipError extends Error {
   constructor(
@@ -348,8 +485,41 @@ export const emailSchema = z
   .email()
   .max(254)
   .transform((value) => value.toLowerCase());
+const line = z.string().trim().max(120);
+const semester = z.union([z.literal(""), z.string().regex(SEMESTER)]);
+const position = z.enum(POSITIONS.map((item) => item.id) as [PositionId, ...PositionId[]]);
+const projectRole = z.enum(PROJECT_ROLES.map((item) => item.id) as [ProjectRole, ...ProjectRole[]]);
+export const detailsSchema = z.strictObject({
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .regex(/^[0-9+().\- ]*$/, "Use digits, spaces and + ( ) . - only"),
+  university: line,
+  school: line,
+  major: line,
+  year: z.union([z.literal(""), z.enum(CLASS_YEARS)]),
+  joinedSemester: semester,
+  graduationSemester: semester,
+  skills: z
+    .array(z.string().trim().min(1).max(40))
+    .max(20)
+    // The same skill typed twice, in any case, is kept once.
+    .transform((skills) =>
+      skills.filter(
+        (skill, at) =>
+          skills.findIndex((other) => other.toLowerCase() === skill.toLowerCase()) === at,
+      ),
+    ),
+});
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("profile.update"), name, title: z.string().trim().max(100) }),
+  z.strictObject({
+    type: z.literal("profile.update"),
+    name,
+    title: z.string().trim().max(100),
+    // Left out by a page that only knows the name and role; what is saved then stays as it was.
+    details: detailsSchema.optional(),
+  }),
   z.strictObject({ type: z.literal("member.add"), email: emailSchema, name, levelId: id }),
   z.strictObject({
     type: z.literal("member.update"),
@@ -359,8 +529,39 @@ export const commandSchema = z.discriminatedUnion("type", [
     allow: permissions,
     deny: permissions,
     owner: z.boolean(),
+    // Only for someone who has not signed in yet: the name they were added under. Left out, the
+    // name stays as it is. Once a person has signed in, their name is theirs to change.
+    name: name.optional(),
   }),
   z.strictObject({ type: z.literal("member.remove"), id }),
+  // A position for one person, for each semester named. Assigning the same position again for a
+  // semester replaces its office.
+  z.strictObject({
+    type: z.literal("position.assign"),
+    memberId: id,
+    position,
+    office: z.string().trim().max(80),
+    semesters: z
+      .array(z.string().regex(SEMESTER))
+      .min(1)
+      .max(8)
+      .transform((values) => [...new Set(values)]),
+  }),
+  z.strictObject({
+    type: z.literal("position.remove"),
+    memberId: id,
+    position,
+    semester: z.string().regex(SEMESTER),
+  }),
+  // The whole of one project, like app.update: its client, its semester and its team.
+  z.strictObject({
+    type: z.literal("project.save"),
+    id: id.optional(),
+    client: name,
+    semester: z.string().regex(SEMESTER),
+    team: z.array(z.strictObject({ memberId: id, role: projectRole })).max(40),
+  }),
+  z.strictObject({ type: z.literal("project.remove"), id }),
   z.strictObject({ type: z.literal("level.save"), id: id.optional(), name, permissions }),
   // The whole settings document for one app, like member.update and level.save.
   z.strictObject({
@@ -396,6 +597,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     id: z.string().max(80),
     name,
     description: appDescription,
+    /** Set to start a skill (docs/skills.md); left out for an app. */
+    kind: z.literal("skill").optional(),
     /** Set by the former Build page. The plus button, which replaced it, sends none. */
     brief: z
       .strictObject({ audience: z.enum(["me", "team", "everyone"]), saves: z.boolean() })
@@ -438,5 +641,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   // An owner's OK for a member app's tools to reach the people it is shared with. `approve` is
   // the fingerprint of the tools the owner read; null takes the OK back.
   z.strictObject({ type: z.literal("memberapp.tools"), id, approve: toolsDigest.nullable() }),
+  // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
+  // skill for someone else.
+  z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

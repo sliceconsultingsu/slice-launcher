@@ -538,7 +538,7 @@ it("lets a person start a member app from the Build page, under the same limits 
   const made = await create("kickoff");
   expect(made.status).toBe(200);
   const view = (await made.json()) as View;
-  expect(view.making).toEqual({ used: 1, most: null, saves: false });
+  expect(view.making).toMatchObject({ used: 1, most: null, saves: false });
   expect(view.apps.find((item) => item.id === "kickoff")).toMatchObject({
     canManage: true,
     visibility: "private",

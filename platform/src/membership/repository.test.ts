@@ -435,3 +435,94 @@ it("removes a deleted app's settings and keeps its record", async () => {
   expect(state.memberApps).toMatchObject([{ id: "notes", deletedAt: "then" }]);
   expect(await db.prepare("SELECT COUNT(*) AS n FROM app_settings").first()).toEqual({ n: 0 });
 });
+
+it("keeps a project and a person's positions across a reload, and removes a project", async () => {
+  const { repo } = await setup();
+  const apply = async (command: unknown) => {
+    const before = await repo.load();
+    await repo.commit(
+      before,
+      applyCommand(before, "owner", command, {
+        id: crypto.randomUUID(),
+        now: new Date().toISOString(),
+      }),
+    );
+    return repo.load();
+  };
+  let state = await apply({
+    type: "position.assign",
+    memberId: "owner-member",
+    position: "board",
+    office: "President",
+    semesters: ["Fall 2026"],
+  });
+  expect(state.members[0].positions).toEqual([
+    { semester: "Fall 2026", position: "board", office: "President" },
+  ]);
+  state = await apply({
+    type: "project.save",
+    client: "Northwind",
+    semester: "Fall 2026",
+    team: [{ memberId: "owner-member", role: "pm" }],
+  });
+  const [project] = state.projects;
+  expect(project).toMatchObject({
+    client: "Northwind",
+    team: [{ memberId: "owner-member", role: "pm" }],
+  });
+  // A change to something else leaves the project as it was.
+  state = await apply({
+    type: "position.remove",
+    memberId: "owner-member",
+    position: "board",
+    semester: "Fall 2026",
+  });
+  expect(state.projects).toEqual([project]);
+  expect(state.members[0]).not.toHaveProperty("positions");
+  state = await apply({
+    type: "project.save",
+    id: project.id,
+    client: "Northwind",
+    semester: "Fall 2026",
+    team: [],
+  });
+  expect(state.projects).toEqual([{ ...project, team: [] }]);
+  state = await apply({ type: "project.remove", id: project.id });
+  expect(state.projects).toEqual([]);
+  expect((await repo.history()).map((entry) => entry.action).slice(0, 5)).toEqual([
+    "project.remove",
+    "project.save",
+    "position.remove",
+    "project.save",
+    "position.assign",
+  ]);
+});
+it("lists one member's own actions, newest first, without anyone's record in them", async () => {
+  const { repo } = await setup();
+  const act = async (subject: string, command: unknown, at: string) => {
+    const before = await repo.load();
+    await repo.commit(
+      before,
+      applyCommand(before, subject, command, { id: crypto.randomUUID(), now: at }),
+    );
+  };
+  await act("owner", { type: "level.save", name: "One", permissions: [] }, "2026-11-01T10:00:00Z");
+  await act(
+    "owner",
+    { type: "profile.update", name: "Owner", title: "Partner" },
+    "2026-11-02T10:00:00Z",
+  );
+  const state = await repo.load();
+  const me = state.members[0].id;
+  const mine = await repo.ownActivity(me);
+  // Signing in is not listed, and each entry is the action, when, and what it was done to.
+  expect(mine.map((item) => item.action)).toEqual(["profile.update", "level.save"]);
+  expect(mine[0]).toEqual({
+    id: expect.any(String),
+    at: "2026-11-02T10:00:00Z",
+    action: "profile.update",
+    targetId: me,
+  });
+  expect(await repo.ownActivity(me, 1)).toHaveLength(1);
+  expect(await repo.ownActivity("someone-else")).toEqual([]);
+});

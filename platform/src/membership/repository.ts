@@ -6,6 +6,8 @@ import type {
   Member,
   MemberApp,
   Mutation,
+  OwnAction,
+  Project,
   State,
   VersionRecord,
 } from "./contracts";
@@ -21,6 +23,7 @@ const missingTable = (error: unknown, table: string) =>
   error instanceof Error && new RegExp(`no such table: ${table}`).test(error.message);
 const missingAppSettings = (error: unknown) => missingTable(error, "app_settings");
 const missingMemberApps = (error: unknown) => missingTable(error, "member_app");
+const missingProjects = (error: unknown) => missingTable(error, "projects");
 export class Repository {
   constructor(private db: Database) {}
   async load(): Promise<State> {
@@ -31,23 +34,32 @@ export class Repository {
       this.db.prepare("SELECT document FROM members ORDER BY id"),
       this.db.prepare("SELECT document FROM access_levels ORDER BY name"),
     ];
-    const settings = this.db.prepare("SELECT document FROM app_settings ORDER BY id");
+    // The newer tables, oldest first. Each one that does not exist yet is read as empty.
+    const newer = [
+      { missing: missingAppSettings, sql: "SELECT document FROM app_settings ORDER BY id" },
+      { missing: missingMemberApps, sql: "SELECT document FROM member_apps ORDER BY id" },
+      { missing: missingProjects, sql: "SELECT document FROM projects ORDER BY id" },
+    ];
+    const absent = new Set<number>();
     const empty = { results: [] as Record<string, unknown>[] };
-    let results;
-    try {
-      results = await this.db.batch<Record<string, unknown>>([
-        ...core,
-        settings,
-        this.db.prepare("SELECT document FROM member_apps ORDER BY id"),
-      ]);
-    } catch (error) {
-      // Until the app_settings table exists, every app is private with nobody added. Until the
-      // member_apps table exists, there are no member apps.
-      if (missingMemberApps(error))
-        results = [...(await this.db.batch<Record<string, unknown>>([...core, settings])), empty];
-      else if (missingAppSettings(error))
-        results = [...(await this.db.batch<Record<string, unknown>>(core)), empty, empty];
-      else throw error;
+    let results: { results: Record<string, unknown>[] }[] | undefined;
+    while (!results) {
+      const asked = newer.filter((_, at) => !absent.has(at));
+      try {
+        const read = await this.db.batch<Record<string, unknown>>([
+          ...core,
+          ...asked.map((table) => this.db.prepare(table.sql)),
+        ]);
+        const rest = read.slice(core.length);
+        results = [
+          ...read.slice(0, core.length),
+          ...newer.map((_, at) => (absent.has(at) ? empty : rest.shift()!)),
+        ];
+      } catch (error) {
+        const at = newer.findIndex((table, index) => !absent.has(index) && table.missing(error));
+        if (at < 0) throw error;
+        absent.add(at);
+      }
     }
     const meta = results[0].results[0];
     if (!meta) throw new MembershipError(503, "Membership storage is not configured.");
@@ -59,6 +71,7 @@ export class Repository {
       levels: results[2].results.map((row) => JSON.parse(String(row.document)) as Level),
       apps: results[3].results.map((row) => JSON.parse(String(row.document)) as AppSettings),
       memberApps: results[4].results.map((row) => JSON.parse(String(row.document)) as MemberApp),
+      projects: results[5].results.map((row) => JSON.parse(String(row.document)) as Project),
     };
   }
   /**
@@ -115,6 +128,23 @@ export class Repository {
           )
           .bind(app.id, JSON.stringify(app)),
       );
+    }
+    for (const project of state.projects) {
+      if (
+        JSON.stringify(before.projects.find((p) => p.id === project.id)) === JSON.stringify(project)
+      )
+        continue;
+      statements.push(
+        this.db
+          .prepare(
+            "INSERT INTO projects(id, document) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET document=excluded.document",
+          )
+          .bind(project.id, JSON.stringify(project)),
+      );
+    }
+    for (const project of before.projects) {
+      if (state.projects.some((p) => p.id === project.id)) continue;
+      statements.push(this.db.prepare("DELETE FROM projects WHERE id = ?").bind(project.id));
     }
     if (extra.version)
       statements.push(
@@ -179,6 +209,8 @@ export class Repository {
         throw new MembershipError(503, "App settings cannot be saved yet. Try again later.");
       if (missingMemberApps(error))
         throw new MembershipError(503, "Member apps cannot be saved yet. Try again later.");
+      if (missingProjects(error))
+        throw new MembershipError(503, "Projects cannot be saved yet. Try again later.");
       throw error;
     }
   }
@@ -236,6 +268,19 @@ export class Repository {
           ? { at: last.at, position: last.position }
           : null,
     };
+  }
+  /**
+   * What one member did lately, newest first: the action, when, and what it was done to. Signing
+   * in is left out, and so is everything the entry recorded about anyone.
+   */
+  async ownActivity(actorId: string, limit = 20): Promise<OwnAction[]> {
+    const result = await this.db
+      .prepare(
+        "SELECT json_extract(document, '$.id') AS id, at, json_extract(document, '$.action') AS action, json_extract(document, '$.targetId') AS targetId FROM access_audit WHERE json_extract(document, '$.actorId') = ? AND json_extract(document, '$.action') NOT IN ('member.signin', 'member.identity_migrated') ORDER BY at DESC, rowid DESC LIMIT ?",
+      )
+      .bind(actorId, limit)
+      .all<OwnAction>();
+    return result.results;
   }
   /** How many times this member has done this action since the given time. */
   async actionsSince(actorId: string, action: string, since: string): Promise<number> {

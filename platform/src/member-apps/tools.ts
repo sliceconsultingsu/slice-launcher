@@ -72,33 +72,44 @@ const file = z
   })
   .strict();
 
-export function registerMemberAppTools(server: McpServer, service: MemberApps, identity: Identity) {
-  /** Runs one call. A refusal the launcher worded for the AI is passed on; nothing else is. */
-  const run = async (work: () => Promise<Record<string, unknown>>) => {
-    try {
-      const value = await work();
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(value) }],
-        structuredContent: value,
-      };
-    } catch (error) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text" as const,
-            text:
-              error instanceof MembershipError
-                ? error.message
-                : "Slice OS could not do this just now. Try again in a moment.",
-          },
-        ],
-      };
-    }
-  };
-  const writes = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
-  const reads = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+/** Runs one tool call. A refusal Slice OS worded for the AI is passed on; nothing else is. */
+export async function runTool(work: () => Promise<Record<string, unknown>>) {
+  try {
+    const value = await work();
+    return {
+      content: [{ type: "text" as const, text: JSON.stringify(value) }],
+      structuredContent: value,
+    };
+  } catch (error) {
+    return toolFailure(error);
+  }
+}
 
+/** What an AI is told when a tool call fails: Slice OS's own sentence, or nothing of the cause. */
+export function toolFailure(error: unknown) {
+  return {
+    isError: true,
+    content: [
+      {
+        type: "text" as const,
+        text:
+          error instanceof MembershipError
+            ? error.message
+            : "Slice OS could not do this just now. Try again in a moment.",
+      },
+    ],
+  };
+}
+
+/** What a tool tells an AI program about itself: whether calling it can change anything. */
+export const TOOL_HINTS = {
+  writes: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  reads: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+};
+
+export function registerMemberAppTools(server: McpServer, service: MemberApps, identity: Identity) {
+  const run = runTool;
+  const { writes, reads } = TOOL_HINTS;
   server.registerTool(
     "slice_app_guide",
     { description: GUIDE, inputSchema: z.object({}).strict(), annotations: reads },

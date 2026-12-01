@@ -18,6 +18,8 @@ export interface AppCardProps {
   unavailableLabel?: string;
   /** Where an app that still opens stands, for its owners and editors: "Not built yet". */
   standingLabel?: string;
+  /** The app's owners, shown in the card's lower right corner. Leave out when it has none. */
+  owners?: ReactNode;
 }
 
 /** Marks an app that is still being built; used on its launcher card and guide page. */
@@ -40,8 +42,9 @@ export function PrivateBadge() {
 }
 
 /**
- * One app in the launcher grid: icon, name and description. The whole card opens the app; the
- * name is the link, stretched over the card, so it is one stop for a keyboard or screen reader.
+ * One app in the launcher grid: icon, name and description, with its owners in the lower right
+ * corner. The whole card opens the app; the name is the link, stretched over the card, so it is
+ * one stop for a keyboard or screen reader. The menu and the owners sit above that link.
  */
 export function AppCard({
   name,
@@ -53,6 +56,7 @@ export function AppCard({
   isPrivate = false,
   unavailableLabel = "Coming soon",
   standingLabel,
+  owners,
 }: AppCardProps) {
   return (
     <article
@@ -79,10 +83,16 @@ export function AppCard({
         )}
       </h3>
       <p className="mt-2 line-clamp-3 text-[15px] leading-6 text-(--muted)">{description}</p>
-      {(!href || standingLabel) && (
-        <span className="mt-4 inline-flex self-start rounded-full border border-(--line) bg-(--selected) px-3 py-1 text-[13px] font-semibold text-(--muted)">
-          {href ? standingLabel : unavailableLabel}
-        </span>
+      {(!href || standingLabel || owners) && (
+        // The card's last line sits on its lower edge, so the owners line up across a row.
+        <div className="mt-auto flex items-end gap-3 pt-4">
+          {(!href || standingLabel) && (
+            <span className="inline-flex rounded-full border border-(--line) bg-(--selected) px-3 py-1 text-[13px] font-semibold text-(--muted)">
+              {href ? standingLabel : unavailableLabel}
+            </span>
+          )}
+          {owners && <span className="ml-auto flex">{owners}</span>}
+        </div>
       )}
     </article>
   );

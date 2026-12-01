@@ -16,12 +16,11 @@ import type { VisibleApp } from "./app-sections";
 import { getAppUrl } from "./apps";
 import { MemberAppPanel, type MemberAppInfo } from "./member-about-view";
 import { publicRule } from "./member-app-model";
+import { OwnedBy } from "../people/owner-chips";
+import { ownersOf } from "../people/owners";
 
 /** What is known about a member app beyond the membership view: its guide and versions. */
 export type MemberInfoLoad = { kind: "loading" } | { kind: "loaded"; info: MemberAppInfo | null };
-
-const names = (list: string[]) =>
-  new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
 
 // The pop-up's own title is the heading above the guide, so the guide's headings start lower.
 const guideHeadings: Components = { h1: "h3", h2: "h3", h3: "h4", h4: "h5" };
@@ -38,11 +37,13 @@ function Guide({
   guide: string | null;
   member: MemberInfoLoad | null;
 }) {
+  const skill = told.member?.kind === "skill";
   if (told.member && !told.member.live && !told.canEdit)
-    return <p>This app is offline. Ask its owners when it will be back.</p>;
+    return <p>This {skill ? "skill" : "app"} is offline. Ask its owners when it will be back.</p>;
   if (member?.kind === "loading") return <p role="status">Loading the guide…</p>;
   const markdown = member ? (member.info?.guide ?? null) : guide;
-  if (markdown === null) return <p>This app has no guide yet.</p>;
+  if (markdown === null || (skill && !markdown.trim()))
+    return <p>{skill ? "This skill has no instructions yet." : "This app has no guide yet."}</p>;
   return (
     // Raw HTML is never rendered; react-markdown also strips unsafe link protocols.
     <Markdown skipHtml components={guideHeadings}>
@@ -69,6 +70,7 @@ function Details({
   here: boolean;
 }) {
   const { app } = tile;
+  const owners = ownersOf(told);
   // On the app's own workspace there is nowhere to send the person: they are already in it.
   const href = here ? null : tile.href === undefined ? getAppUrl(app) : tile.href;
   return (
@@ -77,7 +79,7 @@ function Details({
       <p className="about-summary">
         {told.visibility === "public" ? "Public" : <PrivateHint className="private-hint-text" />}
         {" · "}
-        {told.managers.length ? `Owned by ${names(told.managers)}` : "Managed by Slice's admins"}
+        {owners.length ? <OwnedBy owners={owners} /> : "Managed by Slice's admins"}
         {" · "}
         {yourAccess(told)}
       </p>
@@ -92,11 +94,19 @@ function Details({
       <section className="app-dialog-section" aria-labelledby="app-dialog-ai">
         <h3 id="app-dialog-ai">For your AI</h3>
         <p>
-          {told.member && told.canEdit
-            ? told.member.manage?.latest === 0
-              ? "Paste this into your AI. It builds the app with you."
-              : "Your AI can read this app's files and publish changes to it, with the access you have. Give it this message and finish the last line."
-            : "Your AI works with the access you have and no more. Give it this message and finish the last line."}
+          {told.member?.kind === "skill"
+            ? told.canEdit
+              ? told.member.manage?.latest === 0
+                ? "Paste this into your AI. It builds the skill with you."
+                : "Your AI can read this skill and publish changes to it. Give it this message and finish the last line."
+              : told.member.added
+                ? "Your AI can read this skill. Give it this message and finish the last line."
+                : "Add this skill to your AI on its page first. Then give your AI this message and finish the last line."
+            : told.member && told.canEdit
+              ? told.member.manage?.latest === 0
+                ? "Paste this into your AI. It builds the app with you."
+                : "Your AI can read this app's files and publish changes to it, with the access you have. Give it this message and finish the last line."
+              : "Your AI works with the access you have and no more. Give it this message and finish the last line."}
         </p>
         <CopyField
           id="app-dialog-message"

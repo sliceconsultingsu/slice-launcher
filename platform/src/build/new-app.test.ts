@@ -3,7 +3,14 @@ import type { AppView, Command, View } from "../membership/contracts";
 import { appIdProblem } from "../member-apps/rules";
 import {
   blankApp,
+  blankSkill,
   BLANK_PURPOSE,
+  BLANK_SKILL_PURPOSE,
+  neutralSkillId,
+  startSkill,
+  startSkillCommand,
+  startSkillProblem,
+  untitledSkillName,
   isUntitled,
   neutralId,
   startApp,
@@ -27,6 +34,7 @@ const app = (
   role: !manage ? "viewer" : managers.includes("ana") ? "owner" : null,
   visibility: "private",
   managers: ["Ana Example"],
+  owners: [{ id: "ana", name: "Ana Example", title: "" }],
   ...(manage ? { settings: { id, visibility: "private", managers, editors: [], people: [] } } : {}),
   member: {
     name,
@@ -51,6 +59,7 @@ const app = (
 const view = (apps: AppView[], overrides: Partial<View> = {}): View => ({
   revision: 3,
   organization: "Slice Consulting",
+  firm: { semester: "Fall 2026", positions: [], projects: [] },
   me: {
     id: "ana",
     email: "ana@example.test",
@@ -70,7 +79,7 @@ const view = (apps: AppView[], overrides: Partial<View> = {}): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
   ...overrides,
 });
 
@@ -178,12 +187,24 @@ describe("the empty app a second press of plus goes back to", () => {
 describe("why someone cannot start another app", () => {
   it("is the limit, said with what to do about it", () => {
     expect(startProblem(view([]))).toBeNull();
-    expect(startProblem(view([], { making: { used: 4, most: 5, saves: false } }))).toBeNull();
-    expect(startProblem(view([], { making: { used: 5, most: 5, saves: false } }))).toBe(
+    expect(
+      startProblem(
+        view([], { making: { used: 4, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBeNull();
+    expect(
+      startProblem(
+        view([], { making: { used: 5, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBe(
       "You have 5 apps, the most one member can have. Delete one from its Settings first, or ask a Slice admin.",
     );
     // An owner has no limit.
-    expect(startProblem(view([], { making: { used: 40, most: null, saves: false } }))).toBeNull();
+    expect(
+      startProblem(
+        view([], { making: { used: 40, most: null, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBeNull();
   });
 
   it("is that making apps is switched off", () => {
@@ -230,7 +251,10 @@ describe("starting an app from the plus button", () => {
   it("refuses at the limit without asking the server", async () => {
     const using = deps();
     await expect(
-      startApp(view([], { making: { used: 5, most: 5, saves: false } }), using),
+      startApp(
+        view([], { making: { used: 5, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+        using,
+      ),
     ).rejects.toThrow("You have 5 apps");
     expect(using.save).not.toHaveBeenCalled();
   });
@@ -274,5 +298,79 @@ describe("starting an app from the plus button", () => {
       load: vi.fn(async () => ({ needsEnrollment: true }) as const),
     });
     await expect(startApp(view([]), using)).rejects.toBe(conflict);
+  });
+});
+
+describe("starting a skill from the plus button", () => {
+  const skill = (id: string, name: string, latest = 0): AppView => {
+    const made = app(id, name, latest);
+    return { ...made, member: { ...made.member!, kind: "skill", added: false } };
+  };
+  const making = (used: number, most: number | null = 5) => ({
+    used: 0,
+    most: 5,
+    saves: false,
+    skills: { used, most },
+  });
+
+  it("calls it Untitled Skill and the lowest number not in use, counting skills only", () => {
+    expect(untitledSkillName([])).toBe("Untitled Skill 1");
+    expect(untitledSkillName(["Untitled Skill 1", "Untitled Skill 3", "Slice slides"])).toBe(
+      "Untitled Skill 2",
+    );
+    const mixed = view([app("p-one", "Untitled Project 1"), skill("s-one", "Untitled Skill 1")]);
+    expect(startSkillCommand(mixed, "s-new")).toEqual({
+      type: "memberapp.create",
+      kind: "skill",
+      id: "s-new",
+      name: "Untitled Skill 2",
+      description: BLANK_SKILL_PURPOSE,
+    });
+    expect(BLANK_SKILL_PURPOSE).toBe("A new, empty skill.");
+  });
+
+  it("gives it an address that says nothing and starts with s", () => {
+    const id = neutralSkillId();
+    expect(id).toMatch(/^s-[bcdfghjkmnpqrstvwxz23456789]{6}$/);
+    expect(appIdProblem(id, [])).toBeNull();
+    expect(neutralSkillId(() => new Uint8Array(6))).toBe("s-bbbbbb");
+  });
+
+  it("goes back to an empty skill of this person's, never to an empty app", () => {
+    expect(blankSkill(view([app("p-one", "Untitled Project 1")]))).toBeNull();
+    expect(
+      blankSkill(
+        view([
+          skill("s-two", "Untitled Skill 2"),
+          skill("s-one", "Untitled Skill 1"),
+          skill("s-built", "Untitled Skill 3", 1),
+          skill("s-named", "Slice slides"),
+        ]),
+      ),
+    ).toBe("s-one");
+  });
+
+  it("says the limit with what to do about it, and when making is switched off", () => {
+    expect(startSkillProblem(view([], { making: making(4) }))).toBeNull();
+    expect(startSkillProblem(view([], { making: making(5) }))).toBe(
+      "You have 5 skills, the most one member can have. Delete one from its Settings first, or ask a Slice admin.",
+    );
+    expect(startSkillProblem(view([], { making: making(40, null) }))).toBeNull();
+    expect(startSkillProblem(view([], { appHost: null }))).toBe(
+      "Making skills is switched off for now.",
+    );
+  });
+
+  it("makes an empty skill and answers its ID, or the empty one there already is", async () => {
+    const save = vi.fn(async () => view([]));
+    const deps = { save, load: async () => view([]), changed: () => false, id: () => "s-new" };
+    expect(await startSkill(view([app("p-one", "Untitled Project 1")]), deps)).toBe("s-new");
+    expect(save).toHaveBeenCalledWith(3, expect.objectContaining({ kind: "skill", id: "s-new" }));
+    save.mockClear();
+    expect(await startSkill(view([skill("s-one", "Untitled Skill 1")]), deps)).toBe("s-one");
+    expect(save).not.toHaveBeenCalled();
+    await expect(startSkill(view([], { making: making(5) }), deps)).rejects.toThrow(
+      /You have 5 skills/,
+    );
   });
 });

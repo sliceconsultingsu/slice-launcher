@@ -12,7 +12,14 @@ import {
 } from "../membership/membership-client";
 import { SignInCard } from "../membership/sign-in-card";
 import { AboutContent } from "./about-view";
-import { memberAppUrl, memberLauncherApp, publicRule, workspaceUrl } from "./member-app-model";
+import {
+  memberAppUrl,
+  memberLauncherApp,
+  openAddress,
+  publicRule,
+  skillUrl,
+  workspaceUrl,
+} from "./member-app-model";
 
 export type MemberAppInfo = {
   guide: string;
@@ -151,13 +158,16 @@ export function MemberAppPanel({
   const [deleting, setDeleting] = useState(false);
   const manage = told.member?.manage;
   if (!manage) return null;
+  // A skill (docs/skills.md) is kept live, taken offline and deleted as an app is.
+  const skill = told.member?.kind === "skill";
+  const thing = skill ? "skill" : "app";
   return (
     <div className="member-panel">
       <h3>Live or offline</h3>
       {manage.latest === 0 ? (
         <p>
           Nothing has been published yet. Ask your AI to publish it; it uses the{" "}
-          <code>slice_app_publish</code> tool.
+          <code>{skill ? "slice_skill_publish" : "slice_app_publish"}</code> tool.
         </p>
       ) : (
         <>
@@ -177,13 +187,22 @@ export function MemberAppPanel({
           </p>
           {manage.preview !== null && (
             <p>
-              Version {manage.preview} is being shown to this app&apos;s owners and editors in place
-              of it. Its server code, if it has any, works on the app&apos;s real data.
+              Version {manage.preview} is being shown to this {thing}&apos;s owners and editors in
+              place of it.
+              {!skill && " Its server code, if it has any, works on the app's real data."}
             </p>
           )}
           <p className="field-note">
             Every version is kept. To look at one or bring it back, choose <strong>History</strong>{" "}
-            in <a href={workspaceUrl(told.id)}>the app&apos;s view</a>.
+            {skill ? (
+              <>
+                on <a href={skillUrl(told.id)}>the skill&apos;s page</a>.
+              </>
+            ) : (
+              <>
+                in <a href={workspaceUrl(told.id)}>the app&apos;s view</a>.
+              </>
+            )}
           </p>
           {manage.liveVersion !== null && (
             <button
@@ -220,7 +239,7 @@ export function MemberAppPanel({
         </div>
       ) : (
         <button className="secondary-button" type="button" onClick={() => setDeleting(true)}>
-          Delete this app
+          Delete this {thing}
         </button>
       )}
     </div>
@@ -305,7 +324,9 @@ export function MemberAboutContent({
   const offline = !told.member?.live;
   // The app's owners and editors can open its preview even while nothing is live.
   const openable = !offline || (told.member?.manage?.preview ?? null) !== null;
-  const address = memberAppUrl(appId, view.appHost);
+  // A skill opens at its page on Slice OS; it has no address of its own to show.
+  const skill = told.member?.kind === "skill";
+  const address = skill ? null : memberAppUrl(appId, view.appHost);
   return (
     <AboutContent
       app={app}
@@ -315,7 +336,7 @@ export function MemberAboutContent({
       busy={busy}
       notice={notice}
       error={error}
-      openHref={openable ? address : null}
+      openHref={openable ? openAddress(told, view.appHost) : null}
       publicRule={publicRule(told, view.me.owner)}
       publicRequestedBy={told.member?.manage?.publicRequestedBy ?? null}
       guide={

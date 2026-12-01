@@ -10,7 +10,7 @@ import { sessionIdentity } from "../membership/session";
 import { appAddress } from "../platform/address";
 import { issuePass } from "./app-sessions";
 import { editsApp } from "../membership/app-access";
-import { memberAppDescriptor, memberApps, shownVersion } from "./registry";
+import { memberAppDescriptor, appsOnly, shownVersion } from "./registry";
 import { validAppId } from "./rules";
 
 export type PassDeps = {
@@ -64,7 +64,7 @@ export async function passRequest(request: Request, deps: PassDeps): Promise<Res
     return redirect(`/api/auth/google/start?next=${encodeURIComponent(back)}`);
   }
   const state = await deps.loadState();
-  const app = memberApps(state).find((item) => item.id === appId);
+  const app = appsOnly(state).find((item) => item.id === appId);
   if (!app) return notFound();
   const member = state.members.find((item) => item.subject === identity.subject);
   if (!member || member.email !== identity.email || member.status !== "active")

@@ -47,6 +47,7 @@ function state(apps: AppSettings[], members: Member[], levels = [basic]): State 
     levels,
     apps,
     memberApps: [],
+    projects: [],
   };
 }
 const basic = { id: "member", name: "Member", permissions: ["members.read"] };
@@ -129,6 +130,7 @@ describe("who runs an app", () => {
       "levels.manage",
       "members.manage",
       "members.read",
+      "projects.manage",
     ]);
   });
 

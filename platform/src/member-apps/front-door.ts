@@ -11,7 +11,7 @@ import { setAsking } from "./asking";
 import type { AppFiles } from "./files";
 import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
-import { memberAppDescriptor, memberApps, shownVersion } from "./registry";
+import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -217,7 +217,8 @@ export function createFrontDoor(deps: FrontDoorDeps) {
 
     // Current membership and app access, on every request.
     const state = await deps.loadState();
-    const app = memberApps(state).find((item) => item.id === appId);
+    // A skill has an ID from the same pool but no address: it is answered like no app at all.
+    const app = appsOnly(state).find((item) => item.id === appId);
     if (!app) return text(404, "Not found");
     const member = state.members.find((item) => item.subject === identity.subject);
     if (!member || member.email !== identity.email || member.status !== "active")

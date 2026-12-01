@@ -36,6 +36,7 @@ function view(overrides: Partial<View> = {}): View {
     revision: 4,
     appHost: null,
     organization: "Slice Consulting",
+    firm: { semester: "Fall 2026", positions: [], projects: [] },
     me: {
       id: "max",
       email: "max@example.test",
@@ -62,6 +63,7 @@ function view(overrides: Partial<View> = {}): View {
         role: "owner",
         visibility: "private",
         managers: ["Max Example"],
+        owners: [{ id: "max", name: "Max Example", title: "" }],
         settings: saved,
       },
     ],

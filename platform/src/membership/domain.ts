@@ -1,19 +1,38 @@
 import { apps } from "../lib/apps";
-import { catalogFor, memberApps, toolsApproved } from "../member-apps/registry";
+import {
+  appsOnly,
+  catalogFor,
+  isSkill,
+  memberApps,
+  memberSkills,
+  toolsApproved,
+} from "../member-apps/registry";
+import { SKILL_LIMIT } from "../skills/rules";
 import { APP_LIMIT, appIdProblem } from "../member-apps/rules";
 import type { AppDescriptor } from "../platform/contracts";
 import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
-import { commandSchema, emailSchema, MembershipError, organizationPermissions } from "./contracts";
+import {
+  commandSchema,
+  emailSchema,
+  MembershipError,
+  OFFICE_POSITIONS,
+  organizationPermissions,
+  PROJECT_ROLES,
+} from "./contracts";
+import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
+  AppOwner,
   AppSettings,
   AppView,
   Audit,
+  FirmView,
   Identity,
   Member,
   MemberApp,
   MemberRecord,
   Meta,
   Mutation,
+  Project,
   SignedInIdentity,
   State,
   View,
@@ -32,6 +51,7 @@ export function emptyState(ownerEmail: string | null): State {
     levels: [{ id: "member", name: "Member", permissions: ["members.read"] }],
     apps: [],
     memberApps: [],
+    projects: [],
   };
 }
 /**
@@ -191,6 +211,12 @@ export function applyCommand(
     const before = structuredClone(actor);
     actor.name = command.name;
     actor.title = command.title;
+    if (command.details) {
+      const { skills, ...said } = command.details;
+      // Nothing said is not kept as a record of blanks.
+      if (skills.length > 0 || Object.values(said).some(Boolean)) actor.details = command.details;
+      else delete actor.details;
+    }
     return finish(state, meta, actor.id, command.type, actor.id, before, actor);
   }
   if (command.type === "level.save") {
@@ -297,14 +323,22 @@ export function applyCommand(
       ...state.memberApps.map((item) => item.id),
     ]);
     if (taken) fail(409, taken);
+    // Apps and skills are counted apart: five of each.
+    const skill = command.kind === "skill";
+    const most = skill ? SKILL_LIMIT : APP_LIMIT;
     if (
       !actor.owner &&
-      state.memberApps.filter((item) => item.createdBy === actor.id && !item.deletedAt).length >=
-        APP_LIMIT
+      state.memberApps.filter(
+        (item) => item.createdBy === actor.id && !item.deletedAt && isSkill(item) === skill,
+      ).length >= most
     )
-      fail(403, `You already have ${APP_LIMIT} apps. Delete one first, or ask a Slice admin.`);
+      fail(
+        403,
+        `You already have ${most} ${skill ? "skills" : "apps"}. Delete one first, or ask a Slice admin.`,
+      );
     const created: MemberApp = {
       id: command.id,
+      ...(skill ? { kind: "skill" as const } : {}),
       name: command.name,
       description: command.description,
       powers: [],
@@ -329,6 +363,24 @@ export function applyCommand(
       people: [],
     });
     return finish(state, meta, actor.id, command.type, created.id, null, created);
+  }
+  if (command.type === "skill.add") {
+    // A skill is words another member wrote for an AI to follow, so it reaches a person's AI only
+    // when that person chooses it. Someone who cannot open it is told what they would be told
+    // about a skill that does not exist.
+    const skill = state.memberApps.find(
+      (item) => item.id === command.id && !item.deletedAt && isSkill(item),
+    );
+    if (!skill || !access.includes(`app.${command.id}.open`))
+      fail(404, "There is no skill with that ID.");
+    if (command.add && skill.live === null && !editsApp(state, actor, skill.id))
+      fail(409, "This skill is offline, so there is nothing for your AI to read yet.");
+    const before = [...(actor.skills ?? [])];
+    const after = command.add
+      ? [...new Set([...before, skill.id])].sort()
+      : before.filter((item) => item !== skill.id);
+    actor.skills = after;
+    return finish(state, meta, actor.id, command.type, skill.id, before, after);
   }
   if (
     command.type === "memberapp.publish" ||
@@ -414,6 +466,80 @@ export function applyCommand(
     }
     return finish(state, meta, actor.id, command.type, made.id, before, made);
   }
+  if (command.type === "position.assign" || command.type === "position.remove") {
+    requirePermission("projects.manage");
+    const target =
+      state.members.find((m) => m.id === command.memberId) ?? fail(404, "Member not found.");
+    const before = structuredClone(target);
+    const semesters = command.type === "position.assign" ? command.semesters : [command.semester];
+    // One of each position a semester: assigning it again replaces its office.
+    const kept = (target.positions ?? []).filter(
+      (held) => held.position !== command.position || !semesters.includes(held.semester),
+    );
+    if (command.type === "position.remove" && kept.length === (target.positions ?? []).length)
+      fail(404, "This person does not hold that position in that semester.");
+    const office =
+      command.type === "position.assign" && OFFICE_POSITIONS.includes(command.position)
+        ? command.office
+        : "";
+    const positions = sortPositions([
+      ...kept,
+      ...(command.type === "position.assign"
+        ? semesters.map((semester) => ({ semester, position: command.position, office }))
+        : []),
+    ]);
+    if (positions.length > 60) fail(400, "This person already has many positions on record.");
+    if (positions.length) target.positions = positions;
+    else delete target.positions;
+    return finish(state, meta, actor.id, command.type, target.id, before, target);
+  }
+  if (command.type === "project.save") {
+    requirePermission("projects.manage");
+    const existing = command.id
+      ? (state.projects.find((item) => item.id === command.id) ?? fail(404, "Project not found."))
+      : undefined;
+    if (
+      state.projects.some(
+        (item) =>
+          item.id !== existing?.id &&
+          item.semester === command.semester &&
+          item.client.toLowerCase() === command.client.toLowerCase(),
+      )
+    )
+      fail(409, `${command.client} already has a project in ${command.semester}.`);
+    for (const person of command.team)
+      if (!state.members.some((m) => m.id === person.memberId)) fail(400, "Member does not exist.");
+    if (new Set(command.team.map((person) => person.memberId)).size !== command.team.length)
+      fail(400, "A person is listed twice.");
+    if (!existing && state.projects.length >= 2000) fail(400, "There are too many projects.");
+    const rank = (role: string) => PROJECT_ROLES.findIndex((item) => item.id === role);
+    const project: Project = {
+      id: existing?.id ?? meta.id,
+      client: command.client,
+      semester: command.semester,
+      // Listed as a team is read: its managers first.
+      team: [...command.team].sort(
+        (a, b) => rank(a.role) - rank(b.role) || a.memberId.localeCompare(b.memberId),
+      ),
+    };
+    state.projects = [...state.projects.filter((item) => item.id !== project.id), project];
+    return finish(
+      state,
+      meta,
+      actor.id,
+      command.type,
+      project.id,
+      structuredClone(existing ?? null),
+      project,
+    );
+  }
+  if (command.type === "project.remove") {
+    requirePermission("projects.manage");
+    const project =
+      state.projects.find((item) => item.id === command.id) ?? fail(404, "Project not found.");
+    state.projects = state.projects.filter((item) => item.id !== project.id);
+    return finish(state, meta, actor.id, command.type, project.id, project, null);
+  }
   requirePermission("members.manage");
   if (command.type === "member.add") {
     if (state.members.some((m) => m.email === command.email))
@@ -450,6 +576,11 @@ export function applyCommand(
       ...(item.editors ? { editors: item.editors.filter((id) => id !== target.id) } : {}),
       people: item.people.filter((p) => p.memberId !== target.id),
     }));
+    state.projects = state.projects.map((item) =>
+      item.team.some((person) => person.memberId === target.id)
+        ? { ...item, team: item.team.filter((person) => person.memberId !== target.id) }
+        : item,
+    );
     // Their apps stay: an app belongs to Slice, and a Slice admin names a new owner.
     for (const made of state.memberApps)
       if (made.publicRequestedBy === target.id) made.publicRequestedBy = null;
@@ -465,9 +596,12 @@ export function applyCommand(
   if (command.status === "invited" && target.subject)
     fail(400, "This member has already signed in.");
   if (command.owner && command.status !== "active") fail(400, "A Slice admin must be active.");
+  if (command.name !== undefined && command.name !== target.name && target.subject)
+    fail(400, "This person has signed in, so their name is theirs to change.");
   const before = structuredClone(target);
   const next = {
     ...target,
+    ...(command.name !== undefined ? { name: command.name } : {}),
     status: command.status,
     levelId: command.levelId,
     allow: command.allow,
@@ -490,31 +624,89 @@ export function memberRecord({ subject, ...member }: Member): MemberRecord {
   return { ...member, signedIn: subject !== null };
 }
 /**
+ * The same, without what the member said about themselves (phone, studies, skills). That is for
+ * the member and Slice's admins only, so it is taken off every record anyone else is sent.
+ */
+export function memberRecordFor(member: Member, viewer: Member): MemberRecord {
+  const record = memberRecord(member);
+  if (!viewer.owner && viewer.id !== member.id) delete record.details;
+  return record;
+}
+/**
  * A history entry for display. Entries store whole member records, so the account IDs inside
  * them are replaced the same way before they leave the server.
  */
-export function auditView(audit: Audit): Audit {
+export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
   const hide = (value: unknown) => {
     if (!value || typeof value !== "object" || !("subject" in value)) return value;
-    const { subject, ...rest } = value as { subject: unknown };
+    const { subject, ...rest } = value as { subject: unknown; details?: unknown };
+    // What a member said about themselves is shown in the history to Slice's admins only.
+    if (!viewer?.owner) delete rest.details;
     return { ...rest, signedIn: subject !== null };
   };
   return { ...audit, before: hide(audit.before), after: hide(audit.after) };
 }
+/**
+ * Positions and project teams as one person is told them. With the member directory they are
+ * told everyone's; without it, their own positions and the teams they are on. Nobody who is
+ * suspended is listed, and someone who is not an active member is told only their own positions.
+ */
+function firmView(state: State, me: Member, directory: boolean, semester: string): FirmView {
+  const listed = state.members.filter((m) => m.status !== "suspended");
+  const name = (memberId: string) => state.members.find((m) => m.id === memberId)?.name || "Member";
+  const active = me.status === "active";
+  return {
+    semester,
+    positions: sortPositions(
+      (active && directory ? listed : [me]).flatMap((m) =>
+        (m.positions ?? []).map((held) => ({ ...held, memberId: m.id, name: m.name || "Member" })),
+      ),
+    ),
+    projects: !active
+      ? []
+      : state.projects
+          .filter((item) => directory || item.team.some((person) => person.memberId === me.id))
+          .map((item) => ({
+            ...item,
+            team: item.team
+              .filter((person) => listed.some((m) => m.id === person.memberId))
+              .map((person) => ({ ...person, name: name(person.memberId) })),
+          }))
+          .sort(
+            (a, b) =>
+              semesterOrder(b.semester) - semesterOrder(a.semester) ||
+              a.client.localeCompare(b.client),
+          ),
+  };
+}
 export function memberView(
   state: State,
   subject: string,
-  options: { appHost?: string | null; appServer?: boolean } = {},
+  options: { appHost?: string | null; appServer?: boolean; today?: Date } = {},
 ): View {
   const me = subjectMember(state, subject);
   const permissions = effectivePermissions(state, me);
   const manage = permissions.includes("members.manage");
-  const directory = permissions.includes("members.read") || manage;
+  // Someone who assigns positions and teams has to see who there is to assign.
+  const directory =
+    permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const semester = semesterOf(options.today ?? new Date());
+  // A person's role: what Slice assigned them this semester, where it has; what they wrote
+  // otherwise.
+  const roleNow = (m: Member) => assignedRole(m.positions, semester) || m.title;
   const describe = (id: string): AppView => {
     const settings = settingsFor(state, id);
     const canManage = managesApp(state, me, id);
     const canEdit = editsApp(state, me, id);
     const canOpen = permissions.includes(`app.${id}.open`);
+    // Who owns it, and only to someone who can already see the member directory or is on this
+    // app. Anyone else is told to ask a Slice admin.
+    const owners: AppOwner[] =
+      directory || canOpen || canManage
+        ? state.members
+            .filter((m) => m.status === "active" && settings.managers.includes(m.id))
+            .map((m) => ({ id: m.id, name: m.name || "Member", title: roleNow(m) }))
+        : [];
     return {
       id,
       canOpen,
@@ -522,14 +714,8 @@ export function memberView(
       canEdit,
       role: roleOn(state, me, id),
       visibility: settings.visibility,
-      // Names only, and only to someone who can already see the member directory or is on this
-      // app. Anyone else is told to ask a Slice admin.
-      managers:
-        directory || canOpen || canManage
-          ? state.members
-              .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-              .map((m) => m.name || "Member")
-          : [],
+      managers: owners.map((owner) => owner.name),
+      owners,
       ...(canManage ? { settings } : {}),
     };
   };
@@ -540,7 +726,14 @@ export function memberView(
     if (!view.canOpen && !view.canEdit) continue;
     appViews.push({
       ...view,
+      // The owner who started it is marked, so its card can say who built it.
+      owners: view.owners.map((owner) =>
+        owner.id === made.createdBy ? { ...owner, made: true as const } : owner,
+      ),
       member: {
+        ...(isSkill(made)
+          ? { kind: "skill" as const, added: (me.skills ?? []).includes(made.id) }
+          : {}),
         name: made.name,
         description: made.description,
         live: made.live !== null,
@@ -576,25 +769,30 @@ export function memberView(
     members: !directory
       ? []
       : manage
-        ? state.members.map(memberRecord)
+        ? state.members.map((member) => memberRecordFor(member, me))
         : state.members
             .filter((m) => m.status === "active")
             .map((m) => ({
               id: m.id,
               name: m.name || "Member",
-              title: m.title,
+              title: roleNow(m),
               levelName: state.levels.find((l) => l.id === m.levelId)?.name ?? "",
             })),
     levels: manage || permissions.includes("levels.manage") ? state.levels : [],
     catalog: manage || permissions.includes("levels.manage") ? organizationPermissions : [],
     apps: appViews,
     appHost: options.appHost ?? null,
+    firm: firmView(state, me, directory, semester),
     ...(options.appHost && me.status === "active"
       ? {
           making: {
-            used: memberApps(state).filter((made) => made.createdBy === me.id).length,
+            used: appsOnly(state).filter((made) => made.createdBy === me.id).length,
             most: me.owner ? null : APP_LIMIT,
             saves: options.appServer === true,
+            skills: {
+              used: memberSkills(state).filter((made) => made.createdBy === me.id).length,
+              most: me.owner ? null : SKILL_LIMIT,
+            },
           },
         }
       : {}),

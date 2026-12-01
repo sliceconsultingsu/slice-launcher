@@ -40,11 +40,28 @@ test("signed-in people still land on the launcher", async ({ browser }) => {
     await expect(page.getByRole("heading", { name: "Applications", level: 1 })).toBeVisible();
     // The logo names the product once: the slice, then "Slice OS", and no second label.
     const logo = page.getByRole("banner").getByRole("link", { name: "Slice OS home" });
-    await expect(logo).toContainText("Slice OS");
-    await expect(logo.locator("img")).toHaveJSProperty("complete", true);
-    expect(
-      await logo.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth),
-    ).toBeGreaterThan(0);
+    // Two pictures, the slice then the words: both loaded, the words centred on the slice and
+    // starting just inside its picture, where the slice is open.
+    await expect(logo.locator("img")).toHaveCount(2);
+    const fit = await logo.evaluate(async (link) => {
+      const [slice, words] = [...link.querySelectorAll("img")];
+      await Promise.all([slice.decode(), words.decode()]);
+      const [a, b] = [slice.getBoundingClientRect(), words.getBoundingClientRect()];
+      return {
+        loaded: slice.naturalWidth > 0 && words.naturalWidth > 0,
+        sliceHeight: a.height,
+        offCentre: Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)),
+        gap: b.left - a.right,
+        wordsHeight: b.height,
+      };
+    });
+    expect(fit.loaded).toBe(true);
+    expect(fit.sliceHeight).toBe(48);
+    expect(fit.offCentre).toBeLessThan(0.6);
+    expect(fit.gap).toBeGreaterThan(-4.5);
+    expect(fit.gap).toBeLessThan(-2.5);
+    expect(fit.wordsHeight).toBeGreaterThan(14.5);
+    expect(fit.wordsHeight).toBeLessThan(15.5);
     await expect(page.getByText("App Launcher")).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath("header-desktop.png") });
     await expect(page.getByRole("link", { name: "Sign in with Google" })).toHaveCount(0);

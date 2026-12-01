@@ -25,6 +25,7 @@ const app = (
   role: "owner",
   visibility: "private",
   managers: ["Ana Example"],
+  owners: [{ id: "ana", name: "Ana Example", title: "" }],
   settings: { id, visibility: "private", managers: ["ana"], editors: [], people: [] },
   member: {
     name: `${id} app`,
@@ -37,6 +38,7 @@ const app = (
 const view = (apps: AppView[], me = "ana"): View => ({
   revision: 3,
   organization: "Slice Consulting",
+  firm: { semester: "Fall 2026", positions: [], projects: [] },
   me: {
     id: me,
     email: `${me}@example.test`,
@@ -56,7 +58,7 @@ const view = (apps: AppView[], me = "ana"): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
 });
 
 const one = (item: AppView, host: string | null = "slice.example") =>
@@ -232,6 +234,7 @@ describe("one app for its workspace", () => {
       role: "owner",
       visibility: "public",
       managers: [],
+      owners: [],
       settings: {
         id: "alumni",
         visibility: "public",
@@ -296,6 +299,7 @@ describe("the one message a person gives their AI about an app", () => {
       role: null,
       visibility: "public",
       managers: [],
+      owners: [],
     };
     expect(
       messageFor(view([builtIn]), builtIn, { id: "alumni", name: "Alumni directory" }),

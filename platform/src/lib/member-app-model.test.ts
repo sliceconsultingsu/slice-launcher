@@ -7,6 +7,7 @@ import {
   memberTiles,
   publicNote,
   publicRule,
+  skillTiles,
   toolsWaitingForAdmin,
   waitingForAdmin,
 } from "./member-app-model";
@@ -30,6 +31,7 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: ["Ana"],
+  owners: [{ id: "ana", name: "Ana", title: "" }],
   member: { name: `${id} app`, description: `About ${id}`, live: true },
   ...overrides,
 });
@@ -41,6 +43,7 @@ const builtIn: AppView = {
   role: null,
   visibility: "public",
   managers: [],
+  owners: [],
 };
 
 describe("tiles for apps members made", () => {
@@ -389,5 +392,65 @@ describe("making a member app Public", () => {
     expect(startingDraft(settings, launcherApp, true).visibility).toBe("public");
     expect(startingDraft(settings, launcherApp, false).visibility).toBe("private");
     expect(startingDraft(settings, launcherApp).visibility).toBe("private");
+  });
+});
+
+describe("skill tiles", () => {
+  const skill = (
+    id: string,
+    overrides: Partial<AppView> = {},
+    member: Partial<NonNullable<AppView["member"]>> = {},
+  ) =>
+    told(id, {
+      ...overrides,
+      member: {
+        kind: "skill",
+        added: false,
+        name: `${id} skill`,
+        description: `About ${id}`,
+        live: true,
+        ...member,
+      },
+    });
+  const owned = { role: "owner" as const, canManage: true, canEdit: true };
+
+  it("open at the skill's page, on the Skills tab alone", () => {
+    const [tile] = skillTiles([skill("slides"), told("notes")]);
+    expect(tile).toMatchObject({
+      app: { id: "slides", name: "slides skill", icon: "/brand/member-skill.svg", permissions: [] },
+      href: "/skills/slides",
+      sections: ["skills"],
+      isPrivate: true,
+    });
+    expect(skillTiles([told("notes"), builtIn])).toEqual([]);
+  });
+
+  it("say whose each one is", () => {
+    const standing = (view: AppView) => skillTiles([view])[0].standing;
+    expect(standing(skill("a", { ...owned, member: undefined }, {}))).toBeUndefined();
+    expect(standing(skill("a", owned, { manage: { ...manage } }))).toBe("Yours");
+    expect(
+      standing(
+        skill("a", owned, { live: false, manage: { ...manage, latest: 0, liveVersion: null } }),
+      ),
+    ).toBe("Not built yet");
+    expect(standing(skill("a"))).toBe("Shared with you");
+    expect(standing(skill("a", { visibility: "public" }))).toBe("Open to everyone");
+    expect(standing(skill("a", { role: "editor", canEdit: true }, { manage: { ...manage } }))).toBe(
+      "Shared with you",
+    );
+  });
+
+  it("cannot be opened while offline by someone who only reads them", () => {
+    const [tile] = skillTiles([skill("a", {}, { live: false })]);
+    expect(tile).toMatchObject({ href: null, unavailable: "Offline" });
+    const [mine] = skillTiles([
+      skill("a", owned, { live: false, manage: { ...manage, liveVersion: null } }),
+    ]);
+    expect(mine.href).toBe("/skills/a");
+  });
+
+  it("are listed alphabetically", () => {
+    expect(skillTiles([skill("b"), skill("a")]).map((tile) => tile.app.id)).toEqual(["a", "b"]);
   });
 });
