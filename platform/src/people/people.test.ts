@@ -338,6 +338,60 @@ describe("one person's profile for a viewer", () => {
     ]);
   });
 
+  it("is there for a teammate named on the viewer's project team, without the member directory", () => {
+    // What someone without the directory is told: their own positions and the teams they are on.
+    const shown = view({
+      members: [],
+      permissions: [],
+      firm: {
+        semester: "Fall 2026",
+        positions: [],
+        projects: [
+          {
+            id: "p2",
+            client: "Northwind Bakery",
+            semester: "Fall 2026",
+            team: [
+              { memberId: "me", name: "Riley Example", role: "consultant" },
+              { memberId: "ana", name: "Ana Example", role: "pm" },
+            ],
+          },
+        ],
+      },
+    });
+    expect(profileFor(shown, "ana")).toMatchObject({
+      name: "Ana Example",
+      title: "",
+      rows: [],
+      apps: [],
+      projects: [{ id: "p2", client: "Northwind Bakery", semester: "Fall 2026", role: "pm" }],
+    });
+    expect(profileFor(shown, "max")).toBeNull();
+  });
+
+  it("gives someone known only by a position that position as their role", () => {
+    const shown = view({
+      members: [],
+      firm: {
+        semester: "Fall 2026",
+        positions: [
+          {
+            semester: "Fall 2026",
+            position: "board",
+            office: "President",
+            memberId: "ivy",
+            name: "Ivy Example",
+          },
+        ],
+        projects: [],
+      },
+    });
+    expect(profileFor(shown, "ivy")).toMatchObject({
+      name: "Ivy Example",
+      title: "President, Executive Board",
+    });
+  });
+
   it("names a full record's role as the position Slice assigned for this semester", () => {
     const me = record({
       title: "Analyst",
@@ -374,7 +428,7 @@ describe("the profile page", () => {
   it("says who can be seen when the person is not one of them, without saying whether they exist", () => {
     const out = loaded(view(), "nobody");
     expect(out).toContain("<h1>Profile not available</h1>");
-    expect(out).toContain("anyone in the member directory, and of the owners of the apps");
+    expect(out).toContain("anyone in the member directory, of the owners of the apps");
     expect(out).not.toContain("profile-summary");
   });
 

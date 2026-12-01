@@ -55,13 +55,20 @@ const since = (at: string) =>
 /**
  * One person's profile for this viewer, or null when the viewer was told nothing about them. A
  * person is known to the viewer when it is the viewer, when the viewer can see the member
- * directory, or when the person owns an app the viewer is on.
+ * directory, when the person owns an app the viewer is on, or when the viewer was told their name
+ * beside a position or on a project team.
  */
 export function profileFor(view: View, id: string): Profile | null {
   const isMe = view.me.id === id;
   const listed = isMe ? view.me : view.members.find((member) => member.id === id);
   const owner = view.apps.flatMap((app) => ownersOf(app)).find((item) => item.id === id);
-  const known = listed ?? owner;
+  // Someone named beside a position or on a project team the viewer was told about. Without the
+  // member directory that is the viewer's own teammates.
+  const positions = view.firm.positions.filter((held) => held.memberId === id);
+  const named =
+    positions[0] ??
+    view.firm.projects.flatMap((project) => project.team).find((item) => item.memberId === id);
+  const known = listed ?? owner ?? (named ? { name: named.name, title: "" } : undefined);
   if (!known) return null;
   // A full record is the person's own, or what someone who manages members is sent.
   const record = listed && "email" in listed ? listed : null;
@@ -95,15 +102,16 @@ export function profileFor(view: View, id: string): Profile | null {
     name: known.name || "Member",
     // A full record holds what the person wrote; the directory and an app's owners are already
     // told with the position Slice assigned for this semester in its place.
-    title: (record && assignedRole(record.positions, view.firm.semester)) || known.title,
+    title:
+      (record && assignedRole(record.positions, view.firm.semester)) ||
+      known.title ||
+      assignedRole(positions, view.firm.semester),
     isMe,
     ...(record && record.status !== "active" ? { status: record.status } : {}),
     rows,
     hasPrivate,
     apps: apps.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
-    positions: view.firm.positions
-      .filter((held) => held.memberId === id)
-      .map(({ semester, position, office }) => ({ semester, position, office })),
+    positions: positions.map(({ semester, position, office }) => ({ semester, position, office })),
     projects: projectsOf(view.firm, id).map(({ id: project, client, semester, role }) => ({
       id: project,
       client,

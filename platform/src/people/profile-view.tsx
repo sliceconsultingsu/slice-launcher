@@ -157,8 +157,9 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
         <section className="account-card">
           <h1>Profile not available</h1>
           <p>
-            You can see the profile of anyone in the member directory, and of the owners of the apps
-            you can open. This person is neither, or is no longer a member.
+            You can see the profile of anyone in the member directory, of the owners of the apps you
+            can open, and of the people on your project teams. This person is none of those, or is
+            no longer a member.
           </p>
         </section>
       )}
