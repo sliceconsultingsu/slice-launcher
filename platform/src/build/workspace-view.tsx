@@ -1,6 +1,7 @@
 "use client";
-// The workspace for one app (docs/member-apps.md): the app itself, filling the window under one
-// slim bar, for its owners and editors. Its code is in a panel on the right that starts closed; a
+// The page one app opens on (docs/member-apps.md): the app itself, filling the window under one
+// slim bar, for everyone who can open it. Someone who does not run the app gets the bar with its
+// name and Details, and nothing else. For its owners and editors it is the app's workspace: its code is in a panel on the right that starts closed; a
 // person can read every file there, change the text ones and save the result as a preview only
 // its owners and editors see. An app nobody has built yet is an empty grid with the message
 // for its maker's own AI. This page notices when that AI publishes and shows the new version.
@@ -14,12 +15,15 @@ import { loadView, MembershipRequestError, saveCommand } from "../membership/mem
 import { SignInCard } from "../membership/sign-in-card";
 import {
   briefFor,
+  openedApp,
   STAGE_BADGE,
   STAGE_LABEL,
   workspaceApp,
   type BuildApp,
   type BuildLoad,
+  type OpenedApp,
 } from "./model";
+import { PrivateHint } from "@slice/ui";
 import { loadFiles, readPicked, saveEdit, WorkspaceRequestError } from "./workspace-client";
 import {
   changedPaths,
@@ -51,9 +55,16 @@ const CHECK_MS = 15_000;
 
 /**
  * What the app's own frame may do. It keeps its own address, so it signs in and calls its own
- * server as usual, but it cannot move the launcher's page somewhere else or open windows.
+ * server as usual, and a link it opens in a new tab opens as it would at that address. It cannot
+ * move the launcher's page somewhere else.
  */
-const FRAME_RULES = "allow-scripts allow-same-origin allow-forms allow-downloads";
+const FRAME_RULES =
+  "allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox";
+/**
+ * What the frame is trusted with beyond a page of another address: putting text on the
+ * clipboard, which an app's Copy button needs. Nothing else is handed to it.
+ */
+const FRAME_ALLOW = "clipboard-write";
 
 type Actions = {
   onOpen: (path: string) => void;
@@ -493,7 +504,81 @@ function Running({
       title={`${app.name}, running`}
       src={app.address}
       sandbox={FRAME_RULES}
+      allow={FRAME_ALLOW}
     />
+  );
+}
+
+/**
+ * The page for someone who can open the app and does not run it: the same bar, with the way
+ * back, the app's name, whether it is private, and Details. The app fills the rest.
+ */
+function Opened({
+  app,
+  frame,
+  popup,
+  actions,
+}: {
+  app: OpenedApp;
+  frame: number;
+  popup: ReactNode;
+  actions: Pick<Actions, "onReloadFrame" | "onPopup">;
+}) {
+  const running = app.live && app.address !== null;
+  const more: AppCardMenuItem[] = [
+    ...(running
+      ? [
+          { label: "Reload the app", onSelect: actions.onReloadFrame },
+          {
+            label: "Open in a new tab",
+            onSelect: () => window.open(app.address!, "_blank", "noopener,noreferrer"),
+          },
+        ]
+      : []),
+    { label: "Details", onSelect: () => actions.onPopup("details") },
+  ];
+  return (
+    <div className="build-stage">
+      <header className="build-bar">
+        <BrandMark compact />
+        <a className="build-back" href="/">
+          Applications
+        </a>
+        <div className="build-bar-title">
+          <h1>{app.name}</h1>
+          {app.isPrivate ? (
+            <PrivateHint className="status-badge" />
+          ) : (
+            <span className="status-badge">Public</span>
+          )}
+        </div>
+        <div className="build-app-actions">
+          <AppCardMenu name={app.name} items={more} />
+        </div>
+      </header>
+      <div className="build-workspace" data-code="closed">
+        <div className="build-app-pane">
+          {running ? (
+            <iframe
+              key={frame}
+              className="build-frame"
+              title={`${app.name}, running`}
+              src={app.address!}
+              sandbox={FRAME_RULES}
+              allow={FRAME_ALLOW}
+            />
+          ) : (
+            <div className="build-message">
+              <p className="notice">
+                {app.name} is offline, so there is nothing to show. One of its owners can put it
+                back; who they are is in Details.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+      {popup}
+    </div>
   );
 }
 
@@ -564,10 +649,12 @@ export function WorkspaceContent({
     );
   const { view } = load;
   const app = "needsEnrollment" in view ? null : workspaceApp(view, appId);
+  const opened = app || "needsEnrollment" in view ? null : openedApp(view, appId);
+  if (opened) return <Opened app={opened} frame={frame} popup={popup} actions={actions} />;
   if (!app || "needsEnrollment" in view)
     return (
       <Message title="App not found">
-        <p>There is no app here that you own or edit. Your apps are on the Slice OS home page.</p>
+        <p>There is no app here that you can open. Your apps are on the Slice OS home page.</p>
         <a className="primary-button" href="/">
           Go to your apps
         </a>

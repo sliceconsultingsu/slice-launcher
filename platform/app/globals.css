@@ -1538,10 +1538,6 @@ button.member-row:hover,
   width: 100%;
   min-height: 0;
 }
-/* A built-in app's bar starts and ends where the page under it does. */
-.app-bar {
-  padding-inline: var(--gutter);
-}
 /* In the bar the AI status sits with the actions and may not push them apart. */
 .build-bar .connection-status {
   margin-left: 0;

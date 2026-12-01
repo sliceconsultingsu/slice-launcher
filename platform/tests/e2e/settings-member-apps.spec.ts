@@ -161,10 +161,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
 
     // Now every member has it.
     await noor.page.goto("/");
+    // It opens on Slice OS under the bar every app has, with the app's own address in the frame.
     await expect(noor.page.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
       "href",
-      ADDRESS,
+      "/build/team-notes",
     );
+    await noor.page.goto("/build/team-notes");
+    const noorsBar = noor.page.locator("header.build-bar");
+    await expect(noorsBar.getByRole("heading", { name: "Team notes" })).toBeVisible();
+    await expect(noorsBar.getByRole("link", { name: "Applications" })).toBeVisible();
+    await expect(noor.page.locator("iframe.build-frame")).toHaveAttribute("src", ADDRESS);
+    // Someone who only opens the app is offered nothing that runs it.
+    await expect(noorsBar.locator("button.secondary-button")).toHaveCount(0);
+    await accessible(noor.page);
+    await noor.page.screenshot({ path: test.info().outputPath("app-bar-viewer-desktop.png") });
     await noor.page.goto("/about/team-notes");
     await expect(
       noor.page.getByText("Write a note, and everyone on the app sees it."),
@@ -906,20 +916,24 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     await riley.page.getByRole("button", { name: "Make it live" }).click();
     await expect(riley.page.getByRole("status").first()).toContainText("It is live.");
 
-    // Made a viewer, Noor loses the view and the code at once, and keeps the app itself.
+    // Made a viewer, Noor loses the code and the buttons at once, and keeps the app under its bar.
     await riley.page.getByRole("button", { name: "Share", exact: true }).click();
     await settings.getByLabel("Role for Noor Example").selectOption("viewer");
     await settings.getByRole("button", { name: "Save changes" }).click();
     await expect(settings.getByText("Changes saved.")).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "App not found" })).toBeVisible();
+    await expect(
+      page.locator("header.build-bar").getByRole("heading", { name: "Team hours" }),
+    ).toBeVisible();
+    await expect(page.locator("iframe.build-frame")).toHaveAttribute("src", address);
+    await expect(page.locator("header.build-bar button.secondary-button")).toHaveCount(0);
     expect((await noor.context.request.get("/api/member-apps/team-hours/files")).status()).toBe(
       403,
     );
     await page.goto("/");
     await expect(
       (await tab(page, "Shared with you")).getByRole("link", { name: "Team hours", exact: true }),
-    ).toHaveAttribute("href", address);
+    ).toHaveAttribute("href", "/build/team-hours");
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "team-hours" }).catch(() => {});
     await owner.context.close();

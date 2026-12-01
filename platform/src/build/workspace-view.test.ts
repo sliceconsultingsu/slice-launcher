@@ -136,7 +136,13 @@ describe("an app's workspace", () => {
     // The app, at its own address, unable to move this page elsewhere.
     expect(html).toContain('src="https://kickoff.slice.example"');
     expect(html).toContain('title="Kickoff checklist, running"');
-    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"');
+    // It may open a link in a new tab and copy text, as it could at its own address. It may not
+    // move this page.
+    expect(html).toContain(
+      'sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox"',
+    );
+    expect(html).toContain('allow="clipboard-write"');
+    expect(html).not.toContain("allow-top-navigation");
     expect(html).not.toContain("allow-top-navigation");
     // The code is one press away and not on the page until then.
     expect(html).toContain('aria-expanded="false" aria-controls="build-code">Code</button>');
@@ -440,11 +446,43 @@ describe("the workspace of an app nobody has built yet", () => {
 });
 
 describe("an app's workspace for everyone else", () => {
-  it("answers an app this person does not run like one that does not exist", () => {
+  it("shows someone who can only open the app the same bar, with nothing to run it by", () => {
+    const other = app({ latest: 1, liveVersion: 1 });
+    delete other.member!.manage;
+    const html = page({
+      kind: "loaded",
+      view: view([{ ...other, canEdit: false, canManage: false }]),
+    });
+    // The same bar: the logo, the way back, the app's name, and Details behind the three dots.
+    expect(html).toContain('<header class="build-bar">');
+    expect(html).toContain('<a class="build-back" href="/">Applications</a>');
+    expect(html).toContain(`<h1>${other.member!.name}</h1>`);
+    expect(html).toContain("private-hint status-badge");
+    // The app itself, filling the page under it.
+    expect(html).toContain('<iframe class="build-frame"');
+    expect(html).toContain('src="https://kickoff.slice.example"');
+    // Nothing that only its owners and editors may do.
+    for (const label of [">History<", ">Share<", ">Code<", "Make it live", "Version 1"])
+      expect(html).not.toContain(label);
+    // An app that is offline shows them nothing, and says who can put it back.
+    const offline = page({
+      kind: "loaded",
+      view: view([
+        { ...other, canEdit: false, canManage: false, member: { ...other.member!, live: false } },
+      ]),
+    });
+    expect(offline).toContain("is offline, so there is nothing to show");
+    expect(offline).not.toContain("<iframe");
+  });
+
+  it("answers an app this person cannot open like one that does not exist", () => {
     const other = app({ latest: 1, liveVersion: 1 });
     delete other.member!.manage;
     for (const load of [
-      { kind: "loaded", view: view([other]) },
+      {
+        kind: "loaded",
+        view: view([{ ...other, canOpen: false, canEdit: false, canManage: false }]),
+      },
       { kind: "loaded", view: view([]) },
       { kind: "loaded", view: { needsEnrollment: true } },
     ] as BuildLoad[]) {
