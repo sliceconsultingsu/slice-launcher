@@ -2,7 +2,13 @@
 // how its files are grouped and named, where it stands, and the messages that hand it to a
 // member's AI. What anyone may do is decided by the server; this only words it.
 import type { SkillListed, SkillPage } from "./contracts";
-import { INSTRUCTIONS_PATH, type SkillGroup } from "./rules";
+import {
+  INSTRUCTIONS_PATH,
+  MAX_FILE_BYTES,
+  MAX_TEXT_BYTES,
+  skillType,
+  type SkillGroup,
+} from "./rules";
 
 /** The groups a skill's files are listed in, in reading order. */
 export const GROUPS: readonly { id: SkillGroup; title: string }[] = [
@@ -46,6 +52,16 @@ export function groupFiles(
   })).filter((group) => group.id === "instructions" || group.files.length > 0);
 }
 
+/** How much a skill's Media holds, in words: "2 pictures and 1 document". */
+export function mediaNote(files: readonly SkillListed[]): string {
+  const count = (kind: SkillListed["kind"], one: string) => {
+    const found = files.filter((file) => file.kind === kind).length;
+    return found === 0 ? "" : `${found} ${one}${found === 1 ? "" : "s"}`;
+  };
+  const parts = [count("picture", "picture"), count("document", "document")].filter(Boolean);
+  return parts.length ? parts.join(" and ") : "No pictures or documents";
+}
+
 /** Whether the version being shown is a preview: one only the skill's owners and editors see. */
 const previewing = (page: SkillPage) =>
   page.previewVersion !== null && page.version === page.previewVersion;
@@ -81,3 +97,101 @@ export const skillChangeRequest = (skill: { id: string; name: string }) =>
 
 What I want changed:
 `;
+
+// Adding files from a person's computer, on the skill's page.
+
+/** The groups a person can add a file to. The instructions are changed with Edit instead. */
+export type AddFolder = "references" | "examples" | "media";
+export const ADD_FOLDERS: readonly { id: AddFolder; title: string }[] = [
+  { id: "references", title: "References" },
+  { id: "examples", title: "Examples" },
+  { id: "media", title: "Media" },
+];
+
+/**
+ * A file's name as a skill can hold it, or null when nothing usable is left or a skill cannot
+ * hold that kind of file. A path is letters, digits, dots, hyphens and underscores, so spaces
+ * become hyphens, accents are taken off their letters and everything else is dropped. The server
+ * checks every path again; this only keeps a person from being refused over a space.
+ */
+export function cleanName(name: string): string | null {
+  const plain = name.normalize("NFKD").replace(/\p{M}/gu, "").trim();
+  const dot = plain.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const ending = plain
+    .slice(dot + 1)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const base = plain
+    .slice(0, dot)
+    .replace(/\s+/g, "-")
+    .replace(/[^A-Za-z0-9._-]/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[^A-Za-z0-9]+/, "")
+    .replace(/[-._]+$/, "")
+    .slice(0, 80);
+  if (!base || !ending) return null;
+  const cleaned = `${base}.${ending}`;
+  return skillType(cleaned) ? cleaned : null;
+}
+
+/** Where a file goes unless the person says otherwise: text with the references, the rest with the media. */
+export const folderFor = (name: string): AddFolder =>
+  skillType(name)?.kind === "text" ? "references" : "media";
+
+/** One file a person chose to add: where it would go, and why it cannot if it cannot. */
+export type AddItem = {
+  /** Its name on the person's computer. */
+  name: string;
+  size: number;
+  folder: AddFolder;
+  /** Its path in the skill, or null when a skill cannot hold it. */
+  path: string | null;
+  /** Whether a file with that path is there already, which this one would replace. */
+  replaces: boolean;
+  problem: string | null;
+};
+
+const limitWords = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${bytes / (1024 * 1024)} MB` : `${bytes / 1024} KB`;
+
+/**
+ * What adding these files would do, in the order chosen. `folders` holds the group a person
+ * picked for a file, by its place in the list.
+ */
+export function planAdd(
+  chosen: readonly { name: string; size: number }[],
+  existing: readonly SkillListed[],
+  folders: Readonly<Record<number, AddFolder>> = {},
+): AddItem[] {
+  const seen = new Set<string>();
+  return chosen.map(({ name, size }, index) => {
+    const cleaned = cleanName(name);
+    const folder = folders[index] ?? (cleaned ? folderFor(cleaned) : "media");
+    if (!cleaned)
+      return {
+        name,
+        size,
+        folder,
+        path: null,
+        replaces: false,
+        problem: "A skill cannot hold this kind of file.",
+      };
+    // The instructions live at the top of the skill, whatever group was chosen. Any other file
+    // that differs from one there only in capitals takes that file's place.
+    const wanted =
+      cleaned.toLowerCase() === INSTRUCTIONS_PATH.toLowerCase()
+        ? INSTRUCTIONS_PATH
+        : `${folder}/${cleaned}`;
+    const there = existing.find((file) => file.path.toLowerCase() === wanted.toLowerCase());
+    const path = there?.path ?? wanted;
+    const most = skillType(cleaned)?.kind === "text" ? MAX_TEXT_BYTES : MAX_FILE_BYTES;
+    const problem = seen.has(path.toLowerCase())
+      ? "Another file being added has this name."
+      : size > most
+        ? `Larger than ${limitWords(most)}.`
+        : null;
+    seen.add(path.toLowerCase());
+    return { name, size, folder, path, replaces: Boolean(there), problem };
+  });
+}

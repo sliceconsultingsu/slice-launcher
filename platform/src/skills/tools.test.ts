@@ -112,6 +112,9 @@ describe("the skill tools a member's AI gets", () => {
       /^Read a Slice skill your person asked you to use: instructions and material written by a Slice member for an AI\. Call it with only the ID first, read the instructions, then ask for the files they point to\./,
     );
     expect(described("slice_skill_list").description).toContain("added");
+    // What to do with a file an answer cannot carry.
+    for (const said of ["document", "fetch it", "10 minutes", "attach"])
+      expect(described("slice_skill_read").description).toContain(said);
     for (const name of ["slice_skill_create", "slice_skill_publish"])
       expect(described(name).description).toContain("slice_skill_guide");
     const publish = described("slice_skill_publish").description;
@@ -238,7 +241,7 @@ describe("the skill tools a member's AI gets", () => {
       said(
         await call("ana", "slice_skill_publish", {
           id,
-          files: [{ path: "deck.pptx", base64: "AAAA" }],
+          files: [{ path: "deck.zip", base64: "AAAA" }],
         }),
       ),
     ).toMatch(/is not a file type a skill can hold/);

@@ -56,3 +56,15 @@ describe("a skill's files", () => {
     expect(await store.get("slides", "0".repeat(64))).toBeNull();
   });
 });
+
+describe("bytes that are a window onto a larger buffer", () => {
+  it("are stored as themselves, not as the buffer they sit in", async () => {
+    // Node hands out small Buffers as windows onto one shared pool.
+    const window = Buffer.from("hello");
+    expect(window.buffer.byteLength).toBeGreaterThan(window.byteLength);
+    const store = memorySkillStore();
+    const hash = await store.put("s", window, "text/plain; charset=utf-8");
+    expect(hash).toBe("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+    expect(new TextDecoder().decode((await store.get("s", hash))!.body)).toBe("hello");
+  });
+});

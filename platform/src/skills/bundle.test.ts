@@ -72,10 +72,13 @@ describe("what one call changes", () => {
     expect(() => readChanges({ files: [file("a.md")], remove: ["a.md"] }, 1e6)).toThrow(
       /both sent and removed/,
     );
-    expect(() => readChanges({ files: [file("a.pptx")] }, 1e6)).toThrow(
-      /Allowed: md, txt, csv, json, png, jpg, jpeg, gif, webp, svg/,
+    expect(() => readChanges({ files: [file("a.zip")] }, 1e6)).toThrow(
+      /Allowed: md, txt, csv, json, png, jpg, jpeg, gif, webp, svg, pdf, pptx, potx, docx, xlsx/,
     );
     expect(() => readChanges({ files: [{ path: "a.png", text: "x" }] }, 1e6)).toThrow(/base64/);
+    expect(() => readChanges({ files: [{ path: "media/deck.pptx", text: "x" }] }, 1e6)).toThrow(
+      '"media/deck.pptx" must be sent as base64.',
+    );
     expect(() =>
       readChanges({ files: [{ path: "a.md", text: "x", base64: "AA==" }] }, 1e6),
     ).toThrow(/either text or base64/);
@@ -98,6 +101,14 @@ describe("a whole version", () => {
   const picture = (path: string, size: number): SkillFile => ({
     ...f(path, size),
     type: "image/png",
+  });
+
+  it("holds a document to the size a picture may be", () => {
+    const deck = (size: number): SkillFile => ({ ...f("media/deck.pptx", size), type: "x" });
+    expect(() => checkVersion([f("SKILL.md"), deck(10 * 1024 * 1024)])).not.toThrow();
+    expect(() => checkVersion([f("SKILL.md"), deck(10 * 1024 * 1024 + 1)])).toThrow(
+      '"media/deck.pptx" is larger than 10 MB.',
+    );
   });
 
   it("accepts a skill within its limits", () => {

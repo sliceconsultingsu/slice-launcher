@@ -118,11 +118,16 @@ export async function refuseUnseen(
 ): Promise<void> {
   const shown = current(app);
   const last = shown === null ? null : await repository.version(app.id, shown);
-  if (last?.edit && replaces !== last.version)
+  if (last?.edit && replaces !== last.version) {
+    const changed = [
+      ...last.edit.paths,
+      ...(last.edit.removed ?? []).map((path) => `${path} (removed)`),
+    ];
     throw new MembershipError(
       409,
-      `Version ${last.version} of this ${words.thing} was changed by hand on Slice (${last.edit.paths.join(", ")}). Call ${words.read} to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+      `Version ${last.version} of this ${words.thing} was changed by hand on Slice (${changed.join(", ")}). Call ${words.read} to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
     );
+  }
   if (shown !== null && shown < app.latest && replaces !== shown) {
     const span = app.latest - shown;
     const later = await repository.versions(app.id, Math.min(span, WENT_BACK_SPAN));

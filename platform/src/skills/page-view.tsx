@@ -21,6 +21,7 @@ import { loadView, MembershipRequestError, saveCommand } from "../membership/mem
 import { SignInCard } from "../membership/sign-in-card";
 import type { SkillPage } from "./contracts";
 import {
+  changeFiles,
   downloadUrl,
   fileUrl,
   loadSkill,
@@ -28,7 +29,18 @@ import {
   saveSkillEdit,
   SkillRequestError,
 } from "./page-client";
-import { groupFiles, skillBrief, standing, standingBadge, type LabelledFile } from "./page-model";
+import {
+  groupFiles,
+  skillBrief,
+  standing,
+  standingBadge,
+  type LabelledFile,
+  mediaNote,
+  ADD_FOLDERS,
+  planAdd,
+  type AddFolder,
+  type AddItem,
+} from "./page-model";
 import { INSTRUCTIONS_PATH } from "./rules";
 
 /** How often the page asks whether the skill has a new version, while it is in view. */
@@ -56,6 +68,13 @@ type Actions = {
   onPopup: (kind: AppPopupKind) => void;
   /** Shows the newer version, giving up what is being typed. */
   onShowNewer: () => void;
+  /** Files chosen on the person's computer, to be added. */
+  onPick: (files: File[]) => void;
+  /** The group one of the chosen files goes in. */
+  onFolder: (index: number, folder: AddFolder) => void;
+  onAddFiles: () => void;
+  onCancelAdd: () => void;
+  onRemove: (path: string) => void;
   reload: () => void;
 };
 
@@ -70,26 +89,41 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Every picture of the skill, each opening at full size. */
+/** A file's ending, for the tile of a document: "PPTX". */
+const endingOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toUpperCase();
+
+/**
+ * Every picture and document of the skill. A picture is shown and opens at full size; a document
+ * is a tile with its kind on it, because Slice OS never opens one.
+ */
 function MediaGrid({
   skillId,
   version,
-  pictures,
+  media,
   onSelect,
 }: {
   skillId: string;
   version: number;
-  pictures: readonly LabelledFile[];
+  media: readonly LabelledFile[];
   onSelect: (path: string) => void;
 }) {
   return (
     <ul className="skill-media">
-      {pictures.map((file) => (
+      {media.map((file) => (
         <li key={file.path}>
           <button type="button" onClick={() => onSelect(file.path)}>
-            {/* A picture a member uploaded: shown as an image and nothing else. */}
-            <img src={fileUrl(skillId, file.path, version)} alt={file.label} loading="lazy" />
-            <span>{file.label}</span>
+            {file.kind === "picture" ? (
+              // A picture a member uploaded: shown as an image and nothing else.
+              <img src={fileUrl(skillId, file.path, version)} alt={file.label} loading="lazy" />
+            ) : (
+              <span className="skill-media-document" aria-hidden="true">
+                {endingOf(file.path)}
+              </span>
+            )}
+            <span>
+              {file.label}
+              {file.kind === "document" && <span className="sr-only"> (a document)</span>}
+            </span>
           </button>
         </li>
       ))}
@@ -98,7 +132,16 @@ function MediaGrid({
 }
 
 /** An empty skill: the one line that hands it to its maker's AI. */
-function Blank({ skillId, connected }: { skillId: string; connected: boolean | null }) {
+function Blank({
+  skillId,
+  connected,
+  onPick,
+}: {
+  skillId: string;
+  connected: boolean | null;
+  /** Left out for someone who may not change the skill. */
+  onPick?: (files: File[]) => void;
+}) {
   return (
     <div className="build-blank">
       <section className="account-card build-blank-card" aria-labelledby="skill-blank-title">
@@ -118,8 +161,109 @@ function Blank({ skillId, connected }: { skillId: string; connected: boolean | n
           multiline
           rows={2}
         />
+        {onPick && (
+          <p className="field-note skill-blank-add">
+            Or add its files from your computer, starting with SKILL.md.{" "}
+            <label className="text-button">
+              Choose files
+              <input
+                className="sr-only"
+                type="file"
+                multiple
+                onChange={(event) => {
+                  const picked = [...(event.target.files ?? [])];
+                  event.target.value = "";
+                  if (picked.length) onPick(picked);
+                }}
+              />
+            </label>
+          </p>
+        )}
       </section>
     </div>
+  );
+}
+
+/** The files a person chose to add: where each would go, and the ones left out, before saving. */
+function AddPanel({
+  adding,
+  busy,
+  starting,
+  actions,
+}: {
+  adding: readonly AddItem[];
+  busy: boolean;
+  /** Whether the skill has no version yet, so what is added must include its instructions. */
+  starting: boolean;
+  actions: Actions;
+}) {
+  const count = adding.filter((item) => !item.problem).length;
+  const missing =
+    starting && !adding.some((item) => item.path === INSTRUCTIONS_PATH && !item.problem);
+  return (
+    <>
+      <h2 id="skill-file-title">Add files</h2>
+      <p className="field-note">
+        They are saved as a preview. Everyone else, and their AI, keeps what is live until you
+        choose Make it live.
+      </p>
+      <ul className="skill-add-list">
+        {adding.map((item, index) => (
+          <li key={`${index}:${item.name}`}>
+            <p>
+              <strong>{item.name}</strong> <span className="field-note">{sizeOf(item.size)}</span>
+            </p>
+            {item.problem ? (
+              <p className="skill-add-problem">Left out: {item.problem}</p>
+            ) : (
+              <>
+                {/* The instructions are not in a group. */}
+                {item.path !== INSTRUCTIONS_PATH && (
+                  <label>
+                    <span>Group</span>
+                    <select
+                      value={item.folder}
+                      onChange={(event) => actions.onFolder(index, event.target.value as AddFolder)}
+                    >
+                      {ADD_FOLDERS.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <p className="field-note">
+                  Saved as <code>{item.path}</code>.
+                  {item.replaces && " Replaces the file there now."}
+                </p>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {missing && (
+        <p className="notice">
+          A skill starts with a SKILL.md: three lines of front matter with its name and description,
+          then its instructions. Add one with these files, or ask your AI to write it.
+        </p>
+      )}
+      <div className="manage-actions">
+        <button
+          className="primary-button"
+          type="button"
+          disabled={busy || count === 0 || missing}
+          onClick={actions.onAddFiles}
+        >
+          {count === 0
+            ? "Add as a preview"
+            : `Add ${count} ${count === 1 ? "file" : "files"} as a preview`}
+        </button>
+        <button className="secondary-button" type="button" onClick={actions.onCancelAdd}>
+          Cancel
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -134,6 +278,7 @@ export function SkillContent({
   error = "",
   newer = null,
   connected = null,
+  adding = null,
   popup = null,
   actions,
 }: {
@@ -153,6 +298,8 @@ export function SkillContent({
   /** Whether this person has an AI app connected; null while unknown or when it cannot be told. */
   connected?: boolean | null;
   /** The skill's Details, History or Settings, when one is open. */
+  /** What adding the files a person chose would do, while they decide; null when not adding. */
+  adding?: readonly AddItem[] | null;
   popup?: ReactNode;
   actions: Actions;
 }) {
@@ -196,7 +343,8 @@ export function SkillContent({
   const canGoLive = runs && previewing && (page.canManage || page.liveVersion !== null);
   const groups = groupFiles(page.files);
   const all = groups.flatMap((group) => group.files);
-  const pictures = all.filter((file) => file.kind === "picture");
+  // What is looked at or handed over, not read: pictures and documents.
+  const media = all.filter((file) => file.kind !== "text");
   const file = all.find((item) => item.path === selected) ?? null;
   const more: AppCardMenuItem[] = [
     ...(page.liveVersion !== null
@@ -292,7 +440,19 @@ export function SkillContent({
         </div>
       )}
       {page.version === 0 ? (
-        <Blank skillId={skillId} connected={connected} />
+        adding ? (
+          <div className="skill-body skill-body-start">
+            <section className="skill-file" aria-labelledby="skill-file-title">
+              <AddPanel adding={adding} busy={busy} starting actions={actions} />
+            </section>
+          </div>
+        ) : (
+          <Blank
+            skillId={skillId}
+            connected={connected}
+            onPick={runs ? actions.onPick : undefined}
+          />
+        )
       ) : (
         <div className="skill-body">
           <nav className="skill-files" aria-label="What this skill holds">
@@ -331,19 +491,34 @@ export function SkillContent({
                 )}
               </div>
             ))}
+            {runs && (
+              <label className="secondary-button skill-add">
+                Add files
+                <input
+                  className="sr-only"
+                  type="file"
+                  multiple
+                  onChange={(event) => {
+                    const picked = [...(event.target.files ?? [])];
+                    // So choosing the same file again is still a change.
+                    event.target.value = "";
+                    if (picked.length) actions.onPick(picked);
+                  }}
+                />
+              </label>
+            )}
           </nav>
           <section className="skill-file" aria-labelledby="skill-file-title">
-            {selected === MEDIA || !file ? (
+            {adding ? (
+              <AddPanel adding={adding} busy={busy} starting={false} actions={actions} />
+            ) : selected === MEDIA || !file ? (
               <>
                 <h2 id="skill-file-title">Media</h2>
-                <p className="field-note">
-                  {pictures.length === 1 ? "1 picture" : `${pictures.length} pictures`}, as the
-                  instructions use them.
-                </p>
+                <p className="field-note">{mediaNote(media)}, as the instructions use them.</p>
                 <MediaGrid
                   skillId={skillId}
                   version={page.version}
-                  pictures={pictures}
+                  media={media}
                   onSelect={actions.onSelect}
                 />
               </>
@@ -357,21 +532,49 @@ export function SkillContent({
                       {file.path === INSTRUCTIONS_PATH && " · What an AI reads first"}
                     </p>
                   </div>
-                  {runs && file.kind === "text" && !editing && (
-                    <button
-                      className="secondary-button"
-                      type="button"
-                      disabled={text === null}
-                      onClick={actions.onEdit}
-                    >
-                      Edit
-                    </button>
+                  {runs && !editing && (
+                    <div className="skill-file-actions">
+                      {file.kind === "text" && (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={text === null}
+                          onClick={actions.onEdit}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      {/* The instructions are changed, never removed. */}
+                      {file.path !== INSTRUCTIONS_PATH && (
+                        <button
+                          className="secondary-button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => actions.onRemove(file.path)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
                 {file.kind === "picture" ? (
                   <figure className="skill-picture">
                     <img src={fileUrl(skillId, file.path, page.version)} alt={file.label} />
                   </figure>
+                ) : file.kind === "document" ? (
+                  <div className="skill-document">
+                    <p>
+                      A document is kept as it is. Slice OS does not open it, and an AI is handed it
+                      to work from.
+                    </p>
+                    <a
+                      className="secondary-button"
+                      href={fileUrl(skillId, file.path, page.version)}
+                    >
+                      Download
+                    </a>
+                  </div>
                 ) : editing ? (
                   <form
                     className="skill-editor"
@@ -408,13 +611,13 @@ export function SkillContent({
                       {/* Raw HTML is never rendered; react-markdown also strips unsafe link protocols. */}
                       <Markdown skipHtml>{page.instructions}</Markdown>
                     </article>
-                    {pictures.length > 0 && (
+                    {media.length > 0 && (
                       <>
                         <h3 className="skill-media-title">Media</h3>
                         <MediaGrid
                           skillId={skillId}
                           version={page.version}
-                          pictures={pictures}
+                          media={media}
                           onSelect={actions.onSelect}
                         />
                       </>
@@ -454,10 +657,18 @@ export function SkillView({ skillId }: { skillId: string }) {
   const [error, setError] = useState("");
   const [newer, setNewer] = useState<number | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
+  // Files chosen on the person's computer and not yet added, and the group picked for each.
+  const [picked, setPicked] = useState<File[] | null>(null);
+  const [folders, setFolders] = useState<Record<number, AddFolder>>({});
   const page = load.kind === "loaded" ? load.page : null;
   // What the timer below reads, so it never works from a stale picture of the page.
   const now = useRef({ version: null as number | null, typing: false, busy: false });
-  now.current = { version: page?.version ?? null, typing: draft !== null, busy };
+  // Something a newer version must not sweep away: text being typed, or files chosen to add.
+  now.current = {
+    version: page?.version ?? null,
+    typing: draft !== null || picked !== null,
+    busy,
+  };
 
   const failed = (e: unknown, fallback: string) =>
     setError(e instanceof Error && e.message ? e.message : fallback);
@@ -540,6 +751,9 @@ export function SkillView({ skillId }: { skillId: string }) {
         if (next.version === now.current.version) return;
         if (now.current.typing) return setNewer(next.version);
         show(next);
+        // Someone published: membership moved on with it.
+        const membership = await loadView().catch(() => null);
+        if (membership && !("needsEnrollment" in membership)) setView(membership);
         setNotice(`Version ${next.version} was published. This page now shows it.`);
       } catch {
         // A check that fails says nothing: the next one tries again.
@@ -550,7 +764,7 @@ export function SkillView({ skillId }: { skillId: string }) {
   }, [skillId, show]);
 
   // Leaving with something typed and not saved asks first.
-  const typing = draft !== null;
+  const typing = draft !== null || picked !== null;
   useEffect(() => {
     if (!typing) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -558,7 +772,15 @@ export function SkillView({ skillId }: { skillId: string }) {
     return () => window.removeEventListener("beforeunload", ask);
   }, [typing]);
 
-  const refresh = async () => show(await loadSkill(skillId));
+  /**
+   * Shows the skill as it is now, with the membership it goes with. Every change to a skill moves
+   * membership on, and the next change (Make it live, say) must start from where it now stands.
+   */
+  const refresh = async () => {
+    show(await loadSkill(skillId));
+    const next = await loadView().catch(() => null);
+    if (next && !("needsEnrollment" in next)) setView(next);
+  };
 
   const popup = useAppPopup({
     view,
@@ -591,6 +813,28 @@ export function SkillView({ skillId }: { skillId: string }) {
     }
   };
 
+  const adding =
+    picked && page
+      ? planAdd(
+          picked.map((file) => ({ name: file.name, size: file.size })),
+          page.files,
+          folders,
+        )
+      : null;
+
+  /** Runs a save; if the skill moved on meanwhile, offers its newer version. */
+  const changed = async <T,>(save: () => Promise<T>): Promise<T> => {
+    try {
+      return await save();
+    } catch (e) {
+      if (page && e instanceof SkillRequestError && e.status === 409) {
+        const latest = await loadSkill(skillId).catch(() => null);
+        if (latest && latest.version !== page.version) setNewer(latest.version);
+      }
+      throw e;
+    }
+  };
+
   const actions: Actions = {
     onSelect: (path) => {
       if (draft !== null && !window.confirm("Leave this file without saving what you typed?"))
@@ -610,7 +854,6 @@ export function SkillView({ skillId }: { skillId: string }) {
           ]);
           setDraft(null);
           await refresh();
-          setView(await loadView().then((next) => ("needsEnrollment" in next ? view : next)));
           setNotice(
             `Saved as version ${saved.version}, a preview only this skill's owners and editors see. Choose Make it live when it is ready.`,
           );
@@ -651,6 +894,44 @@ export function SkillView({ skillId }: { skillId: string }) {
             : "Removed. Your AI can no longer read this skill.",
         );
       }, "Unable to save changes."),
+    onPick: (files) => {
+      setDraft(null);
+      setFolders({});
+      setPicked(files);
+    },
+    onFolder: (index, folder) => setFolders((before) => ({ ...before, [index]: folder })),
+    onCancelAdd: () => setPicked(null),
+    onAddFiles: () =>
+      void working(async () => {
+        if (!page || !picked || !adding) return;
+        const add = adding.flatMap((item, index) =>
+          item.problem || !item.path ? [] : [{ path: item.path, file: picked[index] }],
+        );
+        if (!add.length) return;
+        const saved = await changed(() => changeFiles(skillId, page.version, add));
+        setPicked(null);
+        await refresh();
+        setNotice(
+          `Added as version ${saved.version}, a preview only this skill's owners and editors see. Choose Make it live when it is ready.`,
+        );
+      }, "The files could not be added."),
+    onRemove: (path) => {
+      if (
+        !page ||
+        !window.confirm(
+          `Remove ${path} from this skill? It is saved as a preview; what is live stays until you make it live.`,
+        )
+      )
+        return;
+      void working(async () => {
+        const saved = await changed(() => changeFiles(skillId, page.version, [], [path]));
+        setSelected(INSTRUCTIONS_PATH);
+        await refresh();
+        setNotice(
+          `Removed. Saved as version ${saved.version}, a preview only this skill's owners and editors see.`,
+        );
+      }, "The file could not be removed.");
+    },
     onPopup: (kind) => popup.open(kind, skillId),
     onShowNewer: () =>
       void working(async () => {
@@ -668,6 +949,7 @@ export function SkillView({ skillId }: { skillId: string }) {
       selected={selected}
       text={selected in texts ? texts[selected] : null}
       draft={draft}
+      adding={adding}
       busy={busy}
       notice={notice}
       error={error}

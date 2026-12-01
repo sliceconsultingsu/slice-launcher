@@ -204,6 +204,51 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await page.getByRole("button", { name: "Make it live" }).click();
     await expect(page.getByText("Live, version 2")).toBeVisible();
     await expect(page.getByRole("button", { name: "Make it live" })).toHaveCount(0);
+
+    // She adds files from her computer: a picture, a document, and one a skill cannot hold.
+    await page.getByLabel("Add files").setInputFiles([
+      {
+        name: "Cover Slide.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from(slide("Second site: the case", lines(20))),
+      },
+      {
+        name: "Deck template.pptx",
+        mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        buffer: Buffer.from("PK a made-up deck, not a real file"),
+      },
+      { name: "archive.zip", mimeType: "application/zip", buffer: Buffer.from("PK") },
+    ]);
+    await expect(page.getByRole("heading", { level: 2, name: "Add files" })).toBeVisible();
+    await expect(page.getByText("media/Cover-Slide.svg")).toBeVisible();
+    await expect(page.getByText("media/Deck-template.pptx")).toBeVisible();
+    await expect(page.getByText("Left out: A skill cannot hold this kind of file.")).toBeVisible();
+    await accessible(page);
+    await page.screenshot({
+      path: test.info().outputPath("skill-add-files-desktop.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Add 2 files as a preview" }).click();
+    await expect(page.getByText(/Added as version 3/)).toBeVisible();
+    await list.getByRole("button", { name: "Browse all media" }).click();
+    await expect(page.getByText("4 pictures and 1 document")).toBeVisible();
+    await expect(page.locator(".skill-media li")).toHaveCount(5);
+    await expect(page.locator(".skill-media img")).toHaveCount(4);
+    // A document is a tile to download, never shown.
+    await page.getByRole("button", { name: /Deck template/ }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Deck template" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      /path=media%2FDeck-template\.pptx/,
+    );
+    // She removes it again, which asks first, then puts what is left live.
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByText(/Removed\. Saved as version 4/)).toBeVisible();
+    await expect(page.locator(".skill-media li")).toHaveCount(4);
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByText("Live, version 4")).toBeVisible();
+
     await list.getByRole("button", { name: "Instructions" }).click();
     await accessible(page);
     await page.screenshot({
@@ -235,11 +280,12 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     });
     await shared.getByRole("link", { name: "Slide basics", exact: true }).click();
     await omar.page.waitForURL(new RegExp(`/skills/${id}$`));
-    await expect(omar.page.getByText("Live, version 2")).toBeVisible();
-    // He reads it; he cannot change it, see its history or share it.
-    for (const name of ["Edit", "History", "Share", "Make it live"])
+    await expect(omar.page.getByText("Live, version 4")).toBeVisible();
+    // He reads it; he cannot change it, add to it, see its history or share it.
+    await expect(omar.page.getByText("Add files")).toHaveCount(0);
+    for (const name of ["Edit", "History", "Share", "Make it live", "Remove"])
       await expect(omar.page.getByRole("button", { name, exact: true })).toHaveCount(0);
-    await expect(omar.page.locator(".skill-media img")).toHaveCount(3);
+    await expect(omar.page.locator(".skill-media img")).toHaveCount(4);
     await accessible(omar.page);
     await omar.page.screenshot({
       path: test.info().outputPath("skill-page-desktop.png"),
@@ -256,7 +302,7 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await expect(omar.page.getByRole("heading", { level: 2, name: "Chart slide" })).toBeVisible();
     await expect(omar.page.locator(".skill-picture img")).toHaveCount(1);
     await omar.page.getByRole("button", { name: "Browse all media" }).click();
-    await expect(omar.page.locator(".skill-media img")).toHaveCount(3);
+    await expect(omar.page.locator(".skill-media img")).toHaveCount(4);
 
     // The copy to take away is a zip, and each file is answered so that it cannot run.
     const zip = await omar.context.request.get(`/api/skills/${id}/download`);
@@ -301,5 +347,45 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await expect(omar.page.getByText("Slide basics")).toHaveCount(0);
   } finally {
     await Promise.all([owner, devi, omar].map(({ context }) => context.close()));
+  }
+});
+
+test("a skill is started from files on a computer, with no AI involved", async ({ browser }) => {
+  const owner = await signIn(browser, "owner@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    const { page } = owner;
+    await page.goto("/");
+    await startNew(page, "skill");
+    await page.waitForURL(/\/skills\/s-[a-z0-9]{6}$/);
+    await expect(
+      page.getByText("Or add its files from your computer, starting with SKILL.md."),
+    ).toBeVisible();
+    // A picture alone is not a skill: it needs its instructions.
+    const picture = {
+      name: "Title Slide.svg",
+      mimeType: "image/svg+xml",
+      buffer: Buffer.from(slide("A made-up title", lines(20))),
+    };
+    await page.getByLabel("Choose files").setInputFiles([picture]);
+    await expect(page.getByText(/A skill starts with a SKILL\.md/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add 1 file as a preview" })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page
+      .getByLabel("Choose files")
+      .setInputFiles([
+        picture,
+        { name: "skill.md", mimeType: "text/markdown", buffer: Buffer.from(SKILL) },
+      ]);
+    await expect(page.getByText("Saved as SKILL.md.")).toBeVisible();
+    await accessible(page);
+    await page.getByRole("button", { name: "Add 2 files as a preview" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Slide basics" })).toBeVisible();
+    await expect(page.getByText("Preview, version 1")).toBeVisible();
+    await expect(page.locator(".skill-media img")).toHaveCount(1);
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByText("Live, version 1")).toBeVisible();
+  } finally {
+    await owner.context.close();
   }
 });
