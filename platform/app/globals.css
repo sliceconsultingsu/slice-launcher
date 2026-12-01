@@ -295,6 +295,35 @@ h1 {
   height: 34px;
   font-weight: 600;
 }
+/* Where a person changes their own picture, under it on My profile. */
+.photo-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -8px 0 22px;
+}
+.photo-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.photo-picker-actions .text-button {
+  min-height: 44px;
+}
+.profile-summary .photo-picker p {
+  margin: 0;
+}
+.photo-picker-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.photo-picker-status:empty {
+  display: none;
+}
+.photo-picker-status[data-failed] {
+  color: #8a2c0d;
+}
 /* A person's picture fills their icon in place of the letter. */
 .member-avatar img,
 .profile-avatar img,

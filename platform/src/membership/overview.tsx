@@ -51,6 +51,7 @@ export function aboutRows(me: View["me"], semester = ""): { label: string; value
 
 const DID: Record<string, (what: string) => string> = {
   "profile.update": () => "Updated your profile",
+  "profile.photo": () => "Changed your picture",
   "app.update": (what) => `Changed the settings of ${what}`,
   "memberapp.create": (what) => `Started ${what}`,
   "memberapp.publish": (what) => `Published a version of ${what}`,

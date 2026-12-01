@@ -8,6 +8,7 @@ import {
   memberAppServerEnabled,
   memberAppsEnabled,
 } from "../../../src/member-apps/runtime";
+import { kvPhotos } from "../../../src/membership/photo";
 import { Repository } from "../../../src/membership/repository";
 import { forgetUsage, ownUsage } from "../../../src/usage/usage";
 
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
       onAccessLoss: async (subject) => {
         await disconnectAll(subject, connectionDeps(request));
       },
+      photos: kvPhotos(env.APP_FILES),
       appHost: memberAppsEnabled() ? new URL(launcherOrigin(request)).host : null,
       appServer: memberAppServerEnabled(),
       usage: (memberId) => ownUsage(env.MEMBERSHIP_DB, memberId),
