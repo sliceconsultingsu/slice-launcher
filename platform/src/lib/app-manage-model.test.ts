@@ -62,6 +62,7 @@ function view(overrides: Partial<View> = {}): View {
         role: "owner",
         visibility: "private",
         managers: ["Max Example"],
+        owners: [{ id: "max", name: "Max Example", title: "" }],
         settings: saved,
       },
     ],

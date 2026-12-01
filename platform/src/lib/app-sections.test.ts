@@ -30,6 +30,7 @@ const told = (overrides: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: [],
+  owners: [],
   ...overrides,
 });
 const owned = { canManage: true, canEdit: true, role: "owner" as const };

@@ -13,6 +13,8 @@ import { AppManage } from "./app-manage";
 import { aboutState } from "./app-manage-model";
 import { getAppUrl, type LauncherApp } from "./apps";
 import type { PublicRule } from "./member-app-model";
+import { OwnedBy } from "../people/owner-chips";
+import { ownersOf } from "../people/owners";
 
 export type AboutLoad =
   | { kind: "loading" }
@@ -174,9 +176,11 @@ export function AboutContent({
               <PrivateHint className="private-hint-text" />
             )}
             {" · "}
-            {open.managers.length
-              ? `Owned by ${names(open.managers)}`
-              : "Managed by Slice's admins"}
+            {ownersOf(open).length ? (
+              <OwnedBy owners={ownersOf(open)} />
+            ) : (
+              "Managed by Slice's admins"
+            )}
           </p>
           <article className="guide-content">{guide}</article>
           {open.canManage && open.settings && view && (

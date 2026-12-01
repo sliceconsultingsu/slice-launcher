@@ -5,6 +5,7 @@ import type { AppDescriptor } from "../platform/contracts";
 import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
 import { commandSchema, emailSchema, MembershipError, organizationPermissions } from "./contracts";
 import type {
+  AppOwner,
   AppSettings,
   AppView,
   Audit,
@@ -532,6 +533,14 @@ export function memberView(
     const canManage = managesApp(state, me, id);
     const canEdit = editsApp(state, me, id);
     const canOpen = permissions.includes(`app.${id}.open`);
+    // Who owns it, and only to someone who can already see the member directory or is on this
+    // app. Anyone else is told to ask a Slice admin.
+    const owners: AppOwner[] =
+      directory || canOpen || canManage
+        ? state.members
+            .filter((m) => m.status === "active" && settings.managers.includes(m.id))
+            .map((m) => ({ id: m.id, name: m.name || "Member", title: m.title }))
+        : [];
     return {
       id,
       canOpen,
@@ -539,14 +548,8 @@ export function memberView(
       canEdit,
       role: roleOn(state, me, id),
       visibility: settings.visibility,
-      // Names only, and only to someone who can already see the member directory or is on this
-      // app. Anyone else is told to ask a Slice admin.
-      managers:
-        directory || canOpen || canManage
-          ? state.members
-              .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-              .map((m) => m.name || "Member")
-          : [],
+      managers: owners.map((owner) => owner.name),
+      owners,
       ...(canManage ? { settings } : {}),
     };
   };
@@ -557,6 +560,10 @@ export function memberView(
     if (!view.canOpen && !view.canEdit) continue;
     appViews.push({
       ...view,
+      // The owner who started it is marked, so its card can say who built it.
+      owners: view.owners.map((owner) =>
+        owner.id === made.createdBy ? { ...owner, made: true as const } : owner,
+      ),
       member: {
         name: made.name,
         description: made.description,

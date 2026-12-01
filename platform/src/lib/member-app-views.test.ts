@@ -44,6 +44,7 @@ function notes(
     role: managing !== null ? "owner" : "viewer",
     visibility: "private",
     managers: ["Ana Example"],
+    owners: [{ id: "ana", name: "Ana Example", title: "" }],
     ...(managing !== null ? { settings } : {}),
     member: {
       name: "Team notes",
@@ -655,6 +656,7 @@ describe("an app's pop-ups", () => {
       role: null,
       visibility: "public",
       managers: [],
+      owners: [],
       settings: { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
     };
     const tile = {

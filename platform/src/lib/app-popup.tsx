@@ -16,12 +16,11 @@ import type { VisibleApp } from "./app-sections";
 import { getAppUrl } from "./apps";
 import { MemberAppPanel, type MemberAppInfo } from "./member-about-view";
 import { publicRule } from "./member-app-model";
+import { OwnedBy } from "../people/owner-chips";
+import { ownersOf } from "../people/owners";
 
 /** What is known about a member app beyond the membership view: its guide and versions. */
 export type MemberInfoLoad = { kind: "loading" } | { kind: "loaded"; info: MemberAppInfo | null };
-
-const names = (list: string[]) =>
-  new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(list);
 
 // The pop-up's own title is the heading above the guide, so the guide's headings start lower.
 const guideHeadings: Components = { h1: "h3", h2: "h3", h3: "h4", h4: "h5" };
@@ -69,6 +68,7 @@ function Details({
   here: boolean;
 }) {
   const { app } = tile;
+  const owners = ownersOf(told);
   // On the app's own workspace there is nowhere to send the person: they are already in it.
   const href = here ? null : tile.href === undefined ? getAppUrl(app) : tile.href;
   return (
@@ -77,7 +77,7 @@ function Details({
       <p className="about-summary">
         {told.visibility === "public" ? "Public" : <PrivateHint className="private-hint-text" />}
         {" · "}
-        {told.managers.length ? `Owned by ${names(told.managers)}` : "Managed by Slice's admins"}
+        {owners.length ? <OwnedBy owners={owners} /> : "Managed by Slice's admins"}
         {" · "}
         {yourAccess(told)}
       </p>

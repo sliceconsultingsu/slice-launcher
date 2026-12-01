@@ -1,0 +1,94 @@
+// One person's page as a viewer sees it. Kept apart from React so it can be tested directly. It
+// only arranges what the server already told this viewer in their membership view; nothing here
+// decides who may see what.
+import { tilesFor } from "../lib/app-popup-state";
+import { getAppUrl } from "../lib/apps";
+import type { MemberRecord, View } from "../membership/contracts";
+import { aboutRows } from "../membership/overview";
+import { ownersOf } from "./owners";
+
+/** One of a person's apps, as their profile lists it for this viewer. */
+export interface ProfileApp {
+  id: string;
+  name: string;
+  /** Where it opens for the viewer, or null while it cannot be opened. */
+  href: string | null;
+  /** "Public", "Private", or where it stands, such as "Offline". */
+  note: string;
+  /** Whether the person started it. */
+  made: boolean;
+}
+
+export interface Profile {
+  id: string;
+  name: string;
+  /** Their role at the firm, or "". */
+  title: string;
+  /** Whether the viewer is looking at their own profile. */
+  isMe: boolean;
+  /** Set when the viewer manages members or it is their own, and the person is not active. */
+  status?: MemberRecord["status"];
+  /**
+   * Label and value rows beyond the name and role. Empty for most viewers: the email address is
+   * told to the person and to whoever manages members, and what a person said about themselves
+   * (phone, studies, skills) to the person and to Slice admins.
+   */
+  rows: { label: string; value: string }[];
+  /** Whether `rows` holds what only the person and Slice admins are shown. */
+  hasPrivate: boolean;
+  /** The apps they own that the viewer can also see, by name. */
+  apps: ProfileApp[];
+}
+
+const since = (at: string) =>
+  new Date(at).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * One person's profile for this viewer, or null when the viewer was told nothing about them. A
+ * person is known to the viewer when it is the viewer, when the viewer can see the member
+ * directory, or when the person owns an app the viewer is on.
+ */
+export function profileFor(view: View, id: string): Profile | null {
+  const isMe = view.me.id === id;
+  const listed = isMe ? view.me : view.members.find((member) => member.id === id);
+  const owner = view.apps.flatMap((app) => ownersOf(app)).find((item) => item.id === id);
+  const known = listed ?? owner;
+  if (!known) return null;
+  // A full record is the person's own, or what someone who manages members is sent.
+  const record = listed && "email" in listed ? listed : null;
+  // What a person said about themselves reaches only them and Slice admins (memberRecordFor).
+  const hasPrivate = Boolean(record) && (isMe || view.me.owner);
+  const rows = !record
+    ? []
+    : [
+        { label: "Email", value: record.email },
+        { label: "Member since", value: since(record.joinedAt) },
+        ...(hasPrivate
+          ? aboutRows(record).filter((row) => row.label !== "Role" && row.label !== "Email")
+          : []),
+      ];
+  const apps = tilesFor(view).flatMap((tile): ProfileApp[] => {
+    const told = view.apps.find((app) => app.id === tile.app.id);
+    const theirs = told && ownersOf(told).find((item) => item.id === id);
+    if (!theirs) return [];
+    return [
+      {
+        id: tile.app.id,
+        name: tile.app.name,
+        href: tile.href === undefined ? getAppUrl(tile.app) : tile.href,
+        note: tile.unavailable ?? tile.standing ?? (tile.isPrivate ? "Private" : "Public"),
+        made: Boolean(theirs.made),
+      },
+    ];
+  });
+  return {
+    id,
+    name: known.name || "Member",
+    title: known.title,
+    isMe,
+    ...(record && record.status !== "active" ? { status: record.status } : {}),
+    rows,
+    hasPrivate,
+    apps: apps.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
+  };
+}

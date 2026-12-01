@@ -25,6 +25,7 @@ const app = (
   role: "owner",
   visibility: "private",
   managers: ["Ana Example"],
+  owners: [{ id: "ana", name: "Ana Example", title: "" }],
   settings: { id, visibility: "private", managers: ["ana"], editors: [], people: [] },
   member: {
     name: `${id} app`,
@@ -232,6 +233,7 @@ describe("one app for its workspace", () => {
       role: "owner",
       visibility: "public",
       managers: [],
+      owners: [],
       settings: {
         id: "alumni",
         visibility: "public",
@@ -296,6 +298,7 @@ describe("the one message a person gives their AI about an app", () => {
       role: null,
       visibility: "public",
       managers: [],
+      owners: [],
     };
     expect(
       messageFor(view([builtIn]), builtIn, { id: "alumni", name: "Alumni directory" }),

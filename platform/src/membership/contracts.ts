@@ -268,6 +268,18 @@ export interface DirectoryMember {
   title: string;
   levelName: string;
 }
+/**
+ * One of an app's owners, as its card and a person's profile show them. The ID is what a profile's
+ * address is made from; it is told only to someone who is told the owner's name.
+ */
+export interface AppOwner {
+  id: string;
+  name: string;
+  /** Their role at the firm, such as "Project manager", or "". */
+  title: string;
+  /** True when this owner is also the member who started the app. Only on an app a member made. */
+  made?: true;
+}
 /** What one person is told about one app: enough to draw their launcher and the app's page. */
 export interface AppView {
   id: string;
@@ -285,6 +297,8 @@ export interface AppView {
   /** Names of the app's active owners; empty unless the viewer can see the member directory or
    * is on this app. */
   managers: string[];
+  /** The same owners, in the same order and under the same rule, as people. */
+  owners: AppOwner[];
   /** The full settings, only for someone who can manage the app. */
   settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */

@@ -14,6 +14,7 @@ const told = (overrides: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: [],
+  owners: [],
   ...overrides,
 });
 const bar = (view: AppView | null) =>

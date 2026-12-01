@@ -23,6 +23,7 @@ const told = (id: string, extra: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: [],
+  owners: [],
   ...extra,
 });
 const made = (id: string, name: string, extra: Partial<AppView> = {}): AppView =>

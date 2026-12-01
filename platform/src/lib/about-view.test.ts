@@ -62,6 +62,7 @@ function view(told: Partial<AppView>, status: View["me"]["status"] = "active"): 
         role: told.canManage ? "owner" : "viewer",
         visibility: "private",
         managers: ["Max Example"],
+        owners: [{ id: "max", name: "Max Example", title: "" }],
         ...told,
       },
     ],
