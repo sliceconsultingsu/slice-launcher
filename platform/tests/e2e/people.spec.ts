@@ -222,8 +222,8 @@ test("a member sees who owns an app on its card and opens that person's profile"
     const avatar = (await card.locator(".owner-avatar").boundingBox())!;
     expect(Math.round(avatar.width)).toBe(32);
     // It sits in the card's lower right corner, inside the card's padding.
-    expect(within.x + within.width - (avatar.x + avatar.width)).toBeCloseTo(25, 0);
-    expect(within.y + within.height - (avatar.y + avatar.height)).toBeCloseTo(25, 0);
+    expect(within.x + within.width - (avatar.x + avatar.width)).toBeCloseTo(21, 0);
+    expect(within.y + within.height - (avatar.y + avatar.height)).toBeCloseTo(21, 0);
 
     await icon.hover();
     await expect.poll(async () => (await noteBox()).width).toBeGreaterThan(100);

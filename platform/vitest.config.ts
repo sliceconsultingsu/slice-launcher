@@ -21,6 +21,8 @@ export default defineConfig({
         "src/platform/{access,address,dispatch,mcp,mcp-tool}.ts",
         // Member apps: names, the registry, publishing, sign-in across addresses, the front door.
         "src/member-apps/{rules,registry,publish,service,app-sessions,pass-route,front-door,info,cloud,live,uploads,upload-route}.ts",
+        // The app shape: its rules, building a file and building an app.
+        "src/app-shape/{rules,compile,build,page}.ts",
         // oauth.ts is left out: its tests run it inside Miniflare, which V8 here cannot measure.
         "src/ai-connections/{activity,connections,consent,status}.ts",
       ],

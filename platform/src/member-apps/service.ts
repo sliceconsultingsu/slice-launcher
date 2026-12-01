@@ -42,8 +42,11 @@ import {
   readBundle,
   readFile,
   type Bundle,
+  type SentFile,
 } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion, toolsApproved } from "./registry";
+import { isShaped, readShaped, shapedFiles } from "../app-shape/build";
+import { SHAPE } from "../app-shape/rules";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
 
 export { CREATES_PER_DAY };
@@ -142,13 +145,47 @@ export async function refuseUnseen(
   }
 }
 
-/** A version's files as a person meets them: its screens, then its server code if it has any. */
-const listing = (record: VersionRecord) => [
-  ...record.files.map((file) => ({ ...file, text: isText(file.type), server: false })),
-  ...(record.server
-    ? [{ path: SERVER_PATH, type: SERVER_TYPE, size: null, text: true, server: true }]
-    : []),
-];
+/** Where a version's source is kept in the file store: under a key the launcher never serves. */
+const SOURCE_STORE = "__source/";
+
+type Listed = {
+  path: string;
+  type: string;
+  size: number | null;
+  text: boolean;
+  server: boolean;
+  /** Where the file is in the version's store, when that is not its own path. */
+  key?: string;
+};
+/**
+ * A version's files as a person meets them. For an app in the shape that is its source, which
+ * is what they wrote; for any other app, its screens, then its server code if it has any.
+ */
+const listing = (record: VersionRecord): Listed[] =>
+  record.source
+    ? record.source.map((file) => ({
+        ...file,
+        text: isText(file.type),
+        server: false,
+        key: SOURCE_STORE + file.path,
+      }))
+    : [
+        ...record.files.map((file) => ({ ...file, text: isText(file.type), server: false })),
+        ...(record.server
+          ? [{ path: SERVER_PATH, type: SERVER_TYPE, size: null, text: true, server: true }]
+          : []),
+      ];
+
+/** The limits a version is held to: those of an upload if it is already larger than a tool call allows. */
+const limitsFor = (files: readonly { size: number }[] | null) =>
+  limits(
+    files !== null &&
+      Math.max(
+        files.length / MAX_FILES,
+        files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
+        ...files.map((file) => file.size / MAX_FILE_BYTES),
+      ) > 1,
+  );
 
 /** A member's name for the record of who published a version. */
 const nameOf = (state: State, memberId: string) =>
@@ -251,7 +288,10 @@ export class MemberApps {
     value: unknown,
     options: { preview?: boolean; large?: boolean; replaces?: number } = {},
   ) {
-    const bundle = readBundle(value, { server: this.serverEnabled, large: options.large });
+    // An app in the shape is sent as source, and built here before anything is saved.
+    const bundle = shapedFiles(value)
+      ? readShaped(value, limits(options.large === true))
+      : readBundle(value, { server: this.serverEnabled, large: options.large });
     return this.store(identity, id, bundle, {
       preview: options.preview === true,
       replaces: options.replaces,
@@ -341,9 +381,21 @@ export class MemberApps {
       // Set by a save by hand whose version is not all one person's work (see `edit`).
       ...(tools && options.toolsBy ? { toolsBy: options.toolsBy } : {}),
       ...(options.edit ? { edit: options.edit } : {}),
+      ...(bundle.source
+        ? {
+            shape: SHAPE,
+            source: bundle.source.map((file) => ({
+              path: file.path,
+              type: file.type,
+              size: file.body.byteLength,
+            })),
+          }
+        : {}),
     };
     await this.deps.files.put(id, version.store, [
       ...bundle.files,
+      // What the member wrote, for an app in the shape: kept beside what was built from it.
+      ...(bundle.source ?? []).map((file) => ({ ...file, path: SOURCE_STORE + file.path })),
       // Kept with the version for the record, under a key the launcher never serves.
       ...(bundle.server === null
         ? []
@@ -570,11 +622,11 @@ export class MemberApps {
   }
 
   /** One stored file of a version, as it was published. */
-  private async body(record: VersionRecord, file: { path: string; server: boolean }) {
+  private async body(record: VersionRecord, file: { path: string; server: boolean; key?: string }) {
     const stored = await this.deps.files.get(
       record.appId,
       record.store,
-      file.server ? SERVER_STORE : file.path,
+      file.key ?? (file.server ? SERVER_STORE : file.path),
     );
     if (!stored) throw new MembershipError(500, "This version's files could not be read.");
     return new Uint8Array(stored.body);
@@ -649,6 +701,10 @@ export class MemberApps {
           ? `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`
           : "Nothing has been published yet. Start it by hand with a first screen, or ask your AI for a first preview.",
       );
+    // An app in the shape, one being started in it, or one from before the shape being moved to
+    // it: a save that adds an app.json is a save of source, and is built.
+    if (record?.shape || isShaped(parsed.data.add))
+      return this.editShaped(identity, id, state, record, parsed.data);
     if (record?.server && !this.deps.cloud)
       throw new MembershipError(
         409,
@@ -680,14 +736,7 @@ export class MemberApps {
     // A version that came through an upload address may be larger than a tool call allows; it
     // keeps the limits it was published under. Anything else, an app started by hand included,
     // stays within what a member's AI can read back and publish in a tool call.
-    const most = limits(
-      record !== null &&
-        Math.max(
-          record.files.length / MAX_FILES,
-          record.files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
-          ...record.files.map((file) => file.size / MAX_FILE_BYTES),
-        ) > 1,
-    );
+    const most = limitsFor(record ? record.files : null);
     const adding = new Map<string, StoredFile>();
     for (const file of parsed.data.add) {
       if (checkPath(file.path, { server: true }))
@@ -800,6 +849,77 @@ export class MemberApps {
           : undefined,
       },
     );
+  }
+
+  /**
+   * A save by hand of an app in the shape: the changes, additions and removals are made to its
+   * source, and the app is built again from the result. If it does not build, nothing is saved.
+   */
+  private async editShaped(
+    identity: Identity,
+    id: string,
+    state: State,
+    record: VersionRecord | null,
+    change: z.infer<typeof editInput>,
+  ) {
+    const named = (path: string) => `"${path.slice(0, 80)}"`;
+    const listed = record ? listing(record) : [];
+    const source = new Map<string, SentFile>();
+    for (const file of listed) {
+      const body = await this.body(record!, file);
+      source.set(
+        file.path,
+        file.text
+          ? { path: file.path, text: new TextDecoder().decode(body) }
+          : { path: file.path, base64: btoa(String.fromCharCode(...body)) },
+      );
+    }
+    const before = new Map([...source].map(([path, file]) => [path, JSON.stringify(file)]));
+    const removed: string[] = [];
+    for (const path of new Set(change.remove)) {
+      if (!source.delete(path))
+        throw new MembershipError(400, `${named(path)} is not a file in this version.`);
+      removed.push(path);
+    }
+    for (const { path, text } of change.changes) {
+      if (!listed.find((file) => file.path === path)?.text || !source.has(path))
+        throw new MembershipError(
+          400,
+          `${named(path)} is not a text file in this version. Add it as a new file.`,
+        );
+      source.set(path, { path, text });
+    }
+    for (const file of change.add) {
+      const taken = [...source.keys()].find(
+        (path) => path.toLowerCase() === file.path.toLowerCase() && path !== file.path,
+      );
+      if (taken)
+        throw new MembershipError(
+          400,
+          `${named(file.path)} is already here as "${taken}". Use that name to replace it.`,
+        );
+      source.set(file.path, file);
+    }
+    const changed = [...source]
+      .filter(([path, file]) => before.get(path) !== JSON.stringify(file))
+      .map(([path]) => path);
+    if (changed.length + removed.length === 0)
+      throw new MembershipError(400, "Nothing has changed since this version.");
+    const bundle = readShaped({ files: [...source.values()] }, limitsFor(record?.source ?? null));
+    const gone = [...new Set([...(record?.edit?.removed ?? []), ...removed])]
+      .filter((path) => !source.has(path))
+      .sort();
+    return this.store(identity, id, bundle, {
+      preview: true,
+      state,
+      edit: {
+        base: record?.version ?? 0,
+        paths: [...new Set([...(record?.edit?.paths ?? []), ...changed])]
+          .filter((path) => !gone.includes(path))
+          .sort(),
+        ...(gone.length ? { removed: gone } : {}),
+      },
+    });
   }
 
   /**

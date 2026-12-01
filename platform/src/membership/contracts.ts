@@ -272,6 +272,13 @@ export interface VersionRecord {
   powers: { id: string; label: string }[];
   /** `hash` is set for a skill's files, which are stored once under a fingerprint of their bytes. */
   files: { path: string; type: string; size: number; hash?: string }[];
+  /**
+   * Set for a version of an app in the shape (src/app-shape): the shape's number. Its `files` are
+   * what Slice OS built; `source` lists what the member wrote, which is kept beside them and is
+   * what its owners and editors read and change. Missing for an app from before the shape.
+   */
+  shape?: 1;
+  source?: { path: string; type: string; size: number }[];
   /** The tools this version offers to a member's AI. Missing in versions with none. */
   tools?: AppToolDeclaration[];
   /** The fingerprint of `tools`, or null with none. */

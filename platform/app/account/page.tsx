@@ -1,19 +1,12 @@
 import { MembershipWorkspace } from "../../src/membership/workspace";
-import { ConnectionStatus } from "../../src/ai-connections/connection-status";
-import { BrandMark } from "../../src/lib/brand-mark";
+import { SiteHeader } from "../../src/lib/site-header";
 export default function AccountPage() {
   return (
     <div className="workspace-shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="site-header">
-        <BrandMark />
-        <ConnectionStatus />
-        <a className="account-link" href="/">
-          Applications
-        </a>
-      </header>
+      <SiteHeader here="account" />
       <main id="main" className="workspace-main">
         <MembershipWorkspace />
       </main>

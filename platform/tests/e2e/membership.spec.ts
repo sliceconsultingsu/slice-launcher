@@ -167,7 +167,10 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     expect((await memberContext.request.get("/api/membership?view=history")).status()).toBe(403);
     await member.getByRole("button", { name: "Members", exact: true }).click();
     await expect(member.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
-    await expect(member.getByText("Synthetic Member", { exact: true })).toBeVisible();
+    // Their name is also on the account chip in the side bar, so look in the list itself.
+    await expect(
+      member.getByLabel("Organization members").getByText("Synthetic Member", { exact: true }),
+    ).toBeVisible();
     expect(
       (await (await memberContext.request.get("/api/membership")).json()).members.every(
         (entry: Record<string, unknown>) => !("email" in entry),

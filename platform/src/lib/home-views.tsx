@@ -1,10 +1,8 @@
 // The views behind the home page: the launcher for signed-in people, the front page for
 // everyone else, and a placeholder while that is being checked.
-import { AccountNav } from "../membership/account-nav";
 import { SignInCard } from "../membership/sign-in-card";
-import { ConnectionStatus } from "../ai-connections/connection-status";
 import { AppGrid } from "./app-grid";
-import { BrandMark } from "./brand-mark";
+import { SiteHeader } from "./site-header";
 
 export function Footer() {
   return (
@@ -35,9 +33,7 @@ export function Footer() {
 export function Checking() {
   return (
     <>
-      <header className="site-header">
-        <BrandMark />
-      </header>
+      <SiteHeader here="apps" signedIn={false} />
       <main id="main" className="workspace-main" aria-busy="true" />
     </>
   );
@@ -47,9 +43,7 @@ export function Checking() {
 export function FrontPage() {
   return (
     <>
-      <header className="site-header">
-        <BrandMark />
-      </header>
+      <SiteHeader here="apps" signedIn={false} />
       <main id="main" className="workspace-main">
         <section className="front-page" aria-labelledby="front-page-title">
           <h1 id="front-page-title">Slice Consulting</h1>
@@ -63,11 +57,7 @@ export function FrontPage() {
 export function Launcher() {
   return (
     <>
-      <header className="site-header">
-        <BrandMark />
-        <ConnectionStatus />
-        <AccountNav />
-      </header>
+      <SiteHeader here="apps" />
       <main id="main" className="workspace-main">
         <section aria-labelledby="applications-title">
           <h1 id="applications-title">Applications</h1>

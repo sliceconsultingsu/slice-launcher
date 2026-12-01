@@ -7,7 +7,7 @@ export const BRAND_MARK = "/brand/slice-mark.png";
 /** The words, drawn as outlines by scripts/make-logo-words.mjs, so no page loads a font. */
 export const BRAND_WORDS = "/brand/slice-os-words.svg";
 /** Height in pixels of the slice in the header, and in an app's slim bar. */
-export const BRAND_SIZE = { header: 48, bar: 24 } as const;
+export const BRAND_SIZE = { header: 32, bar: 24 } as const;
 /**
  * How the words sit beside the slice, as shares of the slice's height, from
  * scripts/make-logo-words.mjs: their height and width, and how far they start inside the slice

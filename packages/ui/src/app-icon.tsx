@@ -1,4 +1,4 @@
-export type AppIconSize = 20 | 32 | 40 | 48;
+export type AppIconSize = 20 | 32 | 40 | 44 | 48;
 
 export interface AppIconProps {
   /**

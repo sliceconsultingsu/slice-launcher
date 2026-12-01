@@ -6,7 +6,7 @@ A member can also make a **skill**: instructions and material for an AI, with no
 
 Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [the builder's kit](superpowers/specs/2026-11-19-app-builder-kit-design.md). Built-in apps (the alumni directory) are a different thing: they live in this repository under `platform/apps/` and are reviewed like any code. See [adding an app](adding-an-app.md).
 
-**Status on November 24, 2026: apps made of screens are switched on. Server code is not.** There are two switches. The first turns on apps made of screens and needs no purchase; the maintainer [switched it on](#switching-member-apps-on) on November 24, 2026. The second lets an app include [server code and a database of its own](#server-code-and-a-database), needs Cloudflare's Workers for Platforms, and is off. The first member app, `notes`, was made and published on November 24, 2026, by the maintainer, with a command-line script rather than an AI app; see [what that checked and what has not been verified](#what-has-not-been-verified).
+**Status on December 1, 2026: apps made of screens and server code are both switched on.** There are two switches. The first turns on apps made of screens and needs no purchase; the maintainer [switched it on](#switching-member-apps-on) on November 24, 2026. The second lets an app include [server code and a database of its own](#server-code-and-a-database) and needs Cloudflare's Workers for Platforms; it was [switched on](#switching-server-code-on) on December 1, 2026, and checked on the real account that day for one member. What needs a second member has not been checked yet. The first member app, `notes`, was made and published on November 24, 2026, by the maintainer, with a command-line script rather than an AI app; see [what that checked and what has not been verified](#what-has-not-been-verified).
 
 An app's [tools for a member's AI](#tools-for-a-members-ai) were built on November 26, 2026. They depend on server code and are off with it.
 
@@ -91,6 +91,49 @@ Each member app opens at `/build/<id>`, for everyone who can open it, and that p
 
 **What the launcher adds to a page.** One thing: at the end of each page a person opens at the app's address, a script tag for `/__slice/seen.js`, which is the launcher's own. It tells the launcher every 30 seconds that the page is in use, so the person can see their own time in apps on their account ([App use](membership.md#app-use)). It shows nothing, reads nothing from the page and sends no content, and a page loaded by the app's own code is served exactly as published.
 
+## The app shape
+
+A new app is written as source in one shape, and Slice OS builds it ([design](superpowers/specs/2026-12-01-app-shape-design.md), approved December 1, 2026). Stage 1 of four is built: a member's AI, or a person in the code panel, can publish an app in the shape, and it is built and served. An app from before the shape is untouched until someone moves it.
+
+**The parts.** An app says it is in the shape with an `app.json` at the top.
+
+| Part    | Where                          | What it is                                                                                   |
+| ------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
+| About   | `app.json`, `guide.md`         | `{ "shape": 1, "name", "description", "powers"? }`, and how to use the app                   |
+| Screens | `screens/*.tsx`                | One file per screen. `screens/home.tsx` is the first screen; `screens/tasks.tsx` is `/tasks` |
+| Parts   | any other `.ts` or `.tsx` file | Pieces the screens share, in another folder such as `parts/`                                 |
+| Look    | `app.css`                      | The app's own styles, loaded after Slice's look. Optional                                    |
+| Media   | pictures and fonts, `.json`    | Served as they are. The app's icon is `icon.svg` at the top, as for any app                  |
+
+**What Slice OS supplies.** An app does not contain, and cannot send, its `index.html` or its entry (`app.entry.js`): Slice OS writes both. Its screens import React and `@slice/kit` and nothing else. The kit (`platform/src/app-shape/kit/`) is Slice's look as components (`Page`, `Section`, `Button`, `Field`, `Notice`, `Badge`, `Rows` and `Row`, `Link`) and four hooks and helpers: `useMe()` for who is signed in, `useStored()` for something kept in this browser only, and `useScreen()` and `go()` for moving between screens.
+
+**The build.** When a version is published or saved by hand, Slice OS removes the type annotations from each file of code, turns its markup into plain JavaScript, and reads the result's imports. An import of anything but the app's own files (by their whole name, ending included), `react` and `@slice/kit` is refused with the file and the line; so is a mistake in the code. Types are removed, not checked. A build either works or saves nothing. It runs inside Slice OS, in `platform/src/app-shape/`; there is no build service.
+
+**What is kept and served.** A version keeps two things: what was built, which is what people are served, and the source, under a key the launcher never serves, which is what the code panel and `slice_app_files` show and what a save by hand changes. The built files are each file of code at its own path, served as JavaScript, plus the page and the entry.
+
+**Screens have real addresses.** For an app in the shape, opening `/tasks` answers the app's page, which shows `screens/tasks.tsx`, both at the app's own address and in the frame under the app's bar, where a reload has to find the screen the person was on. An address that is not a screen answers 404, and a file's address still serves the file.
+
+**React and the kit** are three files (`react.js`, `kit.js`, `kit.css`) built by `pnpm kit:build` into `platform/public/slice-kit/1/` and committed; `pnpm lint` fails if they are stale. The launcher answers them at every app's own address under `/__slice/kit/1/`, to someone who may open that app, so an app still loads nothing from anywhere else and the browser rules are unchanged. One file holds all of React, so an app and the kit can never have two copies.
+
+**Moving an app to the shape.** One save by hand that removes its old files and adds its source, or one publish of its source by its owner's AI. It is saved as a preview, so what people have stays until it is made live.
+
+**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3); an app in the shape cannot save data on Slice OS or offer tools to an AI (stage 4; server code has been on since December 1, 2026, so nothing else is in its way). Until then an app that needs either is built the older way.
+
+Pictures: [the starter, built and running](images/app-shape/README.md).
+
+## A built-in app that has moved
+
+An app that was built into Slice OS can be rebuilt as a member app, so that it runs as its own Worker with its own database, apart from Slice OS and from every other app. When it has moved, the `MOVED_APPS` setting in `platform/wrangler.jsonc` names it and the app that replaced it, as `old:new` pairs with commas between. From then on Slice OS no longer serves the built-in copy:
+
+- Every address under `/apps/<old>` leads to the new app, under its bar (`/build/<new>`), and `/about/<old>` leads to the new app's page.
+- Its API (`/api/apps/<old>/…`) answers 404, so nothing can change its old records.
+- Its tools are no longer offered to anyone's AI. The new app offers its own, under its own name, once a Slice admin has approved them.
+- Nobody is told about it, so it has no card in Slice OS.
+
+A pair that is not two plain app IDs is ignored, so a mistake in the setting redirects nobody. Removing the pair brings the built-in app back at the next release. Its code and its tables stay until they are removed in changes of their own.
+
+**The Alumni directory moved on December 1, 2026**, to the member app `alumni-directory`. Its server code and screens were carried over from `platform/apps/alumni`, and its records were copied table by table from Slice OS's database into the app's own, with every row compared. The built-in copy was closed to everyone but Slice's admins before the copy was made. Its confirmation emails did not move: a member app cannot send email.
+
 ## Server code and a database
 
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. Slice OS still answers everything else from the app's files.
@@ -168,6 +211,8 @@ A page can always send its viewer to another address, and a browser policy canno
 
 ## Where things are
 
+For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, and the kit in `kit/`), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
+
 | What                                  | Where                                                                                                              |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Rules for IDs, limits                 | `platform/src/member-apps/rules.ts`, `publish.ts`                                                                  |
@@ -207,7 +252,7 @@ The switch is for everyone at once. While it is on, every active member with a c
 
 After the steps above, and only once Workers for Platforms is bought on the Cloudflare account ($25 a month at the time of writing):
 
-**Where this stands on December 1, 2026.** Workers for Platforms was bought that day. Steps 1, 2 and 4 are done: the namespace `slice-apps` exists, the outbound Worker `slice-apps-outbound` is deployed, and the namespace is bound in `platform/wrangler.jsonc`. Step 3 (the two secrets) and the checks in steps 5 and 6 are not, so server code is still off and a publish with `worker.js` is still refused.
+**Done on December 1, 2026.** Workers for Platforms was bought that day, and steps 1 to 4 were carried out: the namespace `slice-apps` exists, the outbound Worker `slice-apps-outbound` is deployed, both secrets are stored (the maintainer stored the token himself), and the namespace is bound in `platform/wrangler.jsonc`. Steps 5 and 6 were run as far as one member can run them; see [what has not been verified](#what-has-not-been-verified).
 
 1. **Create the dispatch namespace:** `pnpm --filter @slice/launcher exec wrangler dispatch-namespace create slice-apps`.
 2. **Deploy the outbound Worker:** `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. It refuses every request and holds nothing.
@@ -227,7 +272,20 @@ Without all of the binding and both secrets, a publish that includes `worker.js`
 
 ## What has not been verified
 
-Everything above is tested against a local Worker, a local database and a browser with made-up people. Server code is tested only up to the edge of Cloudflare: the upload request, the request the code receives and the answer the browser gets. An app's tools are tested the same way, with a stand-in for the app's code, including in Cloudflare's local runtime; no real app has offered a tool, no real AI app has listed or called one, and no real model's response to Slice OS's sentence about results has been measured. That Cloudflare runs the code with only its own database, and that the outbound Worker sees every outside call, come from Cloudflare's documentation. Checked on November 24, 2026, when member apps were switched on: the zone's certificate covers `*.sliceos.app`, and a name under Slice OS's host reaches Cloudflare.
+**Server code, checked against production on December 1, 2026**, with a throwaway app (ID `server-check`) published as a preview by the maintainer's command-line connection. Its `worker.js` tried each of these and reported the result on its page, opened signed in as the maintainer:
+
+- A call to an outside address was answered 403 by the outbound Worker, not by the outside.
+- No cookie reached the code.
+- `X-Slice-Manager` and `X-Slice-Member-Id` sent by the page with made-up values were replaced before the code saw them.
+- The only thing the code could reach was `DB`.
+- It created a table in its own database, wrote a row and read it back. Cloudflare then listed one script in the namespace and one new database, `slice-app-server-check`.
+- Its one tool was offered to the person who published it and answered through Slice OS; input the tool did not declare was refused before the call; and the tool's address answered 404 to the app's own page, opened or posted to.
+
+Not checked, because each needs a second member: that one member can read a row another wrote; that a second member's AI is not offered a tool until a Slice admin approves it, and loses it when the tool's words change; and that one app cannot reach another app's database (the first check above shows there is nothing in reach but its own).
+
+A second app with server code, the Alumni directory rebuilt as a member app (ID `alumni-directory`), was published as a preview the same day with nine tools and a 173 KB `worker.js`, and its screens, API and three of its tools answered for the maintainer.
+
+Everything else above is tested against a local Worker, a local database and a browser with made-up people. Server code is tested only up to the edge of Cloudflare: the upload request, the request the code receives and the answer the browser gets. An app's tools are tested the same way, with a stand-in for the app's code, including in Cloudflare's local runtime; no real app has offered a tool, no real AI app has listed or called one, and no real model's response to Slice OS's sentence about results has been measured. That Cloudflare runs the code with only its own database, and that the outbound Worker sees every outside call, come from Cloudflare's documentation. Checked on November 24, 2026, when member apps were switched on: the zone's certificate covers `*.sliceos.app`, and a name under Slice OS's host reaches Cloudflare.
 
 Checked against production on November 24, 2026, with the first member app (ID `notes`, at `https://notes.sliceos.app`, made by the maintainer):
 

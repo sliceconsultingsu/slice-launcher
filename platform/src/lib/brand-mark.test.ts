@@ -52,8 +52,8 @@ describe("the Slice OS logo", () => {
   });
 
   it("is smaller in the slim bar over an app, and keeps its proportions", () => {
-    expect(render()).toContain(`width="44" height="${BRAND_SIZE.header}"`);
-    expect(render()).toContain('width="94" height="15"');
+    expect(render()).toContain(`width="29" height="${BRAND_SIZE.header}"`);
+    expect(render()).toContain('width="63" height="10"');
     const compact = render(true);
     expect(compact).toContain('class="brand brand-compact"');
     expect(compact).toContain(`width="22" height="${BRAND_SIZE.bar}"`);

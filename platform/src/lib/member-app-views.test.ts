@@ -118,7 +118,8 @@ describe("the launcher grid with apps members made", () => {
       }),
     );
 
-  const count = (title: string, n: number) => `${title} <span class="app-tab-count">${n}</span>`;
+  const count = (title: string, n: number) =>
+    `${title}</span> <span class="app-tab-count">${n}</span>`;
 
   it("shows one someone shared under Shared with you, opening under its bar", () => {
     const html = grid([notes({}, null)]);

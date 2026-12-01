@@ -18,6 +18,8 @@ type MemberAppsEnv = {
   LAUNCHER_ORIGIN?: string;
   /** The launcher's file store. Bound when member apps are switched on. */
   APP_FILES?: KVNamespace;
+  /** The launcher's own static files, where the kit for apps in the shape is kept. */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
   MEMBERSHIP_DB: D1Database;
   /**
    * Server code for member apps: the dispatch namespace their Workers live in, and the two
@@ -122,6 +124,17 @@ export function memberAppRequest(
     version: (id, version) => repository.version(id, version),
     files,
     origin: launcherOrigin(request, source),
+    // React, the kit and Slice's look are static files of the launcher (public/slice-kit/1).
+    kit: async (name) => {
+      const answer = await source.ASSETS?.fetch(
+        new Request(`${launcherOrigin(request, source)}/slice-kit/1/${name}`),
+      );
+      if (!answer?.ok) return null;
+      return {
+        body: await answer.arrayBuffer(),
+        type: name.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8",
+      };
+    },
     usage: {
       open: (memberId, id) => recordOpen(source.MEMBERSHIP_DB, memberId, id),
       seen: (memberId, id) => recordSeen(source.MEMBERSHIP_DB, memberId, id),

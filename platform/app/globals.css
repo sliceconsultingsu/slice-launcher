@@ -3,20 +3,46 @@
 
 :root {
   color-scheme: light;
-  --ink: #292c30;
-  --muted: #666962;
-  --accent: #a4461c;
-  --accent-hover: #853915;
-  --line: #e5e4df;
-  --surface: #fffefb;
-  --selected: #f3efe7;
+  --ink: #16171a;
+  --muted: #62656d;
+  /* For links and the focus outline only. A main button is filled with the ink colour. */
+  --accent: #b3410b;
+  --accent-hover: #8f3608;
+  --line: #e8e8ec;
+  --surface: #ffffff;
+  --selected: #f1f2f4;
+  /* The bar down the side of a page, and the border of a field. */
+  --side: #fafafa;
+  --field-line: #d9dae0;
+  /* Text one step quieter than the ink (an item in a list of places to go), a small label over
+     a group, and a row or button while it is being pressed. */
+  --ink-soft: #3c3f46;
+  --label: #70737b;
+  --pressed: #e9eaee;
+  /* The faint shadow under a card. */
+  --card-shadow: 0 1px 2px rgba(16, 18, 24, 0.04);
+  /* How tall a button or a field is. Taller where a finger, not a pointer, presses it. */
+  --control: 38px;
   /* The space between the window's edge and a page's content: small, so a page uses the width
      of whatever screen it is on. */
   --gutter: clamp(20px, 3vw, 48px);
-  background: #faf9f6;
+  background: #ffffff;
   color: var(--ink);
-  font-family: "Avenir Next", Avenir, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
   font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
 }
 * {
   box-sizing: border-box;
@@ -33,13 +59,21 @@ a:focus-visible {
   border-radius: 4px;
 }
 ::selection {
-  background: #ffd8b7;
+  background: #ffe1cc;
   color: var(--ink);
 }
+/* A page: a bar down the left side, then the page itself and its footer beside it. */
 .workspace-shell {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
+}
+/* With the bar: it down the left side, the page and its footer beside it. A page without it (an
+   app's own pages, an app's workspace, the front page for someone signed out) is one column. */
+.workspace-shell:has(> .site-header:not(.site-header-plain)) {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
 }
 .skip-link {
   position: absolute;
@@ -52,13 +86,102 @@ a:focus-visible {
 .skip-link:focus {
   top: 16px;
 }
+/* The bar (src/lib/site-header.tsx): the logo, where a person can go, and at its foot their AI
+   connection and their account. It stays put while the page beside it scrolls. */
 .site-header {
-  min-height: 88px;
-  margin: 0 var(--gutter);
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 12px;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.site-header-plain {
+  position: static;
+  height: auto;
+  min-height: 72px;
+  flex-direction: row;
+  align-items: center;
+  padding: 0 var(--gutter);
+  background: none;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+.site-header .brand {
+  padding: 4px 8px;
+}
+.site-header-plain .brand {
+  padding: 0;
+}
+.site-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.site-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Someone with no apps has no tabs, so there is nothing to put under the heading. */
+.site-nav-group:has(> #side-slot:empty) {
+  display: none;
+}
+.site-nav-label {
+  margin: 0;
+  padding: 0 10px 6px;
+  color: var(--label);
+  font-size: 11px;
+  font-weight: 600;
+}
+.site-nav-link {
   display: flex;
   align-items: center;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  min-height: var(--control);
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.site-nav-link:hover,
+.site-nav-link[aria-current] {
+  background: var(--selected);
+  color: var(--ink);
+}
+.site-nav-link[aria-current] {
+  font-weight: 600;
+}
+.site-nav-link:active,
+.app-tabs button:active,
+.account-tabs button:active,
+.account-tabs a:active,
+.secondary-button:active:not(:disabled) {
+  background: var(--pressed);
+}
+.primary-button:active:not(:disabled) {
+  background: #000000;
+}
+.site-nav-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.site-nav-icon {
+  flex: none;
+  opacity: 0.8;
+}
+.site-nav-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 /* The Slice OS logo (src/lib/brand-mark.tsx): the orange slice, then the name. The image carries
    its size; the compact one sits in the slim bar over an app. */
@@ -67,7 +190,7 @@ a:focus-visible {
   align-items: center;
   flex-shrink: 0;
   /* The slice's height. The two pictures are sized from it, so they keep their fit at any size. */
-  font-size: 48px;
+  font-size: 32px;
   line-height: 0;
 }
 .brand-compact {
@@ -87,23 +210,29 @@ a:focus-visible {
 .header-divider {
   height: 28px;
   width: 1px;
-  background: #dbdad5;
+  background: #e4e5ea;
 }
 .workspace-label {
   color: var(--muted);
   font-size: 13px;
 }
 .workspace-main {
-  margin: 0 var(--gutter);
-  padding: 40px 0 56px;
+  grid-column: 2;
+  min-width: 0;
+  padding: 28px var(--gutter) 48px;
   flex: 1;
 }
+/* A Slice OS page is set a size smaller than an app's own pages, which keep the browser's. */
+.site-header ~ .workspace-main {
+  font-size: 14px;
+  line-height: 1.5;
+}
 h1 {
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1.25;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  margin: 0 0 24px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  margin: 0 0 20px;
 }
 .empty-catalog {
   min-height: 280px;
@@ -113,8 +242,8 @@ h1 {
   justify-content: center;
   text-align: center;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #fffefb;
+  border-radius: 12px;
+  background: #ffffff;
   padding: 32px 24px;
 }
 .empty-icon {
@@ -123,10 +252,10 @@ h1 {
   justify-content: center;
   width: 52px;
   height: 52px;
-  border: 1px solid #e7e4dc;
-  border-radius: 14px;
+  border: 1px solid #e4e5ea;
+  border-radius: 12px;
   color: var(--muted);
-  background: #f8f7f2;
+  background: #f6f7f9;
   margin-bottom: 20px;
 }
 .empty-catalog h2 {
@@ -145,8 +274,9 @@ h1 {
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
+  grid-column: 2;
   margin: 0 var(--gutter);
-  padding: 24px 0;
+  padding: 20px 0;
   border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--muted);
@@ -168,18 +298,14 @@ h1 {
   color: var(--accent);
 }
 @media (max-width: 650px) {
-  .site-header {
-    min-height: 76px;
-    gap: 16px;
-  }
   .workspace-label {
     font-size: 12px;
   }
   .workspace-main {
-    padding: 32px 0 40px;
+    padding: 22px var(--gutter) 36px;
   }
   h1 {
-    font-size: 25px;
+    font-size: 22px;
   }
   .empty-catalog {
     min-height: 240px;
@@ -191,12 +317,19 @@ h1 {
 }
 
 .account-nav {
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--selected);
   font-size: 13px;
-  max-width: 35%;
+  font-weight: 600;
+  text-decoration: none;
+}
+.account-nav:hover {
+  background: var(--pressed);
 }
 .account-nav > span:last-child {
   overflow: hidden;
@@ -206,38 +339,46 @@ h1 {
 
 /* AI connection status in the top bar (src/ai-connections/connection-status.tsx). */
 .connection-status {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  max-width: 40%;
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
+  background: var(--surface);
   font-size: 13px;
   color: var(--ink);
   text-decoration: none;
 }
 .connection-status:hover {
-  border-color: var(--accent);
+  border-color: var(--field-line);
+  background: var(--selected);
 }
 .connection-status:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.connection-status + .account-nav {
-  margin-left: 0;
+/* At the foot of the side bar there is room for two lines: what it is, then which one. */
+.site-nav-foot .connection-status {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.site-nav-foot .connection-detail {
+  flex-basis: 100%;
+  font-size: 12px;
 }
 .connection-dot {
   width: 8px;
   height: 8px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #8a8d86;
+  background: #9a9da6;
 }
 .connection-status[data-kind="active"] .connection-dot {
-  background: #2f7d4f;
+  background: #1fa971;
 }
 .connection-status[data-kind="ending"] .connection-dot {
   background: var(--accent);
@@ -256,28 +397,78 @@ h1 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@media (max-width: 640px) {
-  .site-header:has(.connection-status) {
-    flex-wrap: wrap;
-    padding-block: 12px;
+/* On a narrow screen the bar lies across the top: the logo and the account on one line, and the
+   places to go in a row under them that scrolls sideways. */
+@media (max-width: 800px) {
+  .workspace-shell:has(> .site-header:not(.site-header-plain)) {
+    display: flex;
+    flex-direction: column;
   }
-  .site-header > .connection-status {
-    order: 1;
+  .site-header {
+    position: static;
+    height: auto;
+    overflow: visible;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px var(--gutter);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .site-nav {
+    order: 3;
     flex: 0 0 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 2px;
+  }
+  .site-nav-group {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+  }
+  .site-nav-label {
+    display: none;
+  }
+  .site-nav-link {
+    flex: none;
+    white-space: nowrap;
+  }
+  .site-header .app-tabs {
+    flex-direction: row;
+    overflow: visible;
+    padding: 0;
     margin: 0;
   }
-  .site-header > .connection-status + a,
-  .site-header > .connection-status + .account-nav {
-    margin-left: auto;
+  .site-nav-foot {
+    margin: 0 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
   }
-  .site-header > .connection-status .connection-detail {
-    display: inline;
+  .site-nav-foot .connection-status {
+    flex-wrap: nowrap;
+    border-radius: 999px;
+    padding: 6px 10px;
   }
-  .connection-status {
-    max-width: none;
-  }
-  .connection-detail {
+  .site-nav-foot .connection-detail {
     display: none;
+  }
+  /* Only the picture is shown; the name is still there for a screen reader. */
+  .site-nav-foot .account-nav > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .site-nav-foot .account-nav {
+    padding: 4px;
+    background: none;
   }
 }
 .member-avatar,
@@ -288,8 +479,8 @@ h1 {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: #f0e7dc;
-  color: #713f27;
+  background: #eceef2;
+  color: var(--ink-soft);
   border-radius: 50%;
   width: 34px;
   height: 34px;
@@ -322,7 +513,7 @@ h1 {
   display: none;
 }
 .photo-picker-status[data-failed] {
-  color: #8a2c0d;
+  color: #a3311f;
 }
 /* A person's picture fills their icon in place of the letter. */
 .member-avatar img,
@@ -351,10 +542,11 @@ h1 {
   margin: 0;
 }
 .account-card {
-  background: #fffefb;
+  background: #ffffff;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 28px;
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+  padding: 20px;
   min-width: 0;
 }
 .account-card h1 {
@@ -365,7 +557,8 @@ h1 {
 }
 .account-card h2 {
   font-weight: 600;
-  font-size: 19px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
   margin: 0 0 12px;
 }
 .account-card p {
@@ -373,29 +566,33 @@ h1 {
 }
 .account-tabs {
   display: flex;
-  gap: 26px;
-  border-bottom: 1px solid var(--line);
-  margin: 0 0 28px;
+  gap: 4px;
+  margin: 0 0 24px;
+  padding: 3px;
   overflow-x: auto;
 }
 .account-tabs button,
 .account-tabs a {
-  padding: 0 0 15px;
-  color: var(--muted);
-  border-bottom: 2px solid transparent;
-  font-size: 14px;
-  white-space: nowrap;
-}
-/* A link between pages (Applications, Build) is a tab too; give it the height of a control. */
-.account-tabs a {
   display: inline-flex;
-  align-items: flex-end;
-  min-height: 44px;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
 }
+.account-tabs button:hover,
+.account-tabs a:hover {
+  background: var(--selected);
+  color: var(--ink);
+}
+/* The current tab is a filled chip. No coloured line marks it. */
 .account-tabs button[aria-current],
 .account-tabs a[aria-current] {
-  border-color: var(--accent);
+  background: var(--selected);
   color: var(--ink);
   font-weight: 600;
 }
@@ -415,8 +612,8 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .primary-button,
 .secondary-button {
@@ -426,21 +623,25 @@ summary:focus-visible {
   border-radius: 8px;
   font-size: 13px;
   font-weight: 600;
-  padding: 11px 17px;
-  min-height: 42px;
+  padding: 0 15px;
+  min-height: var(--control);
   text-decoration: none;
 }
 .primary-button {
   color: white;
-  background: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--ink);
+  border: 1px solid var(--ink);
 }
 .primary-button:hover:not(:disabled) {
-  background: #853915;
+  background: #2c2e34;
+  border-color: #2c2e34;
+}
+.secondary-button:hover:not(:disabled) {
+  background: var(--selected);
 }
 .secondary-button {
-  border: 1px solid #d4d3cc;
-  background: #fffefb;
+  border: 1px solid var(--field-line);
+  background: #ffffff;
   color: var(--ink);
 }
 .danger-button {
@@ -450,7 +651,7 @@ summary:focus-visible {
 .remove-member {
   margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid #e3e2da;
+  border-top: 1px solid #e4e5ea;
 }
 .remove-member-actions {
   display: flex;
@@ -464,31 +665,31 @@ summary:focus-visible {
   text-underline-offset: 3px;
 }
 .notice {
-  border: 1px solid #ddd9c9;
-  background: #f6f3e9;
-  border-radius: 9px;
+  border: 1px solid #e2e4ea;
+  background: #f6f7f9;
+  border-radius: 10px;
   padding: 14px 18px;
   margin: 0 0 20px;
   font-size: 14px;
   line-height: 1.6;
 }
 .error-notice {
-  background: #fff0ea;
-  border-color: #e9baa6;
+  background: #fff3f0;
+  border-color: #f1c3b6;
 }
 /* A person's overview: a row of numbers, then what they said about themselves, the apps they
    run and what they did lately, side by side where there is room. */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 12px;
   margin: 0 0 24px;
 }
 .stat-tile {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 20px 24px;
+  padding: 16px;
 }
 .stat-tile dt {
   font-size: 13px;
@@ -496,9 +697,9 @@ summary:focus-visible {
 }
 .stat-tile dd {
   margin: 0;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   line-height: 1.25;
 }
 .overview-grid,
@@ -585,10 +786,10 @@ summary:focus-visible {
 }
 .roster-semester select {
   background: white;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
-  padding: 11px 12px;
-  min-height: 44px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: var(--control);
   font-size: 14px;
 }
 .roster-row-end {
@@ -679,14 +880,14 @@ summary:focus-visible {
 .search-label input {
   width: 100%;
   background: white;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
-  padding: 11px 12px;
-  min-height: 44px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: var(--control);
   font-size: 14px;
 }
 .form-stack input[readonly] {
-  background: #f5f4f0;
+  background: #f6f7f9;
   color: var(--muted);
 }
 .form-stack h3,
@@ -726,27 +927,27 @@ summary:focus-visible {
 }
 .status-badge {
   display: inline-block;
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 3px 9px;
+  font-size: 11.5px;
   font-weight: 500;
-  border-radius: 6px;
-  background: #eeeee8;
-  color: #55594e;
+  border-radius: 999px;
+  background: #eff0f3;
+  color: #50535b;
   text-transform: capitalize;
   white-space: nowrap;
 }
 .status-active {
-  background: #e8efe5;
-  color: #3c573b;
+  background: #e6f5ee;
+  color: #126b47;
 }
 .status-pending,
 .status-invited {
-  background: #f5ebd9;
-  color: #735124;
+  background: #fff3dd;
+  color: #7a5200;
 }
 .status-suspended {
-  background: #f6e6e1;
-  color: #914833;
+  background: #fdecea;
+  color: #a3311f;
 }
 .section-toolbar {
   display: flex;
@@ -782,7 +983,7 @@ summary:focus-visible {
 }
 button.member-row:hover,
 .member-row[aria-pressed="true"] {
-  background: #f3efe7;
+  background: #f1f2f4;
 }
 .member-copy {
   display: flex;
@@ -862,7 +1063,7 @@ button.member-row:hover,
 .activity-list pre {
   overflow: auto;
   max-height: 320px;
-  background: #f5f4ef;
+  background: #f6f7f9;
   padding: 16px;
   margin-top: 12px;
 }
@@ -977,7 +1178,7 @@ button.member-row:hover,
   width: 100%;
   min-width: 0;
   padding: 12px;
-  border: 1px solid #cfcec6;
+  border: 1px solid var(--field-line);
   border-radius: 8px;
   background: white;
   color: var(--ink);
@@ -1132,7 +1333,7 @@ button.member-row:hover,
 .guide-content pre {
   overflow-x: auto;
   background: var(--selected);
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 14px 16px;
 }
 .guide-content pre code {
@@ -1316,10 +1517,10 @@ button.member-row:hover,
 .manage-add select {
   width: 100%;
   background: white;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
-  padding: 11px 12px;
-  min-height: 44px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: var(--control);
   font-size: 14px;
 }
 /* An app's History (src/lib/app-history.tsx): its versions as rows, each with when and by whom
@@ -1345,8 +1546,8 @@ button.member-row:hover,
 /* A named person's role, chosen in their row: the same control as the select that adds them. */
 .manage-role select {
   background: white;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   padding: 0 12px;
   min-height: 44px;
   font-size: 14px;
@@ -1465,7 +1666,7 @@ button.member-row:hover,
   overflow-x: auto;
   margin: 0;
   background: var(--selected);
-  border-radius: 9px;
+  border-radius: 10px;
   padding: 14px 16px;
   font-size: 13px;
 }
@@ -1668,8 +1869,8 @@ button.member-row:hover,
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   background: white;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -1711,8 +1912,8 @@ button.member-row:hover,
 .skill-writing-fields select {
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   background: white;
   font-size: 14px;
 }
@@ -1778,8 +1979,8 @@ button.member-row:hover,
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   background: white;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -1805,8 +2006,8 @@ button.member-row:hover,
   width: 100%;
   min-height: 160px;
   padding: 12px;
-  border: 1px solid #cfcec6;
-  border-radius: 7px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
   background: white;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
@@ -1865,11 +2066,12 @@ button.member-row:hover,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
-  padding: 0 12px;
+  min-height: var(--control);
+  padding: 0 10px;
   border-radius: 8px;
-  color: var(--muted);
-  font-size: 14px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
 }
@@ -1882,8 +2084,22 @@ button.member-row:hover,
   font-weight: 600;
 }
 .app-tabs button:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+/* With the tabs in the page's side bar, the tiles have the whole width. */
+.app-browser-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.site-header .app-tabs {
+  position: static;
+  gap: 2px;
+}
+.app-tab-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 .app-tab-count {
   font-size: 12px;
@@ -2225,7 +2441,6 @@ button.member-row:hover,
 }
 .app-toolbar .secondary-button {
   gap: 8px;
-  min-height: 44px;
 }
 @media (max-width: 440px) {
   .app-toolbar .new-menu {
@@ -2246,7 +2461,7 @@ button.member-row:hover,
   max-height: calc(100dvh - 48px);
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
   overflow: auto;
@@ -2366,8 +2581,8 @@ button.member-row:hover,
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-  border-radius: 9px;
-  background: #f6f3e9;
+  border-radius: 10px;
+  background: #f6f7f9;
   color: var(--ink);
   font-size: 13px;
   font-weight: 400;
@@ -2383,7 +2598,7 @@ button.member-row:hover,
   max-width: 220px;
   height: auto;
   padding: 8px 12px;
-  border: 1px solid #ddd9c9;
+  border: 1px solid #e2e4ea;
   overflow: visible;
   clip-path: none;
   white-space: normal;
@@ -2528,8 +2743,8 @@ button.member-row:hover,
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-  border-radius: 9px;
-  background: #f6f3e9;
+  border-radius: 10px;
+  background: #f6f7f9;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.4;
@@ -2544,7 +2759,7 @@ button.member-row:hover,
   max-width: 220px;
   height: auto;
   padding: 10px 12px;
-  border: 1px solid #ddd9c9;
+  border: 1px solid #e2e4ea;
   overflow: visible;
   clip-path: none;
   white-space: normal;

@@ -311,6 +311,20 @@ describe("what each person is told about an app", () => {
     expect(alumni(s, "ana").owners.map((owner) => owner.id)).toEqual([ids.max]);
   });
 
+  it("tells nobody about a built-in app that has moved to a member app", () => {
+    const { state } = organization();
+    const before = memberView(state, "owner-sub").apps.map((app) => app.id);
+    expect(before).toContain("alumni");
+    const moved = new Map([["alumni", "alumni-directory"]]);
+    const after = memberView(state, "owner-sub", { moved }).apps.map((app) => app.id);
+    expect(after).not.toContain("alumni");
+    // Nothing else is hidden, and with nothing moved the view is as it was.
+    expect(after).toEqual(before.filter((id) => id !== "alumni"));
+    expect(memberView(state, "owner-sub", { moved: new Map() }).apps.map((app) => app.id)).toEqual(
+      before,
+    );
+  });
+
   it("offers organization permissions only to the level and member editors", () => {
     const { state } = organization();
     expect(memberView(state, "owner-sub").catalog.map((p) => p.id)).toEqual([
