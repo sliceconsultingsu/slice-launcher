@@ -189,38 +189,78 @@ describe("the launcher grid", () => {
     expect(render({ kind: "ready", apps: [] })).toContain("No apps have been shared with you yet.");
   });
 
-  it("offers a plus button for a new app, beside the search and when there are no apps", () => {
-    const plus = 'type="button" aria-label="New app" title="New app">';
+  it("offers a plus button, beside the search and when there are no apps", () => {
+    const plus = 'aria-label="New app or skill" title="New app or skill"';
     const onNew = () => {};
     const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
     const some = render({ kind: "ready", apps: tiles, canMake: true }, { onNew });
     expect(some).toContain(plus);
+    expect(some).toContain('aria-expanded="false"');
     // It starts the app where the person is; it is not a link to another page.
     expect(some).not.toContain('href="/build"');
     const empty = render({ kind: "ready", apps: [], canMake: true }, { onNew });
     expect(empty).toContain("No apps have been shared with you yet.");
     expect(empty).toContain("Use the plus button to make one.");
     expect(empty).toContain(plus);
-    // A page that cannot start an app does not offer to.
-    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("New app");
+    // A page that cannot start anything does not offer to.
+    expect(render({ kind: "ready", apps: [], canMake: true })).not.toContain("New app or skill");
   });
 
-  it("says a new app is being started, and holds the button until it is", () => {
-    const html = render(
+  it("asks which kind when the plus button is pressed: an app or a skill", () => {
+    const closed = render({ kind: "ready", apps: [], canMake: true }, { onNew: () => {} });
+    expect(closed).not.toContain("New skill");
+    const open = render(
       { kind: "ready", apps: [], canMake: true },
-      { onNew: () => {}, starting: true },
+      { onNew: () => {}, startingNewOpen: true },
     );
-    expect(html).toContain('title="New app" disabled="">');
-    expect(html).toContain('<p role="status">Starting a new app…</p>');
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).toContain("New app</strong><span>Something people open and use.</span>");
+    expect(open).toContain("New skill</strong><span>Instructions and material for an AI.</span>");
   });
 
-  it("says why a new app could not be started, where a screen reader hears it", () => {
+  it("says what is being started, and holds the button until it is", () => {
+    const starting = (kind: "app" | "skill") =>
+      render({ kind: "ready", apps: [], canMake: true }, { onNew: () => {}, starting: kind });
+    expect(starting("app")).toContain('title="New app or skill" disabled="">');
+    expect(starting("app")).toContain('<p role="status">Starting a new app…</p>');
+    expect(starting("skill")).toContain('<p role="status">Starting a new skill…</p>');
+  });
+
+  it("says why nothing could be started, where a screen reader hears it", () => {
     const html = render(
       { kind: "ready", apps: [], canMake: true },
       { onNew: () => {}, problem: "You have 5 apps, the most one member can have." },
     );
     expect(html).toContain('role="alert">You have 5 apps, the most one member can have.</p>');
-    expect(html).not.toContain("Starting a new app");
+    expect(html).not.toContain("Starting a new");
+  });
+
+  it("gives skills a tab that says when it is empty and what a search of it found", () => {
+    const tiles = [
+      ...visibleApps(catalog, [told("alumni", { canOpen: true })]),
+      {
+        app: { ...app("slides"), name: "Slice slides" },
+        isPrivate: true,
+        canManage: false,
+        sections: ["skills" as const],
+        href: "/skills/slides",
+        standing: "Shared with you",
+      },
+    ];
+    const state = { kind: "ready" as const, apps: tiles, canMake: true };
+    const skills = render(state, { startingTab: "skills" });
+    expect(skills).toContain('href="/skills/slides"');
+    expect(skills).toContain("Slice slides");
+    expect(skills).not.toContain("alumni app");
+    expect(render(state)).not.toContain("Slice slides");
+    expect(render(state, { startingTab: "skills", startingQuery: "zzz" })).toContain(
+      "No skills match “zzz” in Skills. Try another word.",
+    );
+    const none = { kind: "ready" as const, apps: tiles.slice(0, 1), canMake: true };
+    expect(render(none, { startingTab: "skills", onNew: () => {} })).toContain(
+      "No skills yet. Use the plus button to make one.",
+    );
+    expect(render(none, { startingTab: "skills" })).toContain("No skills yet.</p>");
   });
 
   it("says on the card where one of a person's own apps stands when others cannot open it", () => {

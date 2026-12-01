@@ -1,7 +1,7 @@
 "use client";
 // The launcher's tiles for one person: only the apps they can open or run, with a list beside
 // them that narrows the tiles to their own apps, the firm's, or the ones shared with them.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
 import { OwnerChips } from "../people/owner-chips";
@@ -121,6 +121,96 @@ const NOTHING: Record<TabId, string> = {
   skills: "No skills yet.",
 };
 
+/** What the plus button can start (docs/skills.md). */
+export type NewKind = "app" | "skill";
+
+const NEW: readonly { kind: NewKind; title: string; line: string }[] = [
+  { kind: "app", title: "New app", line: "Something people open and use." },
+  { kind: "skill", title: "New skill", line: "Instructions and material for an AI." },
+];
+
+/**
+ * The plus button: it asks which kind of thing to start, an app or a skill, and starts it.
+ * Escape closes the list and gives focus back to the button; the arrow keys move through it.
+ */
+function NewMenu({
+  onNew,
+  disabled,
+  startingOpen,
+}: {
+  onNew: (kind: NewKind) => void;
+  disabled: boolean;
+  startingOpen: boolean;
+}) {
+  const [open, setOpen] = useState(startingOpen);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+  return (
+    <div
+      ref={root}
+      className="new-menu"
+      onKeyDown={(event) => {
+        if (!open) return;
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+          button.current?.focus();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const items = [...(root.current?.querySelectorAll<HTMLButtonElement>("ul button") ?? [])];
+          const at = items.indexOf(document.activeElement as HTMLButtonElement);
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          items[(at + step + items.length) % items.length]?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget instanceof Node && !root.current?.contains(event.relatedTarget))
+          setOpen(false);
+      }}
+    >
+      <button
+        ref={button}
+        className="secondary-button icon-button"
+        type="button"
+        aria-expanded={open}
+        aria-label="New app or skill"
+        title="New app or skill"
+        disabled={disabled}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <PlusIcon />
+      </button>
+      {open && (
+        <ul className="card-menu-list new-menu-list">
+          {NEW.map((item) => (
+            <li key={item.kind}>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  button.current?.focus();
+                  onNew(item.kind);
+                }}
+              >
+                <strong>{item.title}</strong>
+                <span>{item.line}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function AppGridView({
   state,
   onMenu,
@@ -129,18 +219,21 @@ export function AppGridView({
   problem = "",
   startingQuery = "",
   startingTab = "all",
+  startingNewOpen = false,
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
   onMenu?: (kind: AppPopupKind, id: string) => void;
-  /** Starts a new app and opens it. Without it there is no plus button. */
-  onNew?: () => void;
-  /** Whether a new app is being started just now. */
-  starting?: boolean;
+  /** Starts a new app or skill and opens it. Without it there is no plus button. */
+  onNew?: (kind: NewKind) => void;
+  /** What is being started just now, if anything. */
+  starting?: false | NewKind;
   /** Why a new app could not be started. */
   problem?: string;
   startingQuery?: string;
   startingTab?: TabId;
+  /** Whether the plus button's list starts open, which only a test asks for. */
+  startingNewOpen?: boolean;
 }) {
   const [query, setQuery] = useState(startingQuery);
   const [tab, setTab] = useState<TabId>(startingTab);
@@ -168,6 +261,8 @@ export function AppGridView({
   const searching = query.trim() !== "";
   const found = current.tiles.length;
   const canStart = Boolean(state.canMake && onNew);
+  // The Skills tab holds skills (docs/skills.md); every other tab holds apps.
+  const noun = current.id === "skills" ? "skill" : "app";
   const search = (next: string) => {
     // A search looks through every app, so it starts from all of them; a tab then narrows it.
     if (next.trim() && !searching) setTab("all");
@@ -185,20 +280,11 @@ export function AppGridView({
             onChange={(event) => search(event.target.value)}
           />
         </label>
-        {canStart && (
-          <button
-            className="secondary-button icon-button"
-            type="button"
-            aria-label="New app"
-            title="New app"
-            disabled={starting}
-            onClick={onNew}
-          >
-            <PlusIcon />
-          </button>
+        {canStart && onNew && (
+          <NewMenu onNew={onNew} disabled={starting !== false} startingOpen={startingNewOpen} />
         )}
       </div>
-      {starting && <p role="status">Starting a new app…</p>}
+      {starting && <p role="status">Starting a new {starting}…</p>}
       {problem && (
         <p className="notice error-notice" role="alert">
           {problem}
@@ -238,7 +324,7 @@ export function AppGridView({
         <>
           {/* Read out as the list changes, so a search says what it found. */}
           <p className="sr-only" role="status">
-            {searching ? `${found} ${found === 1 ? "app matches" : "apps match"}.` : ""}
+            {searching ? `${found} ${found === 1 ? `${noun} matches` : `${noun}s match`}.` : ""}
           </p>
           <section aria-labelledby={`apps-${current.id}`}>
             {/* The tab beside the tiles already shows this name, so it is for screen readers. */}
@@ -249,13 +335,15 @@ export function AppGridView({
               <Tiles apps={current.tiles} onMenu={onMenu} />
             ) : searching ? (
               <p className="grid-note">
-                No apps match “{query.trim()}”{current.id === "all" ? "" : ` in ${current.title}`}.
-                Try another word.
+                No {noun}s match “{query.trim()}”
+                {current.id === "all" ? "" : ` in ${current.title}`}. Try another word.
               </p>
             ) : (
               <p className="grid-note">
                 {NOTHING[current.id]}
-                {current.id === "yours" && canStart && " Use the plus button to make one."}
+                {(current.id === "yours" || current.id === "skills") &&
+                  canStart &&
+                  " Use the plus button to make one."}
               </p>
             )}
           </section>

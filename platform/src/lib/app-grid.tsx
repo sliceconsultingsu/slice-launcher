@@ -1,15 +1,16 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { startApp } from "../build/new-app";
+import { startApp, startSkill } from "../build/new-app";
 import type { View } from "../membership/contracts";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
-import { AppGridView, type AppGridState } from "./app-grid-view";
+import { AppGridView, type AppGridState, type NewKind } from "./app-grid-view";
 import { tilesFor, useAppPopup } from "./app-popup-state";
 import {
+  skillTiles,
+  skillUrl,
   toolsWaitingForAdmin,
   waitingForAdmin,
   workspaceUrl,
-  skillTiles,
 } from "./member-app-model";
 
 export { tilesFor } from "./app-popup-state";
@@ -37,7 +38,7 @@ export function gridState(load: GridLoad): AppGridState {
  */
 export function AppGrid() {
   const [load, setLoad] = useState<GridLoad>({ kind: "loading" });
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<false | NewKind>(false);
   const [problem, setProblem] = useState("");
 
   const reload = useCallback(async () => {
@@ -60,21 +61,23 @@ export function AppGrid() {
   });
 
   /** The plus button: this person's empty app if they have one, else a new one, then into it. */
-  const start = async () => {
+  const start = async (kind: NewKind) => {
     if (!view || starting) return;
-    setStarting(true);
+    setStarting(kind);
     setProblem("");
     try {
-      const id = await startApp(view, {
+      const id = await (kind === "skill" ? startSkill : startApp)(view, {
         save: saveCommand,
         load: loadView,
         changed: (error) => error instanceof MembershipRequestError && error.changed,
       });
       // The button stays busy while the next page loads, so a second press cannot make a second
-      // app.
-      window.location.assign(workspaceUrl(id));
+      // one.
+      window.location.assign(kind === "skill" ? skillUrl(id) : workspaceUrl(id));
     } catch (e) {
-      setProblem(e instanceof Error && e.message ? e.message : "A new app could not be started.");
+      setProblem(
+        e instanceof Error && e.message ? e.message : `A new ${kind} could not be started.`,
+      );
       setStarting(false);
       void reload();
     }
@@ -85,7 +88,7 @@ export function AppGrid() {
       <AppGridView
         state={gridState(load)}
         onMenu={popup.open}
-        onNew={() => void start()}
+        onNew={(kind) => void start(kind)}
         starting={starting}
         problem={problem}
       />
