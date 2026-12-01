@@ -10,7 +10,7 @@ The goal is an alumni database that helps students find relevant alumni, with MC
 2. Get a person number (1–5), a task and an approved development workspace from Ivan. [Workspace setup](workspaces.md) explains the maintainer preparation and remote connection. GitHub access and development-host access are separate.
 3. Open **your own** workspace. Run `corepack pnpm install --frozen-lockfile` once. Run `corepack pnpm team:dev` to start the fictional-data preview. Leave that terminal running. Open the address through your SSH port forward as described in the workspace guide, then enter `learner` and the temporary password from the owner-only file named in your terminal.
 4. Confirm you can see the “Learning preview” notice and, under **Network**, fictional alumni such as Marcus Bellweather. If you see a real sign-in screen, you started `dev` instead of `team:dev`. Stop and check the command; do not request production credentials.
-5. Start with a tiny practice change: improve one sentence in your task's README. Ask your coding agent to explain the change, show the diff, and open a draft PR. Ivan reviews this first contribution before you start a larger feature.
+5. Start with a tiny practice change: improve one sentence in your task's README. Ask your coding agent to explain the change, show the diff, and open a draft PR. You can ask Ivan for feedback before you start a larger feature.
 
 Prerequisites: Git, Node **22.13+ within 22.x or 24.x**, and Corepack using the repository's **pnpm 10.17.1**. `corepack pnpm --version` should print `10.17.1`. Use the repository's versions, not a global package-manager upgrade. Dependencies are installed in each workspace, never committed.
 
@@ -38,7 +38,7 @@ Ivan owns the common schema, app entry point, permission declarations, migration
 - Keep the change within the task. Use only fictional data in code, prompts, screenshots, issues and PRs. Do not add a new database, login system, deployment, dependency or scraping source as a shortcut.
 - Run the task's focused checks as you work. Before review, run the full [contributor checks](../../CONTRIBUTING.md#4-implement-and-check), including `corepack pnpm test:team`.
 - Demonstrate the result and one failure case. Explain what changed, why it works, and what is unfinished. A green test or an agent's claim alone is not a demo.
-- Push and open a PR. Passing automated checks and Ivan's review are required for consultant contributions. Do not directly deploy, merge your own work or bypass failing checks. “Pushed”, “merged” and “live” mean different things.
+- Push and open a PR. Human review is optional for all contributors. Merge only after required checks pass on the current revision and review conversations are resolved. Production deployments go through the release workflow. “Pushed”, “merged” and “live” mean different things.
 
 ## A task prompt to copy
 

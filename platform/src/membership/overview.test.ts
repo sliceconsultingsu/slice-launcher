@@ -240,7 +240,7 @@ describe("this semester on the overview", () => {
   });
 });
 
-describe("the Connected apps tab's way to Build with AI", () => {
+describe("the AI connections tab's way to Build with AI", () => {
   it("links both parts of that page", () => {
     const html = renderToStaticMarkup(createElement(BuildWithAiCard));
     expect(html).toContain('<a href="/connect-ai#connect">Connect your AI</a>');
