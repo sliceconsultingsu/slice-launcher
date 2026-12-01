@@ -189,7 +189,8 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
       .getByRole("textbox", { name: "Storyline" })
       .fill("# Storyline\n\nA deck is an argument, and the titles alone must tell it.");
     await page.getByRole("button", { name: "Save as preview" }).click();
-    await expect(page.getByRole("status")).toContainText("Saved as version 2");
+    // By its words: the file's own "Loading…" line is a status too while the page catches up.
+    await expect(page.getByText(/Saved as version 2/)).toBeVisible();
     await expect(page.getByText("Preview, version 2")).toBeVisible();
     await expect(page.getByText("the titles alone must tell it")).toBeVisible();
 
@@ -238,7 +239,7 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
       fullPage: true,
     });
     await omar.page.getByRole("button", { name: "Add to your AI" }).click();
-    await expect(omar.page.getByRole("status")).toContainText("Your AI can read this skill now");
+    await expect(omar.page.getByText(/Your AI can read this skill now/)).toBeVisible();
     await omar.page.reload();
     await expect(omar.page.getByText("Added to your AI")).toBeVisible();
     await expect(omar.page.getByRole("button", { name: "Remove" })).toBeVisible();
