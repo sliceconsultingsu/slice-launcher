@@ -3,7 +3,9 @@ import { readCommand } from "./auth";
 import { applyCommand, auditView, effectivePermissions, enroll, memberView } from "./domain";
 import { MembershipError } from "./contracts";
 import type { Mutation, SignedInIdentity, State } from "./contracts";
+import { carriedPhoto, PHOTO_COOKIE } from "./photo";
 import type { HistoryCursor, Repository } from "./repository";
+import { cookie, readCookie } from "./session";
 import { describedFromRecord } from "../member-apps/live";
 import { CREATES_PER_DAY } from "../member-apps/rules";
 
@@ -124,12 +126,18 @@ export async function membershipRequest(
   if (deps.allowWrite && !(await deps.allowWrite(identity.subject)))
     throw new MembershipError(429, "Too many changes at once. Wait a minute, then try again.");
   if (join.safeParse(body.data.command).success) {
-    const result = enroll(state, identity, {
-      id: crypto.randomUUID(),
-      now: new Date().toISOString(),
-    });
+    // The picture on the Google account they signed in with, held since sign-in (google.ts).
+    const result = enroll(
+      state,
+      identity,
+      { id: crypto.randomUUID(), now: new Date().toISOString() },
+      carriedPhoto(readCookie(request, PHOTO_COOKIE)),
+    );
     if (result.audit) await repository.commit(state, { ...result, audit: result.audit });
-    return json(memberView(result.state, identity.subject, view));
+    const joined = json(memberView(result.state, identity.subject, view));
+    // It is on their record now, or they were already a member; either way it is not needed.
+    joined.headers.append("Set-Cookie", cookie(PHOTO_COOKIE, "", 0));
+    return joined;
   }
   const member = state.members.find((m) => m.subject === identity.subject);
   if (!member || member.email !== identity.email)

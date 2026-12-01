@@ -41,7 +41,7 @@ Completed sign-ins are limited to 60 a minute per network address (`AUTH_LIMITER
 The Worker adds these to every response it produces (`platform/src/platform/security-headers.ts`), unless a route already set its own value:
 
 - `Strict-Transport-Security` and `X-Content-Type-Options: nosniff` on everything.
-- On pages: a `Content-Security-Policy` that loads scripts, styles, images and data only from Slice's own origin and forbids framing, plus `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`.
+- On pages: a `Content-Security-Policy` that loads scripts, styles, images and data only from Slice's own origin and forbids framing, plus `X-Frame-Options: DENY` and `Referrer-Policy: same-origin`. The one exception is images from Google's four account-picture hosts (`lh3` to `lh6.googleusercontent.com`), where [people's pictures](membership.md#profiles) are loaded from.
 
 The AI approval page keeps its own stricter policy. Static files are served by Cloudflare before the Worker runs, so their headers are in `platform/public/_headers`.
 

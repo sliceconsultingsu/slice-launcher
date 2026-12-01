@@ -2,7 +2,8 @@
 // Each one is a link to that person's profile. What is shown is what the server told this viewer.
 import { Fragment } from "react";
 import type { AppOwner } from "../membership/contracts";
-import { inCardOrder, initial, ownerLine, profileUrl } from "./owners";
+import { Avatar } from "./avatar";
+import { inCardOrder, ownerLine, profileUrl } from "./owners";
 
 /** How many owners a card shows as icons before it counts the rest. */
 export const MOST_ICONS = 3;
@@ -23,9 +24,7 @@ export function OwnerChips({ owners, app }: { owners: readonly AppOwner[]; app: 
       {shown.map((owner) => (
         <li key={owner.id} className="owner-hint">
           <a className="owner-link" href={profileUrl(owner.id)}>
-            <span className="owner-avatar" aria-hidden="true">
-              {initial(owner.name)}
-            </span>
+            <Avatar className="owner-avatar" name={owner.name} photo={owner.photo} size={32} />
             <span className="owner-note">
               <strong>{owner.name}</strong>
               <span className="sr-only">. </span>
