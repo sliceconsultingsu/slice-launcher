@@ -4,6 +4,8 @@
 import { useState } from "react";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
+import { OwnerChips } from "../people/owner-chips";
+import { ownersOf } from "../people/owners";
 import { AppCardMenu } from "./app-card-menu";
 import { browse, builtInSections, type TabId, type VisibleApp } from "./app-sections";
 import { getAboutUrl, getAppUrl, type LauncherApp } from "./apps";
@@ -24,6 +26,7 @@ export function visibleApps(catalog: readonly LauncherApp[], told: readonly AppV
         isPrivate: view.visibility === "private",
         canManage: view.canManage,
         sections: builtInSections(view),
+        owners: ownersOf(view),
       });
   }
   return shown;
@@ -78,7 +81,7 @@ function Tiles({
 }) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, isPrivate, canManage, href, unavailable, standing }) => (
+      {apps.map(({ app, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
         <AppCard
           key={app.id}
           name={app.name}
@@ -89,6 +92,7 @@ function Tiles({
           isPrivate={isPrivate}
           unavailableLabel={unavailable}
           standingLabel={standing}
+          owners={owners.length > 0 ? <OwnerChips owners={owners} app={app.name} /> : undefined}
           menu={
             onMenu && (
               <AppCardMenu

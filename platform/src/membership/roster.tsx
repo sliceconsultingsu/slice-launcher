@@ -9,6 +9,7 @@ import { OFFICE_POSITIONS, POSITIONS, PROJECT_ROLES } from "./contracts";
 import type { PositionId, PositionView, ProjectRole, ProjectView, View } from "./contracts";
 import type { Save } from "./editors";
 import { nextSemester, positionLine, semesterOrder } from "./semester";
+import { profileUrl } from "../people/owners";
 
 export const projectRoleName = (role: ProjectRole) =>
   PROJECT_ROLES.find((item) => item.id === role)?.name ?? role;
@@ -81,7 +82,7 @@ export function Team({ project, me }: { project: ProjectView; me: string }) {
       {project.team.map((person) => (
         <li key={person.memberId}>
           <span>
-            {person.name}
+            <a href={profileUrl(person.memberId)}>{person.name}</a>
             {person.memberId === me ? " (you)" : ""}
           </span>
           <span className="field-note">{projectRoleName(person.role)}</span>
@@ -144,7 +145,7 @@ export function Roster({
               <ul className="overview-list" aria-labelledby={`roster-${group.id}`}>
                 {group.people.map((held) => (
                   <li key={held.memberId}>
-                    <span>{named(held.memberId, held.name)}</span>
+                    <a href={profileUrl(held.memberId)}>{named(held.memberId, held.name)}</a>
                     <span className="roster-row-end">
                       {held.office && <span className="field-note">{held.office}</span>}
                       {manage && (
@@ -249,7 +250,9 @@ export function Roster({
                 <ul className="overview-list">
                   {project.team.map((person) => (
                     <li key={person.memberId}>
-                      <span>{named(person.memberId, person.name)}</span>
+                      <a href={profileUrl(person.memberId)}>
+                        {named(person.memberId, person.name)}
+                      </a>
                       <span className="roster-row-end">
                         <span className="field-note">{projectRoleName(person.role)}</span>
                         <button

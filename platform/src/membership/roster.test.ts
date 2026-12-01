@@ -128,7 +128,9 @@ describe("the positions and projects page", () => {
     expect(html).toContain('<h3 id="roster-board">Executive Board</h3>');
     expect(html).toContain('<span class="field-note">VP of Finance</span>');
     expect(html).toContain("Northwind Bakery</h2>");
-    expect(html).toContain("<span>Riley Example (you)</span>");
+    expect(html).toContain('<span><a href="/people/me">Riley Example</a> (you)</span>');
+    // A name in the list of positions opens that person's profile too.
+    expect(html).toContain('<a href="/people/pat">Pat Lee</a>');
     expect(html).toContain('<span class="field-note">Project manager</span>');
     expect(html).toContain("<p>No team yet.</p>");
     expect(html).not.toContain("Contoso Clinic");
@@ -190,9 +192,10 @@ describe("people who have no name yet", () => {
       }),
     );
     // In a row: the email stands in for the placeholder, and a real name is left alone.
-    expect(html).toContain("<span>pat@example.test</span>");
-    expect(html).toContain("<span>riley@example.test</span>");
-    expect(html).toContain("<span>Ana Ruiz</span>");
+    // Each row's name opens that person's profile.
+    expect(html).toContain('<a href="/people/pat">pat@example.test</a>');
+    expect(html).toContain('<a href="/people/me">riley@example.test</a>');
+    expect(html).toContain('<a href="/people/ana">Ana Ruiz</a>');
     // In a list to pick from: the email is beside every name, so nobody is one of many "Member"s.
     expect(html).toContain(">Member (pat@example.test)</option>");
     expect(html).toContain(">Ana Ruiz (ana@example.test)</option>");

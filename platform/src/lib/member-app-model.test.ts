@@ -30,6 +30,7 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: ["Ana"],
+  owners: [{ id: "ana", name: "Ana", title: "" }],
   member: { name: `${id} app`, description: `About ${id}`, live: true },
   ...overrides,
 });
@@ -41,6 +42,7 @@ const builtIn: AppView = {
   role: null,
   visibility: "public",
   managers: [],
+  owners: [],
 };
 
 describe("tiles for apps members made", () => {

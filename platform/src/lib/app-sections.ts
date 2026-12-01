@@ -1,6 +1,6 @@
 // Which of the launcher's lists each of a person's apps is on, and how search narrows them. Kept
 // apart from React so it can be tested directly. What anyone may open is decided by the server.
-import type { AppView } from "../membership/contracts";
+import type { AppOwner, AppView } from "../membership/contracts";
 import type { LauncherApp } from "./apps";
 
 /** A list an app can be on. An app is on at least one, and can be on more. */
@@ -15,6 +15,8 @@ export type VisibleApp = {
   canManage: boolean;
   /** Every list the app is on for this person. */
   sections: readonly SectionId[];
+  /** The app's owners, as far as this person was told them. Shown on its card. */
+  owners?: readonly AppOwner[];
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */
   href?: string | null;
   /** Shown when the app cannot be opened, e.g. "Offline". */

@@ -27,6 +27,7 @@ const app = (
   role: !manage ? "viewer" : managers.includes("ana") ? "owner" : null,
   visibility: "private",
   managers: ["Ana Example"],
+  owners: [{ id: "ana", name: "Ana Example", title: "" }],
   ...(manage ? { settings: { id, visibility: "private", managers, editors: [], people: [] } } : {}),
   member: {
     name,
