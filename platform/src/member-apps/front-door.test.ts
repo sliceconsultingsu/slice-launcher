@@ -1370,6 +1370,14 @@ describe("an app in the shape, at its own address", () => {
     );
     expect(screen.headers.get("Content-Type")).toContain("text/javascript");
     expect(await screen.text()).toContain("react/jsx-runtime");
+    // In the frame under the app's bar, where apps are opened, a screen's address is a page too.
+    const inFrame = { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "same-site" };
+    const framed = await door(request("notes", "/about", { cookie, headers: inFrame }), "notes");
+    expect(framed.status).toBe(200);
+    expect(await framed.text()).toContain('src="/app.entry.js"');
+    expect(
+      (await door(request("notes", "/nope", { cookie, headers: inFrame }), "notes")).status,
+    ).toBe(404);
     // A screen's address is a page only when it is opened, not when something loads it.
     expect(
       (await door(request("notes", "/about", { cookie, headers: loaded }), "notes")).status,

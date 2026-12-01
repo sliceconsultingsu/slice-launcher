@@ -109,13 +109,13 @@ A new app is written as source in one shape, and Slice OS builds it ([design](su
 
 **What is kept and served.** A version keeps two things: what was built, which is what people are served, and the source, under a key the launcher never serves, which is what the code panel and `slice_app_files` show and what a save by hand changes. The built files are each file of code at its own path, served as JavaScript, plus the page and the entry.
 
-**Screens have real addresses.** For an app in the shape, opening `/tasks` answers the app's page, which shows `screens/tasks.tsx`. An address that is not a screen answers 404, and a file's address still serves the file.
+**Screens have real addresses.** For an app in the shape, opening `/tasks` answers the app's page, which shows `screens/tasks.tsx`, both at the app's own address and in the frame under the app's bar, where a reload has to find the screen the person was on. An address that is not a screen answers 404, and a file's address still serves the file.
 
 **React and the kit** are three files (`react.js`, `kit.js`, `kit.css`) built by `pnpm kit:build` into `platform/public/slice-kit/1/` and committed; `pnpm lint` fails if they are stale. The launcher answers them at every app's own address under `/__slice/kit/1/`, to someone who may open that app, so an app still loads nothing from anywhere else and the browser rules are unchanged. One file holds all of React, so an app and the kit can never have two copies.
 
 **Moving an app to the shape.** One save by hand that removes its old files and adds its source, or one publish of its source by its owner's AI. It is saved as a preview, so what people have stays until it is made live.
 
-**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3); an app in the shape cannot save data on Slice OS or offer tools to an AI (stage 4, which needs server code switched on). An app that needs either is still built the older way.
+**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3); an app in the shape cannot save data on Slice OS or offer tools to an AI (stage 4; server code has been on since December 1, 2026, so nothing else is in its way). Until then an app that needs either is built the older way.
 
 Pictures: [the starter, built and running](images/app-shape/README.md).
 

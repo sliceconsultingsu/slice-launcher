@@ -355,8 +355,10 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     const live = await record(appId, shown);
     let listed = live?.files.find((file) => file.path === path);
     // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
-    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one.
-    if (!listed && live?.shape && opening(request)) {
+    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one,
+    // and only when it is opened as a page: on its own, or in the frame under the app's bar,
+    // where a reload has to find the screen the person was on.
+    if (!listed && live?.shape && (opening(request) || inFrame)) {
       const name = url.pathname.replace(/^\/|\/$/g, "");
       if (live.files.some((file) => screenName(file.path) === name)) {
         path = "index.html";
