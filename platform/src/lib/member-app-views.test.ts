@@ -60,6 +60,7 @@ function view(apps: AppView[], me: Partial<View["me"]> = {}): View {
     revision: 7,
     appHost: "slice.example",
     organization: "Slice Consulting",
+    firm: { semester: "Fall 2026", positions: [], projects: [] },
     me: {
       id: "ana",
       email: "ana@example.test",

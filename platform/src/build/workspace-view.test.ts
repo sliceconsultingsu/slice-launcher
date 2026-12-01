@@ -43,6 +43,7 @@ const app = (managing: Partial<typeof manage> = {}): AppView => ({
 const view = (apps: AppView[]): View => ({
   revision: 3,
   organization: "Slice Consulting",
+  firm: { semester: "Fall 2026", positions: [], projects: [] },
   me: {
     id: "ana",
     email: "ana@example.test",

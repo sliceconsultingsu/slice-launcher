@@ -32,6 +32,7 @@ function view(told: Partial<AppView>, status: View["me"]["status"] = "active"): 
     revision: 7,
     appHost: null,
     organization: "Slice Consulting",
+    firm: { semester: "Fall 2026", positions: [], projects: [] },
     me: {
       id: "max",
       email: "max@example.test",

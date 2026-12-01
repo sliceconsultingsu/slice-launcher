@@ -498,6 +498,63 @@ summary:focus-visible {
 .overview-grid .secondary-button {
   margin-top: 16px;
 }
+.overview-grid h3,
+.profile-side h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 0;
+}
+.overview-grid .field-note {
+  margin-top: 12px;
+}
+.overview-list .field-note {
+  margin-top: 0;
+}
+.profile-side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.profile-side p {
+  font-size: 14px;
+}
+.roster-semester {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.roster-semester select {
+  background: white;
+  border: 1px solid #cfcec6;
+  border-radius: 7px;
+  padding: 11px 12px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.roster-row-end {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex: none;
+}
+.roster-row-end .text-button {
+  min-height: 44px;
+}
+.roster-add {
+  margin-top: 16px;
+}
+.roster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.roster .roster-actions .secondary-button {
+  margin-top: 0;
+}
 /* Two fields side by side in a form, one above the other where there is no room. */
 .field-pair {
   display: grid;

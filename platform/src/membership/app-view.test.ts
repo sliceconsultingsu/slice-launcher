@@ -227,6 +227,7 @@ describe("what each person is told about an app", () => {
       "members.manage",
       "levels.manage",
       "audit.read",
+      "projects.manage",
     ]);
   });
 });
