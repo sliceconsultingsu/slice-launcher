@@ -3,7 +3,7 @@
 // every request, and serves the live version's files itself, with the browser rules it chooses.
 import { editsApp } from "../membership/app-access";
 import type { State, VersionRecord } from "../membership/contracts";
-import { effectivePermissions, organizationView } from "../membership/domain";
+import { appSeesFirm, effectivePermissions, organizationView } from "../membership/domain";
 import { appAddress } from "../platform/address";
 import { cookie } from "../membership/session";
 import { appIdentity, redeemPass, startState, STATE_COOKIE } from "./app-sessions";
@@ -13,6 +13,8 @@ import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
 import { seenScript } from "../usage/usage";
+import { askedAt, currentMembers } from "../history/history";
+import type { HistoryAnswer, HistoryAsk, HistoryReader } from "../history/history";
 import { KIT, KIT_FILES, screenName } from "../app-shape/rules";
 
 export type FrontDoorDeps = {
@@ -37,6 +39,11 @@ export type FrontDoorDeps = {
     seen(memberId: string, appId: string): Promise<void>;
   };
   /**
+   * Answers a question about Slice's history (src/history/history.ts). Left out, an app's page
+   * is told there is none for it.
+   */
+  history?: (ask: () => HistoryAsk, reader: HistoryReader) => Promise<HistoryAnswer>;
+  /**
    * One file of what every app in the shape loads from Slice OS: React, the kit and Slice's look
    * (scripts/build-kit.mjs), by name. Null when there is no such file. Left out, an app in the
    * shape has nothing to run on.
@@ -44,6 +51,8 @@ export type FrontDoorDeps = {
   kit?: (name: string) => Promise<{ body: ArrayBuffer; type: string } | null>;
 };
 
+/** The address, at every app, where a page reads Slice's history. */
+const HISTORY_PATH = "/__slice/history";
 /** The address, at every app, that a page reports to while it is in use, and its script. */
 const SEEN_PATH = "/__slice/seen";
 const SEEN_SCRIPT = seenScript(SEEN_PATH);
@@ -283,6 +292,20 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     if (url.pathname === "/__slice/organization") {
       if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
       return json(200, organizationView(state, member, appId));
+    }
+    // Slice's history: past members, offices, clients and teams, by name only. Like the
+    // organization above, a page is told it only when the person using the app and everyone who
+    // runs the app are shown the member directory. Standing and contact details are never told
+    // to an app.
+    if (url.pathname === HISTORY_PATH || url.pathname.startsWith(`${HISTORY_PATH}/`)) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      if (!deps.history || !appSeesFirm(state, member, appId))
+        return json(403, { error: "This app cannot be told Slice's history for you." });
+      const told = await deps.history(
+        () => askedAt(url.pathname.slice(HISTORY_PATH.length), url.searchParams),
+        { members: currentMembers(state.members), details: false },
+      );
+      return json(told.status, told.body);
     }
     // A page saying it is still in use, and the script that says so. Both are for someone who
     // may open the app, which is everyone who reaches this point.

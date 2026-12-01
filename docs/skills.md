@@ -104,6 +104,7 @@ An AI cannot share a skill, make it Public, add it to anyone's AI, take it offli
 
 ## How it is kept safe
 
+- **A skill does not need to carry Slice's own records.** The AI reading it can call `slice_history` for past members, offices, clients and teams ([Slice's history](history.md)); the skill's instructions say to call it.
 - **Nothing in a skill runs.** Slice OS stores a skill's files and shows them. There is no server code to run, and a skill's ID answers nothing as an address: `https://<id>.sliceos.app` is answered as an app that does not exist.
 - **A member's file is never rendered as a page.** A skill's page is on Slice OS's own address, which is where member apps were deliberately not put. So Markdown goes through the renderer that already shows an app's guide, with raw HTML left out; other text is shown as characters; and only a picture is put in an image.
 - **Each file is answered as data.** `/api/skills/<id>/file` sends a fixed type from the allowed list, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'` and `Cross-Origin-Resource-Policy: same-origin`. Text is sent as `text/plain` and as a download, whatever its type, and a document as a download of its own type. An SVG opened directly at its address cannot run its scripts.

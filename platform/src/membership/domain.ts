@@ -754,6 +754,25 @@ const seesDirectory = (permissions: readonly string[]) =>
   permissions.includes("members.manage") ||
   permissions.includes("projects.manage");
 /**
+ * Whether one app's page may be told about the whole firm for the person using it: only when
+ * that person is shown the member directory, and so is everyone who runs the app. The app's code
+ * is written by the people who run it, so anything its page is told, they could keep.
+ */
+export function appSeesFirm(state: State, me: Member, appId: string): boolean {
+  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
+  // has left counts as not shown the directory until they are taken off the app.
+  const sees = (member: Member) =>
+    member.status === "active" && seesDirectory(effectivePermissions(state, member));
+  const settings = settingsFor(state, appId);
+  const runners = state.members.filter(
+    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
+  );
+  return sees(me) && runners.every(sees);
+}
+/** Whether a person is shown the member directory, and so may read Slice's history. */
+export const readsHistory = (state: State, member: Member): boolean =>
+  member.status === "active" && seesDirectory(effectivePermissions(state, member));
+/**
  * Positions and project teams as one app's page is told them for the person using it: what
  * their own account shows them (firmView), without anyone's picture. An app cannot load a
  * picture from another site, and a person's picture address is not an app's to keep.
@@ -768,15 +787,7 @@ export function organizationView(
   appId: string,
   today: Date = new Date(),
 ): OrganizationView {
-  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
-  // has left counts as not shown the directory until they are taken off the app.
-  const sees = (member: Member) =>
-    member.status === "active" && seesDirectory(effectivePermissions(state, member));
-  const settings = settingsFor(state, appId);
-  const runners = state.members.filter(
-    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
-  );
-  const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
+  const firm = firmView(state, me, appSeesFirm(state, me, appId), semesterOf(today));
   return {
     semester: firm.semester,
     positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),

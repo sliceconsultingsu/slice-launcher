@@ -44,6 +44,14 @@ describe("the builder's guide", () => {
     }
   });
 
+  it("says where a page reads Slice's history, and when it is refused", () => {
+    for (const server of [false, true]) {
+      const { guide } = builderGuide({ server });
+      for (const fact of ['"/__slice/history"', "/terms/Fall%202025", "no contact details", "403"])
+        expect(guide).toContain(fact);
+    }
+  });
+
   it("states the launcher's real limits", () => {
     for (const fact of [
       `${MAX_FILES} files`,

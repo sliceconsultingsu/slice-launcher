@@ -7,6 +7,7 @@ import { Repository } from "../membership/repository";
 import { createSession, endSession } from "../membership/session";
 import { APP_COOKIE, issuePass, redeemPass, STATE_COOKIE } from "./app-sessions";
 import { APP_POLICY, createFrontDoor } from "./front-door";
+import { answerHistory } from "../history/history";
 import { MemberApps } from "./service";
 
 let fixture: Awaited<ReturnType<typeof database>>;
@@ -102,6 +103,7 @@ async function setup() {
     version: (appId, version) => repository.version(appId, version),
     files,
     origin: launcher,
+    history: (ask, reader) => answerHistory(fixture.db, ask, reader),
   });
   /** A browser signed in to the launcher as this person, then carried to one app. */
   const enter = async (name: string, appId = "notes") => {
@@ -367,6 +369,89 @@ describe("serving a member app to someone who may open it", () => {
       "notes",
     );
     expect(posted.status).toBe(405);
+  });
+
+  it("tells the app's page Slice's history, when the person and everyone who runs the app see the directory", async () => {
+    const { door, enter, save, repository, files } = await setup();
+    const ask = async (name: string, path = "", sent = {}) =>
+      door(
+        request("notes", `/__slice/history${path}`, {
+          cookie: (await enter(name)).cookie,
+          ...sent,
+        }),
+        "notes",
+      );
+    // Nothing has been loaded: it says so.
+    const none = await ask("max");
+    expect(none.status).toBe(200);
+    expect(none.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await none.json()).toMatchObject({ loaded: null, people: 0 });
+    expect((await ask("max", "/alumni")).status).toBe(404);
+
+    await fixture.db
+      .prepare("INSERT INTO history_loads(loaded_at, source, row_count) VALUES (?, ?, 0)")
+      .bind("2026-12-01T12:00:00Z", "made-up files")
+      .run();
+    try {
+      expect(await (await ask("max", "/notes")).json()).toEqual({ notes: [] });
+      expect(await (await ask("max", "/people?q=ana")).json()).toEqual({
+        page: 1,
+        more: false,
+        people: [],
+      });
+      // An app is never told what only a Slice admin is, whoever is using it.
+      const admins = await ask("owner", "/tables");
+      expect([admins.status, await admins.json()]).toEqual([
+        403,
+        { error: "Only a Slice admin can read the roster's own tables." },
+      ]);
+      expect((await ask("max", "/nowhere")).status).toBe(404);
+      // It is read only.
+      const posted = await ask("ana", "", {
+        method: "POST",
+        headers: { Origin: "https://notes.slice.example" },
+      });
+      expect(posted.status).toBe(405);
+
+      // Someone who is not shown the member directory is told nothing, and neither is anyone
+      // while one of the people who run the app is not shown it.
+      const access = (id: string, deny: string[]) =>
+        save("owner-sub", {
+          type: "member.update",
+          id,
+          status: "active",
+          levelId: "member",
+          allow: [],
+          deny,
+          owner: false,
+        });
+      await access("max-member", ["members.read"]);
+      const refused = await ask("max");
+      expect([refused.status, await refused.json()]).toEqual([
+        403,
+        { error: "This app cannot be told Slice's history for you." },
+      ]);
+      await access("max-member", []);
+      await access("ana-member", ["members.read"]);
+      expect((await ask("max")).status).toBe(403);
+      await access("ana-member", []);
+      expect((await ask("max")).status).toBe(200);
+
+      // Where Slice OS has no history to give, no app is told any.
+      const without = createFrontDoor({
+        db: fixture.db,
+        loadState: () => repository.load(),
+        version: (appId, version) => repository.version(appId, version),
+        files,
+        origin: launcher,
+      });
+      const cookie = (await enter("max")).cookie;
+      expect(
+        (await without(request("notes", "/__slice/history", { cookie }), "notes")).status,
+      ).toBe(403);
+    } finally {
+      await fixture.db.prepare("DELETE FROM history_loads").run();
+    }
   });
 
   it("serves the version that is live, and an earlier one when that is put back", async () => {

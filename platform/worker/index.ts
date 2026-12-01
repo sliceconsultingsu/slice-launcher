@@ -7,6 +7,7 @@ import { apps } from "../src/lib/apps";
 import { memberAppRequest, memberAppsService, skillsService } from "../src/member-apps/runtime";
 import { Repository } from "../src/membership/repository";
 import { createMcpAdapter } from "../src/platform/mcp";
+import { answerHistory } from "../src/history/history";
 import { notServed, parseHidden, parseMoved, staying } from "../src/platform/moved";
 import { modules } from "../src/platform/registry.generated";
 
@@ -26,6 +27,7 @@ export default createSliceWorker<CloudflareEnv>({
       loadState: () => new Repository(env.MEMBERSHIP_DB).load(),
       memberApps: memberAppsService(request, env),
       skills: skillsService(request, env),
+      history: (ask, reader) => answerHistory(env.MEMBERSHIP_DB, ask, reader),
     })(request),
   // Member apps live at their own addresses under the launcher's (docs/member-apps.md).
   memberApp: (request, env, appId) => memberAppRequest(request, env, appId),
