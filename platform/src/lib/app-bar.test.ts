@@ -51,16 +51,21 @@ describe("the bar over a built-in app", () => {
     expect(html).not.toContain(BUILT_IN_LINE);
   });
 
-  it("offers Share to whoever runs the app and says where its code and history are", () => {
+  it("offers whoever runs the app the buttons a member app's bar has, and says where they lead", () => {
     const html = bar(told({ canManage: true, canEdit: true, role: "owner" }));
     // Private carries its note about Slice's admins; Public has nothing to add.
     expect(html).toContain('<span class="private-hint status-badge" tabindex="0">');
     expect(html).toContain(PRIVATE_NOTE);
     expect(html).toContain(">Share<");
     expect(html).toContain(BUILT_IN_LINE);
-    // A built-in app has no versions or files on Slice, so the workspace's buttons are not here.
-    expect(html).not.toContain(">History<");
-    expect(html).not.toContain(">Code<");
+    // The same three buttons, in the same order. A built-in app's versions and files are on
+    // GitHub, so History and Code say so to a screen reader and open them there.
+    const buttons = [...html.matchAll(/<button class="secondary-button"[^>]*>([^<]+)</g)].map(
+      (match) => match[1],
+    );
+    expect(buttons).toEqual(["History", "Share", "Code"]);
+    expect(html).toContain('aria-label="History of Alumni directory, on GitHub"');
+    expect(html).toContain('aria-label="Code of Alumni directory, on GitHub"');
     expect(html).not.toContain("Make it live");
   });
 });

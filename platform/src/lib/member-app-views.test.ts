@@ -120,12 +120,12 @@ describe("the launcher grid with apps members made", () => {
 
   const count = (title: string, n: number) => `${title} <span class="app-tab-count">${n}</span>`;
 
-  it("shows one someone shared under Shared with you, opening at its own address", () => {
+  it("shows one someone shared under Shared with you, opening under its bar", () => {
     const html = grid([notes({}, null)]);
     expect(html).toContain(count("Shared with you", 1));
     expect(html).toContain(count("Your apps", 0));
     expect(html).toContain('<a class="');
-    expect(html).toContain('href="https://notes.slice.example"');
+    expect(html).toContain('href="/build/notes"');
     expect(html).toContain("Team notes");
     expect(html).not.toContain("No apps have been shared with you yet.");
   });
@@ -210,7 +210,7 @@ describe("a member app's page", () => {
     const html = shown(notes({}, null), { id: "max", name: "Max Example" }, { guide: info.guide });
     expect(html).toContain("<h1>Team notes</h1>");
     expect(html).toContain("Write a note.");
-    expect(html).toContain('href="https://notes.slice.example"');
+    expect(html).toContain('href="/build/notes"');
     // Each owner's name opens their profile.
     expect(html).toContain('Owned by <a href="/people/ana">Ana Example</a>');
     expect(html).not.toContain("Manage this app");
@@ -275,7 +275,7 @@ describe("a member app's page", () => {
     );
     expect(html).toContain("Nothing is live yet.");
     expect(html).toContain("Version 1 is being shown to this app&#x27;s owners and editors");
-    expect(html).toContain('href="https://notes.slice.example"');
+    expect(html).toContain('href="/build/notes"');
     expect(html).not.toContain("Take offline");
   });
 
@@ -475,7 +475,8 @@ describe("an app's pop-ups", () => {
     );
     expect(popup("details", notes())).toContain("Ana Example</a> · You are an owner.");
     expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
-    expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);
+    // The address is the app's own; the way in is its page on Slice OS, under the bar.
+    expect(html).toMatch(/class="primary-button" href="\/build\/notes">Open/);
     expect(html).not.toContain("Save changes");
   });
 

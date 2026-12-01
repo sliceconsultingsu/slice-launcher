@@ -501,17 +501,17 @@ describe("a preview", () => {
       (await door(request("notes", "/__slice/me", { cookie }), "notes")).json();
     expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(next);
     expect(await me()).toMatchObject({ manager: true, preview: true, powers: ["edit"] });
-    // Their workspace in the launcher shows it in a frame.
+    // The app's page on Slice OS shows it in a frame.
     const framed = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
     expect(framed.status).toBe(200);
     expect(await framed.text()).toBe(next);
-    // Made a viewer, the same browser gets what is live, no powers, and no frame.
+    // Made a viewer, the same browser gets what is live and no powers, in the frame too.
     await share("viewer");
     expect(await text(await door(request("notes", "/", { cookie }), "notes"))).toBe(page);
     expect(await me()).toMatchObject({ manager: false, preview: false, powers: [] });
-    expect((await door(request("notes", "/", { cookie, headers: inFrame }), "notes")).status).toBe(
-      403,
-    );
+    const asViewer = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(asViewer.status).toBe(200);
+    expect(await asViewer.text()).toBe(page);
   });
 
   it("of an app that has never been live opens for the people who run it and nobody else", async () => {
@@ -571,10 +571,6 @@ describe("requests from other sites and other apps", () => {
     [
       "an image on another site",
       { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image" },
-    ],
-    [
-      "a frame on another app",
-      { "Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" },
     ],
   ])("refuses %s, even with the person's session", async (_what, headers) => {
     const { door, enter } = await setup();
@@ -1077,17 +1073,54 @@ describe("shown in a frame on the launcher's Build page", () => {
     }
   });
 
-  it("answers nobody else in a frame, even someone the app is shared with", async () => {
+  it("serves everyone the app is shared with the same way, and nobody it is not shared with", async () => {
     const { door, enter } = await setup();
-    for (const name of ["max", "sam"]) {
-      const { cookie } = await enter(name, name === "sam" ? "ledger" : "notes");
-      const response = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
-      expect(response.status === 403 || response.status === 302).toBe(true);
-      expect(await response.text()).not.toContain("Notes");
+    // Max is on the app without running it: the same page, framed only by the launcher.
+    const max = await enter("max");
+    const shown = await door(
+      request("notes", "/", { cookie: max.cookie, headers: inFrame }),
+      "notes",
+    );
+    expect(shown.status).toBe(200);
+    expect(await shown.text()).toBe(page);
+    expect(shown.headers.get("Content-Security-Policy")).toContain(
+      "frame-ancestors https://slice.example",
+    );
+    // Sam is not on it, and learns nothing of it in a frame either.
+    const sam = await enter("sam", "ledger");
+    const refused = await door(
+      request("notes", "/", { cookie: sam.cookie, headers: inFrame }),
+      "notes",
+    );
+    expect(refused.status).not.toBe(200);
+    expect(await refused.text()).not.toContain("Notes");
+  });
+
+  it("never loads what it answers for a page's own code into a frame", async () => {
+    const { door, enter } = await setup();
+    for (const name of ["ana", "max"]) {
+      const { cookie } = await enter(name);
+      const response = await door(
+        request("notes", "/__slice/me", { cookie, headers: inFrame }),
+        "notes",
+      );
+      expect(response.status).toBe(403);
+      expect(await response.text()).not.toContain(name === "ana" ? "Ana" : "Max");
     }
+  });
+
+  it("lets only the launcher's own page show the frame, whoever built the page that asks", async () => {
+    // Another app's page can ask for this one in a frame, and the request looks the same as the
+    // launcher's. The answer names the launcher as the one page allowed to show it, so the
+    // browser shows nothing there; the other page can never read what came back.
+    const { door, enter } = await setup();
     const { cookie } = await enter("max");
-    const response = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
-    expect(response.status).toBe(403);
+    for (const path of ["/", "/js/app.js"]) {
+      const response = await door(request("notes", path, { cookie, headers: inFrame }), "notes");
+      const policy = response.headers.get("Content-Security-Policy") ?? "";
+      expect(policy).toContain("frame-ancestors https://slice.example");
+      expect(policy).not.toContain("frame-ancestors https://slice.example ");
+    }
   });
 
   it("refuses a frame on another site, whoever is signed in", async () => {
@@ -1187,7 +1220,7 @@ describe("counting a person's use of an app", () => {
   it("leaves everything that is not an opened page as it was published, and counts none of it", async () => {
     const { door, enter, opens } = await counting();
     const { cookie } = await enter("ana");
-    // A script, a page fetched by the app's own code, and a page in the workspace's frame.
+    // A script, and a page fetched by the app's own code.
     expect(await (await door(request("notes", "/js/app.js", { cookie }), "notes")).text()).toBe(
       "console.log('notes')",
     );
@@ -1195,11 +1228,16 @@ describe("counting a person's use of an app", () => {
     expect(
       await (await door(request("notes", "/", { cookie, headers: fetched }), "notes")).text(),
     ).toBe(page);
-    const inFrame = { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "same-site" };
-    expect(
-      await (await door(request("notes", "/", { cookie, headers: inFrame }), "notes")).text(),
-    ).toBe(page);
     expect(opens).toEqual([]);
+  });
+
+  it("counts a page shown under the app's bar on Slice OS, which is how apps are opened", async () => {
+    const { door, enter, opens } = await counting();
+    const { cookie } = await enter("max");
+    const inFrame = { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "same-site" };
+    const shown = await door(request("notes", "/", { cookie, headers: inFrame }), "notes");
+    expect(await shown.text()).toBe(page + tag);
+    expect(opens).toEqual(["max-member notes"]);
   });
 
   it("serves the script from the launcher's part of the address, to someone who may open the app", async () => {

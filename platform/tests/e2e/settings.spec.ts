@@ -159,10 +159,8 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await expect(olivesBar.getByText("Public", { exact: true })).toBeVisible();
     await expect(olivesBar.getByRole("button", { name: "Share" })).toHaveCount(0);
     await expect(olivesBar.getByText(/on GitHub/)).toHaveCount(0);
+    await expect(olivesBar.getByRole("button", { name: /^(History|Code) of/ })).toHaveCount(0);
     await olivesBar.getByRole("button", { name: "More for Alumni directory" }).click();
-    await expect(
-      olive.page.getByRole("button", { name: "Code on GitHub for Alumni directory" }),
-    ).toHaveCount(0);
     await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
     const fromBar = olive.page.getByRole("dialog", { name: "Alumni directory" });
     await expect(fromBar.getByText(/^Public · Managed by Slice's admins/)).toBeVisible();
@@ -171,20 +169,24 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await accessible(olive.page);
     await fromBar.getByRole("button", { name: "Close" }).click();
 
-    // Whoever runs the app gets Share there too, and is told where its code and history are.
+    // Whoever runs the app gets the buttons a member app's bar has: History, Share and Code, in
+    // that order. A built-in app's history and code are on GitHub, and the bar says so.
     await owner.page.goto("/apps/alumni/alumni/example");
     const ownersBar = owner.page.getByRole("banner");
     await expect(
       ownersBar.getByText("Built into Slice, so its code and history are on GitHub."),
     ).toBeVisible();
-    await ownersBar.getByRole("button", { name: "More for Alumni directory" }).click();
+    await expect(ownersBar.locator("button.secondary-button")).toHaveText([
+      "History",
+      "Share",
+      "Code",
+    ]);
     await expect(
-      owner.page.getByRole("button", { name: "Code on GitHub for Alumni directory" }),
+      ownersBar.getByRole("button", { name: "History of Alumni directory, on GitHub" }),
     ).toBeVisible();
     await expect(
-      owner.page.getByRole("button", { name: "History on GitHub for Alumni directory" }),
+      ownersBar.getByRole("button", { name: "Code of Alumni directory, on GitHub" }),
     ).toBeVisible();
-    await owner.page.keyboard.press("Escape");
     await accessible(owner.page);
     await owner.page.screenshot({ path: test.info().outputPath("built-in-bar-desktop.png") });
     await ownersBar.getByRole("button", { name: "Share" }).click();

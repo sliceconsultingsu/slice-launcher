@@ -1,8 +1,8 @@
 "use client";
-// The slim bar over every built-in app's pages. It is the bar a member app's workspace has
-// (src/build/workspace-view.tsx), with what applies to an app that ships with the launcher: the
-// way back, the app's name, Share for those who run it and Details for everyone. A built-in app
-// has no code or versions on Slice, so the bar says where they are instead of offering them.
+// The slim bar over every built-in app's pages. It is the bar a member app has
+// (src/build/workspace-view.tsx): the way back, the app's name, and for those who run it
+// History, Share and Code, with Details for everyone. A built-in app's code and versions are on
+// GitHub, so History and Code open them there, and the bar says so.
 // What is shown follows the membership view; the server enforces access on its own.
 import { SeenPing } from "../usage/seen-ping";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
@@ -21,7 +21,7 @@ export interface BarApp {
   name: string;
 }
 
-/** Said to the people who run a built-in app, in place of the Code and History buttons. */
+/** Said to the people who run a built-in app, so they know where History and Code lead. */
 export const BUILT_IN_LINE = "Built into Slice, so its code and history are on GitHub.";
 
 export function AppBarContent({
@@ -45,15 +45,7 @@ export function AppBarContent({
 }) {
   const source = getSourceUrls(app);
   const more: AppCardMenuItem[] = told
-    ? [
-        { label: "Details", onSelect: () => onPopup("details") },
-        ...(told.canManage
-          ? [
-              { label: "Code on GitHub", onSelect: () => onLink(source.code) },
-              { label: "History on GitHub", onSelect: () => onLink(source.history) },
-            ]
-          : []),
-      ]
+    ? [{ label: "Details", onSelect: () => onPopup("details") }]
     : [];
   return (
     <>
@@ -75,10 +67,33 @@ export function AppBarContent({
         </div>
         <div className="build-app-actions">
           {status}
+          {/* The buttons a member app's bar has, in the same order. */}
           {told?.canManage && (
-            <button className="secondary-button" type="button" onClick={() => onPopup("settings")}>
-              Share
-            </button>
+            <>
+              <button
+                className="secondary-button"
+                type="button"
+                aria-label={`History of ${app.name}, on GitHub`}
+                onClick={() => onLink(source.history)}
+              >
+                History
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => onPopup("settings")}
+              >
+                Share
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                aria-label={`Code of ${app.name}, on GitHub`}
+                onClick={() => onLink(source.code)}
+              >
+                Code
+              </button>
+            </>
           )}
           {more.length > 0 && <AppCardMenu name={app.name} items={more} />}
         </div>

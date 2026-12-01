@@ -89,12 +89,14 @@ describe("the tools and pages built for apps", () => {
     expect(startCommand(await view(), "p-new")).toMatchObject({ name: "Untitled Project 1" });
   });
 
-  it("open a skill at its page on Slice OS, and an app at its own address", async () => {
+  it("open a skill at its page on Slice OS, and an app under its bar", async () => {
     const { view } = await setup();
     const told = (id: string) => view().then((all) => all.apps.find((app) => app.id === id)!);
     expect(skillUrl("slice-slides")).toBe("/skills/slice-slides");
     expect(openAddress(await told("slice-slides"), "slice.example")).toBe("/skills/slice-slides");
-    expect(openAddress(await told("notes"), "slice.example")).toBe("https://notes.slice.example");
+    expect(openAddress(await told("notes"), "slice.example")).toBe("/build/notes");
+    // With member apps off there is nowhere to open one.
+    expect(openAddress(await told("notes"), null)).toBeNull();
     expect(openAddress(await told("notes"), null)).toBeNull();
   });
 });
