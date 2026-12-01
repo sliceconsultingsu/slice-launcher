@@ -677,3 +677,56 @@ it("takes a member app offline and deletes it through the membership API, but do
     { id: "notes", deletedAt: expect.any(String) },
   ]);
 });
+it("sends a person their own use of apps and nobody else's, and forgets it when they are removed", async () => {
+  const { db } = fixture;
+  const repo = new Repository(db);
+  const owner = { subject: "owner", email: "owner@example.test", emailManaged: true };
+  const person = { subject: "person", email: "person@example.test", emailManaged: true };
+  const asked: string[] = [];
+  const forgotten: string[] = [];
+  const deps = {
+    usage: async (memberId: string) => {
+      asked.push(memberId);
+      return [{ appId: "notes", opens: 2, seconds: 90, lastDay: "2026-12-01" }];
+    },
+    forgetUsage: async (memberId: string) => void forgotten.push(memberId),
+  };
+  const call = async (identity: typeof owner, body?: unknown, query = "", using: object = deps) => {
+    const req = new Request(
+      `https://slice.example/api/membership${query}`,
+      body
+        ? {
+            method: "POST",
+            headers: { origin: "https://slice.example", "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+    try {
+      return await membershipRequest(req, identity, repo, using);
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
+  const admin = (await (await call(owner, { command: { type: "join" } })).json()) as View;
+  const joined = (await (await call(person, { command: { type: "join" } })).json()) as View;
+  // Each person is asked about by their own ID, whoever they are.
+  expect(await (await call(person, undefined, "?view=mine")).json()).toMatchObject({
+    usage: [{ appId: "notes", opens: 2, seconds: 90 }],
+  });
+  await call(owner, undefined, "?view=mine");
+  expect(asked).toEqual([joined.me.id, admin.me.id]);
+  // Nothing about use is in what anyone is sent about other people.
+  expect(JSON.stringify(await (await call(owner)).json())).not.toContain("seconds");
+  // Without anywhere to read it from, there is none.
+  expect(await (await call(person, undefined, "?view=mine", {})).json()).toMatchObject({
+    usage: [],
+  });
+  const latest = (await (await call(owner)).json()) as View;
+  const removed = await call(owner, {
+    revision: latest.revision,
+    command: { type: "member.remove", id: joined.me.id },
+  });
+  expect(removed.status).toBe(200);
+  expect(forgotten).toEqual([joined.me.id]);
+});

@@ -15,6 +15,7 @@ import { Skills } from "../../src/skills/service";
 import { memorySkillStore } from "../../src/skills/store";
 import { memoryFiles } from "../member-apps/memory-files";
 import { database, migrate, reset } from "../database";
+import { ownUsage } from "../../src/usage/usage";
 import { authConfig, keyPair, createIdentityKey } from "./identity";
 
 import { workspacePort } from "../../workspace-ports";
@@ -134,7 +135,11 @@ const server = createServer(async (req, res) => {
           response = Response.json(
             await memberApps.publish(identity, id, bundle, { preview, replaces }),
           );
-        } else response = await membershipRequest(request, identity, repo, { appHost: APP_HOST });
+        } else
+          response = await membershipRequest(request, identity, repo, {
+            appHost: APP_HOST,
+            usage: (memberId) => ownUsage(fixture.db, memberId),
+          });
       } catch (error) {
         response = errorResponse(error);
       }

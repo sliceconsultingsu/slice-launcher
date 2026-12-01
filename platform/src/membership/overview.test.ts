@@ -3,7 +3,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AppView, MemberDetails, View } from "./contracts";
 import { ProfileEditor, semesters, skillsFrom } from "./editors";
-import { aboutRows, actionLine, BuildWithAiCard, Overview, overviewStats } from "./overview";
+import {
+  aboutRows,
+  actionLine,
+  BuildWithAiCard,
+  Overview,
+  overviewStats,
+  timeSpent,
+  usageStats,
+  usedAppName,
+} from "./overview";
 
 const details: MemberDetails = {
   phone: "+1 (315) 555-0100",
@@ -237,6 +246,59 @@ describe("this semester on the overview", () => {
     expect(html).toContain('<dd class="about-blank">Not assigned</dd>');
     expect(html).toContain("You are not on a project team for Fall 2026.");
     expect(html).not.toContain("See all positions and projects");
+  });
+});
+
+describe("a person's own use of apps on the overview", () => {
+  const usage = [
+    { appId: "notes", opens: 3, seconds: 4800, lastDay: "2026-12-01" },
+    { appId: "alumni", opens: 1, seconds: 20, lastDay: "2026-11-30" },
+    { appId: "deleted", opens: 2, seconds: 600, lastDay: "2026-11-12" },
+  ];
+
+  it("says a length of time the way a person would", () => {
+    expect(timeSpent(0)).toBe("under a minute");
+    expect(timeSpent(59)).toBe("under a minute");
+    expect(timeSpent(60)).toBe("1 min");
+    expect(timeSpent(3599)).toBe("59 min");
+    expect(timeSpent(3600)).toBe("1 hr");
+    expect(timeSpent(4800)).toBe("1 hr 20 min");
+  });
+
+  it("adds up how many apps were used and for how long", () => {
+    expect(usageStats(usage)).toEqual([
+      { label: "Apps used, last 30 days", value: "3" },
+      { label: "Time in apps, last 30 days", value: "1 hr 30 min" },
+    ]);
+    expect(usageStats([]).map((stat) => stat.value)).toEqual(["0", "0 min"]);
+    expect(usageStats([usage[1]])[1].value).toBe("under 1 min");
+  });
+
+  it("names an app by what it is called now, and says so when it is gone", () => {
+    const shown = view(apps);
+    expect(usedAppName("notes", shown)).toBe("Team notes");
+    expect(usedAppName("alumni", shown)).toBe("Alumni directory");
+    expect(usedAppName("deleted", shown)).toBe("An app that is gone");
+  });
+
+  it("lists each app with how often and how long, and says only the person sees it", () => {
+    const html = render({ activity: { kind: "ready", items: [], usage } });
+    expect(html).toContain('<h2 id="overview-usage">Your app use</h2>');
+    expect(html).toContain("<span>Team notes</span>");
+    expect(html).toContain("Used 3 times, 1 hr 20 min");
+    expect(html).toContain("Used once, under a minute");
+    expect(html).toContain("Only you can see this.");
+    expect(html).toContain("<dt>Time in apps, last 30 days</dt><dd>1 hr 30 min</dd>");
+  });
+
+  it("says so when there is none yet, while it loads and when it cannot be loaded", () => {
+    expect(render()).toContain("Nothing in the last 30 days. Apps you open are counted here.");
+    expect(render()).toContain("<dt>Apps used, last 30 days</dt><dd>0</dd>");
+    const loading = render({ activity: { kind: "loading" } });
+    expect(loading).toContain("Loading your app use…");
+    // The numbers are not shown as nought before they are known.
+    expect(loading).not.toContain("Apps used, last 30 days");
+    expect(render({ activity: { kind: "error" } })).toContain("Your app use could not be loaded.");
   });
 });
 

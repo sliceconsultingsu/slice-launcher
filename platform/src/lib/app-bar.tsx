@@ -4,6 +4,7 @@
 // way back, the app's name, Share for those who run it and Details for everyone. A built-in app
 // has no code or versions on Slice, so the bar says where they are instead of offering them.
 // What is shown follows the membership view; the server enforces access on its own.
+import { SeenPing } from "../usage/seen-ping";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { PrivateHint } from "@slice/ui";
 import { ConnectionStatus } from "../ai-connections/connection-status";
@@ -98,6 +99,7 @@ export function AppPageFrame({ app, children }: { app: BarApp; children: ReactNo
         Skip to content
       </a>
       <AppBar app={app} />
+      <SeenPing appId={app.id} />
       <div className="workspace-shell">
         <main id="main" className="workspace-main">
           {children}
