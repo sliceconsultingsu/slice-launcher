@@ -96,8 +96,45 @@ const usable = (path: string) =>
   );
 
 /**
- * The files one call adds or replaces, and the ones it removes. `most` is how many bytes the call
- * may carry in all. Whether the skill is still within its limits afterwards is checkVersion's job.
+ * Checks the files one call adds or replaces, already as bytes, and the ones it removes. `most`
+ * is how many bytes the call may carry in all. Whether the skill is still within its limits
+ * afterwards is checkVersion's job.
+ */
+export function checkChanges(
+  sent: readonly { path: string; body: Uint8Array }[],
+  removed: readonly string[],
+  most: number,
+): { files: SkillChange[]; remove: string[] } {
+  if (sent.length === 0 && removed.length === 0)
+    refuse("Send at least one file, or name one to remove.");
+  const seen = new Set<string>();
+  const files: SkillChange[] = [];
+  let total = 0;
+  for (const { path, body } of sent) {
+    usable(path);
+    if (seen.has(path.toLowerCase())) refuse(`"${path}" is listed twice.`);
+    seen.add(path.toLowerCase());
+    const kind = skillType(path);
+    if (!kind) refuse(`"${path}" is not a file type a skill can hold. Allowed: ${ALLOWED_TYPES}.`);
+    total += body.byteLength;
+    files.push({ path, type: kind.type, body });
+  }
+  if (total > most)
+    refuse(
+      `The files in one call add up to more than ${megabytes(most)}. Send fewer at a time, or use slice_skill_upload.`,
+    );
+  const remove: string[] = [];
+  for (const path of removed) {
+    usable(path);
+    if (seen.has(path.toLowerCase())) refuse(`"${path}" is both sent and removed. Choose one.`);
+    if (!remove.includes(path)) remove.push(path);
+  }
+  return { files, remove };
+}
+
+/**
+ * The files one tool call adds or replaces, and the ones it removes, from what an AI sent: text
+ * as text, pictures as base64.
  */
 export function readChanges(
   value: unknown,
@@ -109,39 +146,22 @@ export function readChanges(
     const where = issue?.path.join(".");
     refuse(`${where ? `${where}: ` : ""}${issue?.message ?? "Invalid request."}`);
   }
-  if (parsed.data.files.length === 0 && parsed.data.remove.length === 0)
-    refuse("Send at least one file, or name one to remove.");
-  const seen = new Set<string>();
-  const files: SkillChange[] = [];
-  let total = 0;
-  for (const file of parsed.data.files) {
+  const sent = parsed.data.files.map((file) => {
     const { path } = file;
     usable(path);
-    if (seen.has(path.toLowerCase())) refuse(`"${path}" is listed twice.`);
-    seen.add(path.toLowerCase());
     const kind = skillType(path);
-    if (!kind) refuse(`"${path}" is not a file type a skill can hold. Allowed: ${ALLOWED_TYPES}.`);
     if ((file.text === undefined) === (file.base64 === undefined))
       refuse(`"${path}": give each file either text or base64, not both.`);
     // An SVG is a picture written as text, so it may come either way.
-    if (file.base64 === undefined && kind.kind === "picture" && kind.type !== "image/svg+xml")
+    if (file.base64 === undefined && kind?.kind === "picture" && kind.type !== "image/svg+xml")
       refuse(`"${path}" must be sent as base64.`);
-    const body =
-      file.base64 === undefined ? new TextEncoder().encode(file.text) : decode(path, file.base64);
-    total += body.byteLength;
-    files.push({ path, type: kind.type, body });
-  }
-  if (total > most)
-    refuse(
-      `The files in one call add up to more than ${megabytes(most)}. Send fewer at a time, or use slice_skill_upload.`,
-    );
-  const remove: string[] = [];
-  for (const path of parsed.data.remove) {
-    usable(path);
-    if (seen.has(path.toLowerCase())) refuse(`"${path}" is both sent and removed. Choose one.`);
-    if (!remove.includes(path)) remove.push(path);
-  }
-  return { files, remove };
+    return {
+      path,
+      body:
+        file.base64 === undefined ? new TextEncoder().encode(file.text) : decode(path, file.base64),
+    };
+  });
+  return checkChanges(sent, parsed.data.remove, most);
 }
 
 /** Refuses a version that is not a skill: no SKILL.md, or over a skill's limits. */

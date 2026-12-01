@@ -214,10 +214,29 @@ export class Skills {
     value: unknown,
     options: { preview?: boolean; replaces?: number; most?: number } = {},
   ) {
+    return this.publishRead(
+      identity,
+      id,
+      readChanges(value, options.most ?? MAX_VERSION_BYTES),
+      options,
+    );
+  }
+
+  /** As `publish`, for files already read and checked (an upload address's form parts). */
+  async publishRead(
+    identity: Identity,
+    id: string,
+    changes: { files: SkillChange[]; remove: string[] },
+    options: { preview?: boolean; replaces?: number } = {},
+  ) {
     const { state, member, app } = await this.reachToChange(identity, id);
-    const changes = readChanges(value, options.most ?? MAX_VERSION_BYTES);
     await refuseUnseen(this.deps.repository, app, options.replaces, WORDS);
     return this.save(state, member, identity, app, changes, { preview: options.preview === true });
+  }
+
+  /** Whether this ID is a skill's, whoever asks. An upload address is read differently for one. */
+  async isSkill(id: string): Promise<boolean> {
+    return memberSkills(await this.deps.repository.load()).some((item) => item.id === id);
   }
 
   /**
