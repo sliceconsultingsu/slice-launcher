@@ -1148,3 +1148,111 @@ describe("a skill's ID", () => {
     expect(await skill.text()).toBe(await nothing.text());
   });
 });
+
+describe("counting a person's use of an app", () => {
+  /** The same door, with somewhere to count: what was counted is in `opens` and `seen`. */
+  async function counting() {
+    const made = await setup();
+    const opens: string[] = [];
+    const seen: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      usage: {
+        open: async (memberId, appId) => void opens.push(`${memberId} ${appId}`),
+        seen: async (memberId, appId) => void seen.push(`${memberId} ${appId}`),
+      },
+    });
+    return { ...made, door, opens, seen };
+  }
+  const tag = '\n<script src="/__slice/seen.js" defer></script>\n';
+  const own = { Origin: "https://notes.slice.example", "Sec-Fetch-Site": "same-origin" };
+
+  it("counts a page the person opened, and adds the script that counts their time", async () => {
+    const { door, enter, opens } = await counting();
+    const { cookie } = await enter("max");
+    const first = await door(request("notes", "/", { cookie }), "notes");
+    const body = await first.text();
+    expect(body).toBe(page + tag);
+    expect(first.headers.get("Content-Length")).toBe(String(new TextEncoder().encode(body).length));
+    expect(
+      (await (await door(request("notes", "/docs/", { cookie }), "notes")).text()).endsWith(tag),
+    ).toBe(true);
+    expect(opens).toEqual(["max-member notes", "max-member notes"]);
+  });
+
+  it("leaves everything that is not an opened page as it was published, and counts none of it", async () => {
+    const { door, enter, opens } = await counting();
+    const { cookie } = await enter("ana");
+    // A script, a page fetched by the app's own code, and a page in the workspace's frame.
+    expect(await (await door(request("notes", "/js/app.js", { cookie }), "notes")).text()).toBe(
+      "console.log('notes')",
+    );
+    const fetched = { ...own, "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty", Accept: "*/*" };
+    expect(
+      await (await door(request("notes", "/", { cookie, headers: fetched }), "notes")).text(),
+    ).toBe(page);
+    const inFrame = { "Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "same-site" };
+    expect(
+      await (await door(request("notes", "/", { cookie, headers: inFrame }), "notes")).text(),
+    ).toBe(page);
+    expect(opens).toEqual([]);
+  });
+
+  it("serves the script from the launcher's part of the address, to someone who may open the app", async () => {
+    const { door, enter } = await counting();
+    const { cookie } = await enter("max");
+    const fetched = { ...own, "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script" };
+    const script = await door(
+      request("notes", "/__slice/seen.js", { cookie, headers: fetched }),
+      "notes",
+    );
+    expect(script.status).toBe(200);
+    expect(script.headers.get("Content-Type")).toContain("text/javascript");
+    expect(await script.text()).toContain('fetch("/__slice/seen"');
+    // Nobody who is not signed in is told it exists.
+    expect(
+      (await door(request("notes", "/__slice/seen.js", { headers: fetched }), "notes")).status,
+    ).toBe(401);
+  });
+
+  it("counts a page's word that it is in use, only from the app's own page and its own people", async () => {
+    const { door, enter, seen } = await counting();
+    const { cookie } = await enter("max");
+    const said = await door(
+      request("notes", "/__slice/seen", { cookie, method: "POST", headers: own }),
+      "notes",
+    );
+    expect(said.status).toBe(204);
+    expect(seen).toEqual(["max-member notes"]);
+    // Not by reading it, not from another app's page, and not without being signed in.
+    expect((await door(request("notes", "/__slice/seen", { cookie }), "notes")).status).toBe(405);
+    const elsewhere = { Origin: "https://ledger.slice.example", "Sec-Fetch-Site": "same-site" };
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/seen", { cookie, method: "POST", headers: elsewhere }),
+          "notes",
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (await door(request("notes", "/__slice/seen", { method: "POST", headers: own }), "notes"))
+        .status,
+    ).toBe(401);
+    // Someone signed in at their own app cannot report use of this one.
+    const sam = await enter("sam", "ledger");
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/seen", { cookie: sam.cookie, method: "POST", headers: own }),
+          "notes",
+        )
+      ).status,
+    ).not.toBe(204);
+    expect(seen).toEqual(["max-member notes"]);
+  });
+});

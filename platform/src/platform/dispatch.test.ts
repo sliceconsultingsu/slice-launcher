@@ -288,3 +288,22 @@ it("fails closed when the membership database is unavailable", async () => {
   expect(await response.text()).not.toContain("Database unavailable");
   expect(api).not.toHaveBeenCalled();
 });
+it("counts a person opening an app's page, and nothing else", async () => {
+  const opened = vi.fn(async () => {});
+  const host = createPlatform({
+    catalog: apps,
+    modules: new Map([["example", { Page: page, api }]]),
+    verify: (req) => verifyIdentity(req, config, keys),
+    loadState: () => repo.load(),
+    opened,
+  });
+  await host.page(request(), "example", { path: [], searchParams: {} });
+  expect(opened.mock.calls).toEqual([["person", "example"]]);
+  // A call to the app's API is not an opening.
+  await host.api(request(), "example", ["records"]);
+  expect(opened).toHaveBeenCalledTimes(1);
+  // Someone who is not on the app is refused before anything is counted.
+  await grant("example", null);
+  await expect(host.page(request(), "example", { path: [], searchParams: {} })).rejects.toThrow();
+  expect(opened).toHaveBeenCalledTimes(1);
+});

@@ -36,6 +36,10 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       page.getByRole("navigation", { name: "Account sections" }).getByRole("button");
     await expect(tabs(member)).toHaveText(["Overview", "My profile"]);
     await expect(member.getByRole("heading", { name: "About you" })).toBeVisible();
+    // Their own use of apps is there too, with nothing counted yet.
+    await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
+    await expect(member.getByText("Nothing in the last 30 days.")).toBeVisible();
+    await expect(member.getByText("Only you can see this.")).toBeVisible();
     await member.getByRole("button", { name: "Add your details" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
     await expect(member.getByText("Pending approval", { exact: true })).toBeVisible();

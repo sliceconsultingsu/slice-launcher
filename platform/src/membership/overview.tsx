@@ -8,6 +8,7 @@ import { apps as builtIn, getAppUrl } from "../lib/apps";
 import type { MemberDetails, OwnAction, View } from "./contracts";
 import { projectsOf, Team } from "./roster";
 import { assignedRole } from "./semester";
+import type { AppUse } from "../usage/usage";
 
 /** The numbers across the top of the overview. */
 export function overviewStats(view: View): { label: string; value: string }[] {
@@ -77,7 +78,37 @@ export function actionLine(item: Pick<OwnAction, "action" | "targetId">, view: V
 }
 
 export type ActivityLoad =
-  { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: OwnAction[] };
+  { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: OwnAction[]; usage?: AppUse[] };
+
+/** How many days of app use the overview adds up. */
+export const USAGE_DAYS = 30;
+/** A length of time in words a person would say: "under a minute", "45 min", "1 hr 20 min". */
+export function timeSpent(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "under a minute";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 1) return `${minutes} min`;
+  return minutes % 60 === 0 ? `${hours} hr` : `${hours} hr ${minutes % 60} min`;
+}
+/** The two numbers about a person's own use of apps, once it has loaded. */
+export function usageStats(usage: AppUse[]): { label: string; value: string }[] {
+  const seconds = usage.reduce((sum, app) => sum + app.seconds, 0);
+  return [
+    { label: `Apps used, last ${USAGE_DAYS} days`, value: String(usage.length) },
+    {
+      label: `Time in apps, last ${USAGE_DAYS} days`,
+      value: seconds < 60 ? (usage.length ? "under 1 min" : "0 min") : timeSpent(seconds),
+    },
+  ];
+}
+/** What an app is called, for a line about using it; an app that is gone is "An app". */
+export function usedAppName(appId: string, view: View): string {
+  return (
+    view.apps.find((app) => app.id === appId)?.member?.name ??
+    builtIn.find((app) => app.id === appId)?.name ??
+    "An app that is gone"
+  );
+}
 
 export function Overview({
   view,
@@ -99,11 +130,12 @@ export function Overview({
   const teams = projectsOf(view.firm, view.me.id).filter(
     (project) => project.semester === semester,
   );
+  const usage = activity.kind === "ready" ? (activity.usage ?? []) : null;
   const missing = about.filter((row) => !row.value).length;
   return (
     <div className="overview">
       <dl className="stat-grid">
-        {overviewStats(view).map((stat) => (
+        {[...overviewStats(view), ...(usage ? usageStats(usage) : [])].map((stat) => (
           <div key={stat.label} className="account-card stat-tile">
             <dt>{stat.label}</dt>
             <dd>{stat.value}</dd>
@@ -174,6 +206,34 @@ export function Overview({
               ))}
             </ul>
           )}
+        </section>
+        <section className="account-card" aria-labelledby="overview-usage">
+          <h2 id="overview-usage">Your app use</h2>
+          {usage === null ? (
+            <p role="status">
+              {activity.kind === "loading"
+                ? "Loading your app use…"
+                : "Your app use could not be loaded. Refresh to try again."}
+            </p>
+          ) : usage.length === 0 ? (
+            <p>Nothing in the last {USAGE_DAYS} days. Apps you open are counted here.</p>
+          ) : (
+            <ul className="overview-list">
+              {usage.map((app) => (
+                <li key={app.appId}>
+                  <span>{usedAppName(app.appId, view)}</span>
+                  <span className="field-note">
+                    {app.opens === 1 ? "Used once" : `Used ${app.opens} times`},{" "}
+                    {timeSpent(app.seconds)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="field-note">
+            The last {USAGE_DAYS} days. Only you can see this. Time is counted while an app is open
+            in front of you and you are using it.
+          </p>
         </section>
         <section className="account-card" aria-labelledby="overview-activity">
           <h2 id="overview-activity">Your activity</h2>

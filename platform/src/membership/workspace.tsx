@@ -9,6 +9,7 @@ import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
 import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
 import { HistoryAtSlice, Roster } from "./roster";
+import type { AppUse } from "../usage/usage";
 import { assignedRole } from "./semester";
 
 type Tab = "overview" | "profile" | "connected" | "roster" | "members" | "levels" | "history";
@@ -81,10 +82,11 @@ export function MembershipWorkspace() {
     fetch("/api/membership?view=mine", { cache: "no-store", redirect: "error" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load activity.");
-        return ((await response.json()) as { activity: OwnAction[] }).activity;
+        return (await response.json()) as { activity: OwnAction[]; usage?: AppUse[] };
       })
       .then(
-        (items) => current && setActivity({ kind: "ready", items }),
+        (mine) =>
+          current && setActivity({ kind: "ready", items: mine.activity, usage: mine.usage ?? [] }),
         () => current && setActivity({ kind: "error" }),
       );
     return () => {
