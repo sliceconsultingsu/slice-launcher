@@ -58,7 +58,7 @@ const view = (apps: AppView[], me = "ana"): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
 });
 
 const one = (item: AppView, host: string | null = "slice.example") =>

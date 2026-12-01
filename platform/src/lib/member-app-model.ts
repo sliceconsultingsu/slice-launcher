@@ -28,6 +28,13 @@ export const memberAppUrl = (id: string, appHost: string | null) =>
 /** Where an app opens for its owners and editors: its workspace, the app under one slim bar. */
 export const workspaceUrl = (id: string) => `/build/${id}`;
 
+/** A skill's page on Slice OS (docs/skills.md). A skill has no address of its own. */
+export const skillUrl = (id: string) => `/skills/${id}`;
+
+/** Where something a member made opens: a skill at its page, an app at its own address. */
+export const openAddress = (view: AppView, appHost: string | null) =>
+  view.member?.kind === "skill" ? skillUrl(view.id) : memberAppUrl(view.id, appHost);
+
 /**
  * Tiles for the member apps this person was told about, by name, each on its lists. An app this
  * person is named as an owner or editor of opens in its workspace, built or not; every other app
@@ -38,7 +45,9 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
   const tiles: VisibleApp[] = [];
   for (const view of told) {
     const app = memberLauncherApp(view);
-    if (!app || !view.member || !(view.canOpen || view.canEdit)) continue;
+    // A skill is not an app: it has no address and its own tab (docs/skills.md).
+    if (!app || !view.member || view.member.kind === "skill") continue;
+    if (!(view.canOpen || view.canEdit)) continue;
     const manage = view.member.manage;
     // An app's owners and editors can open its preview even while nothing is live.
     const openable = view.member.live || (manage?.preview ?? null) !== null;

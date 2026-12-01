@@ -114,6 +114,11 @@ export interface Member {
   deny: string[];
   owner: boolean;
   joinedAt: string;
+  /**
+   * The skills this member added to their AI (docs/skills.md), by ID. Their AI can read a skill
+   * only while it is here and they can still open it. Absent with none.
+   */
+  skills?: string[];
 }
 export interface Level {
   id: string;
@@ -155,6 +160,11 @@ export interface AppSettings {
 export interface MemberApp {
   /** Also its address. Never reused, even after the app is deleted. */
   id: string;
+  /**
+   * Set for a skill (docs/skills.md): files for a member's AI to read, with no address and nothing
+   * that runs. It is shared, versioned and owned exactly as an app is. Missing: an app.
+   */
+  kind?: "skill";
   name: string;
   description: string;
   /** Extra powers its managers can give to named people, as its latest version declares them. */
@@ -245,7 +255,8 @@ export interface VersionRecord {
   /** Markdown shown on the app's page in the launcher. */
   guide: string;
   powers: { id: string; label: string }[];
-  files: { path: string; type: string; size: number }[];
+  /** `hash` is set for a skill's files, which are stored once under a fingerprint of their bytes. */
+  files: { path: string; type: string; size: number; hash?: string }[];
   /** The tools this version offers to a member's AI. Missing in versions with none. */
   tools?: AppToolDeclaration[];
   /** The fingerprint of `tools`, or null with none. */
@@ -367,6 +378,10 @@ export interface AppView {
   settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */
   member?: {
+    /** Set for a skill; missing for an app. */
+    kind?: "skill";
+    /** For a skill: whether this person added it to their AI. */
+    added?: boolean;
     name: string;
     description: string;
     /** Whether a version is live. An offline app opens for nobody. */
@@ -412,7 +427,13 @@ export interface View {
    * For an active member while member apps are on: how many apps they have made, the most they
    * can have (null: no limit), and whether an app can save data yet (server code switched on).
    */
-  making?: { used: number; most: number | null; saves: boolean };
+  making?: {
+    used: number;
+    most: number | null;
+    saves: boolean;
+    /** The same count for skills, which are counted apart from apps. */
+    skills: { used: number; most: number | null };
+  };
 }
 export class MembershipError extends Error {
   constructor(
@@ -576,6 +597,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     id: z.string().max(80),
     name,
     description: appDescription,
+    /** Set to start a skill (docs/skills.md); left out for an app. */
+    kind: z.literal("skill").optional(),
     /** Set by the former Build page. The plus button, which replaced it, sends none. */
     brief: z
       .strictObject({ audience: z.enum(["me", "team", "everyone"]), saves: z.boolean() })
@@ -618,5 +641,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   // An owner's OK for a member app's tools to reach the people it is shared with. `approve` is
   // the fingerprint of the tools the owner read; null takes the OK back.
   z.strictObject({ type: z.literal("memberapp.tools"), id, approve: toolsDigest.nullable() }),
+  // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
+  // skill for someone else.
+  z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),
 ]);
 export type Command = z.infer<typeof commandSchema>;

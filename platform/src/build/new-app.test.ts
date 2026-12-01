@@ -72,7 +72,7 @@ const view = (apps: AppView[], overrides: Partial<View> = {}): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
   ...overrides,
 });
 
@@ -180,12 +180,24 @@ describe("the empty app a second press of plus goes back to", () => {
 describe("why someone cannot start another app", () => {
   it("is the limit, said with what to do about it", () => {
     expect(startProblem(view([]))).toBeNull();
-    expect(startProblem(view([], { making: { used: 4, most: 5, saves: false } }))).toBeNull();
-    expect(startProblem(view([], { making: { used: 5, most: 5, saves: false } }))).toBe(
+    expect(
+      startProblem(
+        view([], { making: { used: 4, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBeNull();
+    expect(
+      startProblem(
+        view([], { making: { used: 5, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBe(
       "You have 5 apps, the most one member can have. Delete one from its Settings first, or ask a Slice admin.",
     );
     // An owner has no limit.
-    expect(startProblem(view([], { making: { used: 40, most: null, saves: false } }))).toBeNull();
+    expect(
+      startProblem(
+        view([], { making: { used: 40, most: null, saves: false, skills: { used: 0, most: 5 } } }),
+      ),
+    ).toBeNull();
   });
 
   it("is that making apps is switched off", () => {
@@ -232,7 +244,10 @@ describe("starting an app from the plus button", () => {
   it("refuses at the limit without asking the server", async () => {
     const using = deps();
     await expect(
-      startApp(view([], { making: { used: 5, most: 5, saves: false } }), using),
+      startApp(
+        view([], { making: { used: 5, most: 5, saves: false, skills: { used: 0, most: 5 } } }),
+        using,
+      ),
     ).rejects.toThrow("You have 5 apps");
     expect(using.save).not.toHaveBeenCalled();
   });

@@ -1,5 +1,13 @@
 import { apps } from "../lib/apps";
-import { catalogFor, memberApps, toolsApproved } from "../member-apps/registry";
+import {
+  appsOnly,
+  catalogFor,
+  isSkill,
+  memberApps,
+  memberSkills,
+  toolsApproved,
+} from "../member-apps/registry";
+import { SKILL_LIMIT } from "../skills/rules";
 import { APP_LIMIT, appIdProblem } from "../member-apps/rules";
 import type { AppDescriptor } from "../platform/contracts";
 import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
@@ -315,14 +323,22 @@ export function applyCommand(
       ...state.memberApps.map((item) => item.id),
     ]);
     if (taken) fail(409, taken);
+    // Apps and skills are counted apart: five of each.
+    const skill = command.kind === "skill";
+    const most = skill ? SKILL_LIMIT : APP_LIMIT;
     if (
       !actor.owner &&
-      state.memberApps.filter((item) => item.createdBy === actor.id && !item.deletedAt).length >=
-        APP_LIMIT
+      state.memberApps.filter(
+        (item) => item.createdBy === actor.id && !item.deletedAt && isSkill(item) === skill,
+      ).length >= most
     )
-      fail(403, `You already have ${APP_LIMIT} apps. Delete one first, or ask a Slice admin.`);
+      fail(
+        403,
+        `You already have ${most} ${skill ? "skills" : "apps"}. Delete one first, or ask a Slice admin.`,
+      );
     const created: MemberApp = {
       id: command.id,
+      ...(skill ? { kind: "skill" as const } : {}),
       name: command.name,
       description: command.description,
       powers: [],
@@ -347,6 +363,24 @@ export function applyCommand(
       people: [],
     });
     return finish(state, meta, actor.id, command.type, created.id, null, created);
+  }
+  if (command.type === "skill.add") {
+    // A skill is words another member wrote for an AI to follow, so it reaches a person's AI only
+    // when that person chooses it. Someone who cannot open it is told what they would be told
+    // about a skill that does not exist.
+    const skill = state.memberApps.find(
+      (item) => item.id === command.id && !item.deletedAt && isSkill(item),
+    );
+    if (!skill || !access.includes(`app.${command.id}.open`))
+      fail(404, "There is no skill with that ID.");
+    if (command.add && skill.live === null && !editsApp(state, actor, skill.id))
+      fail(409, "This skill is offline, so there is nothing for your AI to read yet.");
+    const before = [...(actor.skills ?? [])];
+    const after = command.add
+      ? [...new Set([...before, skill.id])].sort()
+      : before.filter((item) => item !== skill.id);
+    actor.skills = after;
+    return finish(state, meta, actor.id, command.type, skill.id, before, after);
   }
   if (
     command.type === "memberapp.publish" ||
@@ -697,6 +731,9 @@ export function memberView(
         owner.id === made.createdBy ? { ...owner, made: true as const } : owner,
       ),
       member: {
+        ...(isSkill(made)
+          ? { kind: "skill" as const, added: (me.skills ?? []).includes(made.id) }
+          : {}),
         name: made.name,
         description: made.description,
         live: made.live !== null,
@@ -749,9 +786,13 @@ export function memberView(
     ...(options.appHost && me.status === "active"
       ? {
           making: {
-            used: memberApps(state).filter((made) => made.createdBy === me.id).length,
+            used: appsOnly(state).filter((made) => made.createdBy === me.id).length,
             most: me.owner ? null : APP_LIMIT,
             saves: options.appServer === true,
+            skills: {
+              used: memberSkills(state).filter((made) => made.createdBy === me.id).length,
+              most: me.owner ? null : SKILL_LIMIT,
+            },
           },
         }
       : {}),

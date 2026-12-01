@@ -1122,3 +1122,29 @@ describe("shown in a frame on the launcher's Build page", () => {
     expect(arrived.headers.get("Set-Cookie")).toContain(`${APP_COOKIE}=`);
   });
 });
+
+describe("a skill's ID", () => {
+  it("is answered as an app that does not exist", async () => {
+    const { door, enter, save } = await setup();
+    await save("ana-sub", {
+      type: "memberapp.create",
+      id: "slides",
+      name: "Slides",
+      description: "A skill.",
+      kind: "skill",
+    });
+    await save("ana-sub", {
+      type: "memberapp.publish",
+      id: "slides",
+      name: "Slides",
+      description: "A skill.",
+      powers: [],
+    });
+    const at = async (id: string) =>
+      door(request(id, "/__slice/me", { cookie: (await enter("ana", id)).cookie }), id);
+    const skill = await at("slides");
+    const nothing = await at("nothing-here");
+    expect(skill.status).toBe(404);
+    expect(await skill.text()).toBe(await nothing.text());
+  });
+});
