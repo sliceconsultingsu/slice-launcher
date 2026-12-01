@@ -378,9 +378,7 @@ it("stores the same bytes once and gives them back", async () => {
       path: string,
     ): Promise<{ body: ArrayBuffer; type: string; kind: "text" | "picture" }>;
     edit(identity, id: string, value: unknown): Promise<{ id: string; version: number }>; // { base, changes: [{ path, text }] }
-    list(
-      identity,
-    ): Promise<{
+    list(identity): Promise<{
       skills: (SkillSummary & { yourRole: "owner" | "editor" | "added" })[];
       canCreate: number | null;
     }>;
