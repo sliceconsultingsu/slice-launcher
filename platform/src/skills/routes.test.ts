@@ -170,6 +170,58 @@ describe("the skill page's API", () => {
     expect((await skills.open(ana, id)).previewVersion).toBe(2);
   });
 
+  it("adds and removes files sent from the page as a form", async () => {
+    const { skills, deps } = await setup();
+    const send = (
+      parts: Record<string, string | Uint8Array>,
+      headers: Record<string, string> = { origin },
+    ) => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(parts))
+        form.append(
+          name,
+          typeof value === "string" ? value : new File([value.slice().buffer as ArrayBuffer], "x"),
+        );
+      return new Request(`${origin}/api/skills/${id}/files`, {
+        method: "POST",
+        headers,
+        body: form,
+      });
+    };
+    const deck = new TextEncoder().encode("PK deck");
+    expect(
+      await error(
+        await saveRequest(
+          send({ base: "1", "media/deck.pptx": deck }, { origin: "https://evil.example" }),
+          ana,
+          id,
+          deps,
+        ),
+      ),
+    ).toBe("This request must come from the Slice app.");
+    expect(await error(await saveRequest(send({ "media/deck.pptx": deck }), ana, id, deps))).toBe(
+      "Say which version you started from.",
+    );
+    expect(
+      (await saveRequest(send({ base: "1", "media/deck.pptx": deck }), max, id, deps)).status,
+    ).toBe(403);
+    const saved = await saveRequest(
+      send({ base: "1", "media/deck.pptx": deck, remove: "references/rules.md" }),
+      ana,
+      id,
+      deps,
+    );
+    expect(await saved.json()).toEqual({ id, version: 2 });
+    const page = await skills.open(ana, id);
+    expect(page.files.map((file) => file.path)).toEqual([
+      "SKILL.md",
+      "media/deck.pptx",
+      "media/logo.svg",
+      "media/title.png",
+    ]);
+    expect(page.removedByHand).toEqual(["references/rules.md"]);
+  });
+
   it("hands over the live version as a zip named after the skill", async () => {
     const { deps } = await setup();
     const response = await downloadRequest(max, id, deps);

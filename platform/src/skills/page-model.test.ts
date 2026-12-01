@@ -26,6 +26,7 @@ const page = (over: Partial<SkillPage> = {}): SkillPage => ({
   files: [],
   byHand: false,
   changedByHand: [],
+  removedByHand: [],
   role: "viewer",
   canManage: false,
   added: false,

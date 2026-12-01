@@ -36,6 +36,8 @@ export type SkillRead = {
   /** Whether a person saved this version by hand, and the files changed by hand since an AI last published. */
   byHand: boolean;
   changedByHand: string[];
+  /** Files a person removed by hand since an AI last published. */
+  removedByHand: string[];
 };
 
 /** A skill as its page shows it. */

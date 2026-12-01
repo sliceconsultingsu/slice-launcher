@@ -23,7 +23,14 @@ import type { Identity, Member, MemberApp, State, VersionRecord } from "../membe
 import { applyCommand, effectivePermissions } from "../membership/domain";
 import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
-import { checkVersion, parseSkill, readChanges, type SkillChange, type SkillFile } from "./bundle";
+import {
+  checkChanges,
+  checkVersion,
+  parseSkill,
+  readChanges,
+  type SkillChange,
+  type SkillFile,
+} from "./bundle";
 import { groupOf, INSTRUCTIONS_PATH, MAX_VERSION_BYTES, SKILL_LIMIT, skillType } from "./rules";
 import type { SkillListed as Listed, SkillPage, SkillRead, SkillSummary } from "./contracts";
 import type { SkillStore } from "./store";
@@ -62,6 +69,33 @@ function toBase64(bytes: Uint8Array): string {
   for (let from = 0; from < bytes.length; from += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(from, from + 0x8000));
   return btoa(binary);
+}
+
+/**
+ * What a version saved by hand records: every file changed, and every file removed, by hand
+ * since an AI last published. A file added again is no longer removed, and one removed is no
+ * longer changed.
+ */
+function byHand(
+  from: VersionRecord,
+  changed: readonly string[],
+  removed: readonly string[],
+): NonNullable<VersionRecord["edit"]> {
+  const paths = new Set(from.edit?.paths ?? []);
+  const gone = new Set(from.edit?.removed ?? []);
+  for (const path of changed) {
+    paths.add(path);
+    gone.delete(path);
+  }
+  for (const path of removed) {
+    paths.delete(path);
+    gone.add(path);
+  }
+  return {
+    base: from.version,
+    paths: [...paths].sort(),
+    ...(gone.size ? { removed: [...gone].sort() } : {}),
+  };
 }
 
 const editInput = z.strictObject({
@@ -361,6 +395,7 @@ export class Skills {
       leftOut,
       byHand: Boolean(record?.edit),
       changedByHand: record?.edit?.paths ?? [],
+      removedByHand: record?.edit?.removed ?? [],
     };
   }
 
@@ -379,6 +414,7 @@ export class Skills {
       files: (record?.files ?? []).map(listed),
       byHand: Boolean(record?.edit),
       changedByHand: record?.edit?.paths ?? [],
+      removedByHand: record?.edit?.removed ?? [],
       role: roleOn(state, member, id),
       canManage: managesApp(state, member, id),
       added: (member.skills ?? []).includes(id),
@@ -440,17 +476,62 @@ export class Skills {
       files.push({ path: change.path, type: kind.type, body });
     }
     if (files.length === 0) throw new MembershipError(400, "Nothing was changed.");
-    const paths = [
-      ...new Set([...(record.edit?.paths ?? []), ...files.map((file) => file.path)]),
-    ].sort();
     const saved = await this.save(
       state,
       member,
       identity,
       app,
       { files, remove: [] },
-      { preview: true, edit: { base: record.version, paths } },
+      {
+        preview: true,
+        edit: byHand(
+          record,
+          files.map((file) => file.path),
+          [],
+        ),
+      },
     );
+    return { id, version: saved.version };
+  }
+
+  /**
+   * Adds, replaces and removes files by hand, from the skill's page, as a new preview built on
+   * the version the person was looking at. Refused if the skill has moved on since they opened
+   * it. The instructions are changed with `edit`, never removed.
+   */
+  async change(
+    identity: Identity,
+    id: string,
+    input: { base: number; files: { path: string; body: Uint8Array }[]; remove: string[] },
+  ) {
+    const { state, member, app } = await this.reachToChange(identity, id);
+    const record = await this.shown(app, true);
+    if (!record)
+      throw new MembershipError(
+        409,
+        "Nothing has been published yet. Ask your AI for a first preview.",
+      );
+    if (input.base !== record.version)
+      throw new MembershipError(
+        409,
+        `This skill has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`,
+      );
+    if (input.files.length === 0 && input.remove.length === 0)
+      throw new MembershipError(400, "Choose at least one file to add or remove.");
+    if (input.remove.includes(INSTRUCTIONS_PATH))
+      throw new MembershipError(
+        400,
+        "The instructions cannot be removed. Change them with Edit instead.",
+      );
+    const changes = checkChanges(input.files, input.remove, MAX_VERSION_BYTES);
+    const saved = await this.save(state, member, identity, app, changes, {
+      preview: true,
+      edit: byHand(
+        record,
+        changes.files.map((file) => file.path),
+        changes.remove,
+      ),
+    });
     return { id, version: saved.version };
   }
 

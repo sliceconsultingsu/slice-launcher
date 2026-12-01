@@ -8,14 +8,19 @@
 // a picture. Text is answered as plain characters whatever its type, so Markdown that holds HTML
 // is shown as what it is. The page renders Markdown itself, with raw HTML left out.
 import { readUpTo } from "../member-apps/front-door";
+import { megabytes } from "../member-apps/publish";
 import { errorResponse, json } from "../membership/api";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
+import { readSkillForm } from "./form";
+import { MAX_VERSION_BYTES } from "./rules";
 import type { Skills } from "./service";
 import { zip } from "./zip";
 
 /** The largest save the page sends: the text of the files a person changed. */
 export const MAX_SKILL_EDIT_BYTES = 3 * 1024 * 1024;
+/** The same for files added from a person's computer: a whole version, with room for the form. */
+export const MAX_SKILL_FORM_BYTES = MAX_VERSION_BYTES + 1024 * 1024;
 
 export type SkillRouteDeps = {
   /** Left out while member apps are switched off. */
@@ -94,12 +99,27 @@ export async function saveRequest(
     // A change is accepted only from Slice OS's own pages.
     if (request.headers.get("origin") !== new URL(request.url).origin)
       throw new MembershipError(403, "This request must come from the Slice app.");
-    if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
-      throw new MembershipError(415, "Expected JSON.");
-    const body = await readUpTo(request, MAX_SKILL_EDIT_BYTES);
-    if (body === null) throw new MembershipError(413, "That is too much to save at once.");
+    // A change to text comes as JSON; files added from the person's computer come as a form.
+    const contentType = request.headers.get("content-type") ?? "";
+    const asForm = contentType.toLowerCase().startsWith("multipart/form-data");
+    if (!asForm && !contentType.toLowerCase().startsWith("application/json"))
+      throw new MembershipError(415, "Expected JSON, or a form with files.");
+    const most = asForm ? MAX_SKILL_FORM_BYTES : MAX_SKILL_EDIT_BYTES;
+    const body = await readUpTo(request, most);
+    if (body === null)
+      throw new MembershipError(
+        413,
+        asForm
+          ? `That is more than ${megabytes(most)} at once. Add fewer files at a time.`
+          : "That is too much to save at once.",
+      );
     if (deps.allowWrite && !(await deps.allowWrite(identity.subject)))
       throw new MembershipError(429, "Too many changes at once. Wait a minute, then try again.");
+    if (asForm) {
+      const { changes, base } = await readSkillForm(body, contentType);
+      if (base === undefined) throw new MembershipError(400, "Say which version you started from.");
+      return json(await skills.change(identity, id, { base, ...changes }));
+    }
     let value: unknown;
     try {
       value = JSON.parse(new TextDecoder().decode(body));

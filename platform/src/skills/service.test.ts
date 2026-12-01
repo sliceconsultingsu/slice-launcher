@@ -423,6 +423,125 @@ describe("a change made by hand", () => {
   });
 });
 
+describe("adding and removing files by hand", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const picture = {
+    path: "media/title.png",
+    type: "image/png",
+    body: Buffer.from(PIXEL, "base64"),
+  };
+  const deck = { path: "media/template.pptx", body: bytes("PK deck") };
+  const started = async () => {
+    const made = await setup();
+    await made.skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), md("references/a.md", "one"), md("references/b.md", "two")],
+    });
+    return made;
+  };
+
+  it("adds files as a preview and records them as changed by hand", async () => {
+    const { skills } = await started();
+    const saved = await skills.change(ana, id, { base: 1, files: [picture, deck], remove: [] });
+    expect(saved).toEqual({ id, version: 2 });
+    const page = await skills.open(ana, id);
+    expect(page).toMatchObject({
+      previewVersion: 2,
+      liveVersion: 1,
+      byHand: true,
+      changedByHand: ["media/template.pptx", "media/title.png"],
+      removedByHand: [],
+    });
+    expect(page.files.map((file) => file.path)).toEqual([
+      "SKILL.md",
+      "media/template.pptx",
+      "media/title.png",
+      "references/a.md",
+      "references/b.md",
+    ]);
+    expect(
+      Buffer.from((await skills.file(ana, id, "media/title.png")).body).toString("base64"),
+    ).toBe(PIXEL);
+  });
+
+  it("replaces a file that is there, and removes named ones", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, {
+      base: 1,
+      files: [{ path: "references/a.md", body: bytes("replaced") }],
+      remove: ["references/b.md"],
+    });
+    const page = await skills.open(ana, id);
+    expect(page.files.map((file) => file.path)).toEqual(["SKILL.md", "references/a.md"]);
+    expect(page).toMatchObject({
+      changedByHand: ["references/a.md"],
+      removedByHand: ["references/b.md"],
+    });
+    expect((await skills.read(ana, id, { paths: ["references/a.md"] })).contents[0].text).toBe(
+      "replaced",
+    );
+    expect((await skills.read(ana, id)).removedByHand).toEqual(["references/b.md"]);
+  });
+
+  it("forgets a removal when the file is added again, and a change when the file is removed", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, { base: 1, files: [], remove: ["references/b.md"] });
+    await skills.change(ana, id, {
+      base: 2,
+      files: [{ path: "references/b.md", body: bytes("back") }],
+      remove: [],
+    });
+    expect(await skills.open(ana, id)).toMatchObject({
+      changedByHand: ["references/b.md"],
+      removedByHand: [],
+    });
+    await skills.change(ana, id, { base: 3, files: [], remove: ["references/b.md"] });
+    expect(await skills.open(ana, id)).toMatchObject({
+      changedByHand: [],
+      removedByHand: ["references/b.md"],
+    });
+  });
+
+  it("is not published over by an AI that has not seen it, a removal included", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, { base: 1, files: [], remove: ["references/b.md"] });
+    await expect(skills.publish(ana, id, { files: [md("references/c.md", "x")] })).rejects.toThrow(
+      "Version 2 of this skill was changed by hand on Slice (references/b.md (removed)).",
+    );
+    await expect(
+      skills.publish(ana, id, { files: [md("references/c.md", "x")] }, { replaces: 2 }),
+    ).resolves.toMatchObject({ version: 3 });
+  });
+
+  it("refuses what it should", async () => {
+    const { skills, share } = await started();
+    const add = { base: 1, files: [picture], remove: [] as string[] };
+    await expect(skills.change(ana, id, { ...add, base: 7 })).rejects.toThrow(
+      /has changed since you opened it: it now shows version 1/,
+    );
+    await expect(
+      skills.change(ana, id, { base: 1, files: [], remove: ["SKILL.md"] }),
+    ).rejects.toThrow("The instructions cannot be removed. Change them with Edit instead.");
+    await expect(skills.change(ana, id, { base: 1, files: [], remove: [] })).rejects.toThrow(
+      "Choose at least one file to add or remove.",
+    );
+    await expect(
+      skills.change(ana, id, { base: 1, files: [], remove: ["references/none.md"] }),
+    ).rejects.toThrow('"references/none.md" is not a file in this skill.');
+    await expect(
+      skills.change(ana, id, {
+        base: 1,
+        files: [{ path: "media/huge.png", body: new Uint8Array(10 * 1024 * 1024 + 1) }],
+        remove: [],
+      }),
+    ).rejects.toThrow('"media/huge.png" is larger than 10 MB.');
+    await share("max");
+    await expect(skills.change(max, id, add)).rejects.toThrow(
+      "Only this skill's owners and editors can change it.",
+    );
+    await expect(skills.change(sam, id, add)).rejects.toThrow("There is no skill with that ID.");
+  });
+});
+
 describe("taking a skill away", () => {
   it("gives an upload address to its owners and editors when one can be made", async () => {
     const { repository, store } = await setup();
