@@ -114,7 +114,10 @@ function buildApp(view: View, app: AppView): BuildApp {
  * admins. Null for any other app, which is answered like one that does not exist.
  */
 export function workspaceApp(view: View, id: string): BuildApp | null {
-  const app = view.apps.find((item) => item.id === id && item.member?.manage);
+  // A skill has a page of its own (docs/skills.md) and nothing to run in a workspace.
+  const app = view.apps.find(
+    (item) => item.id === id && item.member?.manage && item.member.kind !== "skill",
+  );
   return app ? buildApp(view, app) : null;
 }
 

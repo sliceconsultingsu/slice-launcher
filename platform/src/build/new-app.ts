@@ -40,7 +40,10 @@ export function neutralId(
 }
 
 /** The apps this person is named as an owner of, which is what "theirs" means on the launcher. */
-const mine = (view: View) => view.apps.filter((app) => app.member?.manage && app.role === "owner");
+const mine = (view: View) =>
+  view.apps.filter(
+    (app) => app.member?.manage && app.member.kind !== "skill" && app.role === "owner",
+  );
 
 /**
  * An app this person started and never built on: nothing published and the name it was given.

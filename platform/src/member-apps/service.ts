@@ -40,7 +40,7 @@ import {
   readBundle,
   type Bundle,
 } from "./publish";
-import { memberAppDescriptor, memberApps, shownVersion, toolsApproved } from "./registry";
+import { appsOnly, memberAppDescriptor, shownVersion, toolsApproved } from "./registry";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
 
 export { CREATES_PER_DAY };
@@ -162,7 +162,7 @@ export class MemberApps {
 
   private find(state: State, id: string): MemberApp {
     return (
-      memberApps(state).find((app) => app.id === id) ??
+      appsOnly(state).find((app) => app.id === id) ??
       (() => {
         throw new MembershipError(404, "There is no app with that ID.");
       })()
@@ -398,7 +398,7 @@ export class MemberApps {
     if (!this.deps.server) return [];
     const member = authorizeMember(state, identity);
     const offered: OfferedTool[] = [];
-    const apps = memberApps(state).sort((a, b) => a.id.localeCompare(b.id));
+    const apps = appsOnly(state).sort((a, b) => a.id.localeCompare(b.id));
     for (const app of apps) {
       const found = await this.toolsOf(state, member, app);
       for (const tool of found?.tools ?? []) {
@@ -428,7 +428,7 @@ export class MemberApps {
   ): Promise<Record<string, unknown>> {
     const state = await this.load(identity);
     const member = authorizeMember(state, identity);
-    const app = memberApps(state).find((item) => item.id === appId);
+    const app = appsOnly(state).find((item) => item.id === appId);
     const found = app ? await this.toolsOf(state, member, app) : null;
     const tool = found?.tools.find((item) => item.name === name);
     if (!found || !tool) throw new MembershipError(403, "You can no longer use this tool.");
@@ -725,7 +725,7 @@ export class MemberApps {
   async list(identity: Identity) {
     const state = await this.load(identity);
     const member = authorizeMember(state, identity);
-    const existing = memberApps(state);
+    const existing = appsOnly(state);
     return {
       apps: existing
         .filter((app) => editsApp(state, member, app.id))

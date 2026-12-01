@@ -12,7 +12,13 @@ import {
 } from "../membership/membership-client";
 import { SignInCard } from "../membership/sign-in-card";
 import { AboutContent } from "./about-view";
-import { memberAppUrl, memberLauncherApp, publicRule, workspaceUrl } from "./member-app-model";
+import {
+  memberAppUrl,
+  memberLauncherApp,
+  openAddress,
+  publicRule,
+  workspaceUrl,
+} from "./member-app-model";
 
 export type MemberAppInfo = {
   guide: string;
@@ -305,7 +311,9 @@ export function MemberAboutContent({
   const offline = !told.member?.live;
   // The app's owners and editors can open its preview even while nothing is live.
   const openable = !offline || (told.member?.manage?.preview ?? null) !== null;
-  const address = memberAppUrl(appId, view.appHost);
+  // A skill opens at its page on Slice OS; it has no address of its own to show.
+  const skill = told.member?.kind === "skill";
+  const address = skill ? null : memberAppUrl(appId, view.appHost);
   return (
     <AboutContent
       app={app}
@@ -315,7 +323,7 @@ export function MemberAboutContent({
       busy={busy}
       notice={notice}
       error={error}
-      openHref={openable ? address : null}
+      openHref={openable ? openAddress(told, view.appHost) : null}
       publicRule={publicRule(told, view.me.owner)}
       publicRequestedBy={told.member?.manage?.publicRequestedBy ?? null}
       guide={
