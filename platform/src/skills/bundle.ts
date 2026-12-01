@@ -8,7 +8,7 @@ import {
   ALLOWED_TYPES,
   INSTRUCTIONS_PATH,
   MAX_INSTRUCTIONS,
-  MAX_PICTURE_BYTES,
+  MAX_FILE_BYTES,
   MAX_SKILL_FILES,
   MAX_TEXT_BYTES,
   MAX_VERSION_BYTES,
@@ -158,8 +158,9 @@ export function readChanges(
     const kind = skillType(path);
     if ((file.text === undefined) === (file.base64 === undefined))
       refuse(`"${path}": give each file either text or base64, not both.`);
-    // An SVG is a picture written as text, so it may come either way.
-    if (file.base64 === undefined && kind?.kind === "picture" && kind.type !== "image/svg+xml")
+    // An SVG is a picture written as text, so it may come either way. Nothing else that is not
+    // text can.
+    if (file.base64 === undefined && kind && kind.kind !== "text" && kind.type !== "image/svg+xml")
       refuse(`"${path}" must be sent as base64.`);
     return {
       path,
@@ -177,7 +178,7 @@ export function checkVersion(files: readonly SkillFile[]): void {
   if (files.length > MAX_SKILL_FILES) refuse(`A skill can have up to ${MAX_SKILL_FILES} files.`);
   let total = 0;
   for (const file of files) {
-    const most = skillType(file.path)?.kind === "picture" ? MAX_PICTURE_BYTES : MAX_TEXT_BYTES;
+    const most = skillType(file.path)?.kind === "text" ? MAX_TEXT_BYTES : MAX_FILE_BYTES;
     if (file.size > most) refuse(`"${file.path}" is larger than ${megabytes(most)}.`);
     total += file.size;
   }

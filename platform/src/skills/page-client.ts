@@ -63,3 +63,28 @@ export async function saveSkillEdit(
   if (!response.ok) await refused(response, "Your changes could not be saved.");
   return (await response.json()) as { version: number };
 }
+
+/**
+ * Adds, replaces and removes files as a new preview. Each file is sent as it is, named by the
+ * path it is to have. Refused if the skill is no longer at version `from`.
+ */
+export async function changeFiles(
+  id: string,
+  from: number,
+  add: readonly { path: string; file: Blob }[],
+  remove: readonly string[] = [],
+): Promise<{ version: number }> {
+  const form = new FormData();
+  form.append("base", String(from));
+  for (const item of add) form.append(item.path, item.file, item.path.split("/").at(-1));
+  if (remove.length) form.append("remove", remove.join("\n"));
+  // The browser sets the form's content type, with the boundary between its parts.
+  const response = await fetch(`${base(id)}/files`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    body: form,
+  });
+  if (!response.ok) await refused(response, "Your changes could not be saved.");
+  return (await response.json()) as { version: number };
+}

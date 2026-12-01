@@ -279,7 +279,12 @@ export interface VersionRecord {
    * from, and every file changed by hand since an AI last published. Missing for a version an AI
    * published.
    */
-  edit?: { base: number; paths: string[] };
+  edit?: {
+    base: number;
+    paths: string[];
+    /** For a skill: files removed by hand since an AI last published. Missing with none. */
+    removed?: string[];
+  };
 }
 export interface State {
   revision: number;

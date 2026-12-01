@@ -23,9 +23,17 @@ import type { Identity, Member, MemberApp, State, VersionRecord } from "../membe
 import { applyCommand, effectivePermissions } from "../membership/domain";
 import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
-import { checkVersion, parseSkill, readChanges, type SkillChange, type SkillFile } from "./bundle";
+import {
+  checkChanges,
+  checkVersion,
+  parseSkill,
+  readChanges,
+  type SkillChange,
+  type SkillFile,
+} from "./bundle";
 import { groupOf, INSTRUCTIONS_PATH, MAX_VERSION_BYTES, SKILL_LIMIT, skillType } from "./rules";
 import type { SkillListed as Listed, SkillPage, SkillRead, SkillSummary } from "./contracts";
+import { DOWNLOAD_SECONDS, type Downloads } from "./downloads";
 import type { SkillStore } from "./store";
 
 export type { SkillPage, SkillRead, SkillSummary } from "./contracts";
@@ -35,6 +43,8 @@ export type SkillsDeps = {
   store: SkillStore;
   /** Slice OS's own address, e.g. "https://sliceos.app". */
   origin: string;
+  /** One-time download addresses for an AI at a terminal. Left out: none are given. */
+  downloads?: Downloads;
   /** Makes a one-time upload address's token (src/member-apps/uploads.ts). */
   startUpload?: (identity: Identity, skillId: string, preview: boolean) => Promise<string>;
 };
@@ -42,6 +52,11 @@ export type SkillsDeps = {
 /** The largest picture slice_skill_read hands an AI, and the most pictures one answer carries. */
 export const MAX_READ_PICTURE_BYTES = 1024 * 1024;
 export const MAX_READ_PICTURES_BYTES = 3 * 1024 * 1024;
+/** How many download addresses one slice_skill_read call hands out. */
+export const MAX_READ_DOWNLOADS = 10;
+
+const USED =
+  "This download address has been used or has expired. Ask for a new one with slice_skill_read.";
 
 const NO_SKILL = "There is no skill with that ID.";
 const WORDS = { thing: "skill", read: "slice_skill_read" };
@@ -62,6 +77,33 @@ function toBase64(bytes: Uint8Array): string {
   for (let from = 0; from < bytes.length; from += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(from, from + 0x8000));
   return btoa(binary);
+}
+
+/**
+ * What a version saved by hand records: every file changed, and every file removed, by hand
+ * since an AI last published. A file added again is no longer removed, and one removed is no
+ * longer changed.
+ */
+function byHand(
+  from: Pick<VersionRecord, "version" | "edit">,
+  changed: readonly string[],
+  removed: readonly string[],
+): NonNullable<VersionRecord["edit"]> {
+  const paths = new Set(from.edit?.paths ?? []);
+  const gone = new Set(from.edit?.removed ?? []);
+  for (const path of changed) {
+    paths.add(path);
+    gone.delete(path);
+  }
+  for (const path of removed) {
+    paths.delete(path);
+    gone.add(path);
+  }
+  return {
+    base: from.version,
+    paths: [...paths].sort(),
+    ...(gone.size ? { removed: [...gone].sort() } : {}),
+  };
 }
 
 const editInput = z.strictObject({
@@ -317,21 +359,58 @@ export class Skills {
     const leftOut: SkillRead["leftOut"] = [];
     let text = 0;
     let pixels = 0;
+    let addresses = 0;
+    /**
+     * Notes a file an answer cannot carry. With download addresses available it is given one,
+     * for an AI that can run commands; `otherwise` is what to do without: first as the end of a
+     * sentence that follows the address, then as a sentence of its own.
+     */
+    const leave = async (path: string, what: string, otherwise: [string, string]) => {
+      if (!this.deps.downloads)
+        return leftOut.push({
+          path,
+          why: `${what} ${otherwise[0].charAt(0).toUpperCase()}${otherwise[0].slice(1)}.`,
+        });
+      if (addresses >= MAX_READ_DOWNLOADS)
+        return leftOut.push({ path, why: `${what} ${otherwise[1]}` });
+      addresses += 1;
+      const token = await this.deps.downloads.issue({
+        skillId: id,
+        path,
+        subject: identity.subject,
+        email: identity.email,
+      });
+      return leftOut.push({
+        path,
+        why: `${what} If you can run commands, fetch it from the address beside this within ${DOWNLOAD_SECONDS / 60} minutes. If you cannot, ${otherwise[0]}.`,
+        download: {
+          address: `${this.deps.origin}/api/skill-download/${token}`,
+          minutes: DOWNLOAD_SECONDS / 60,
+        },
+      });
+    };
     for (const path of new Set(options.paths ?? [])) {
       const file = record?.files.find((item) => item.path === path);
       if (!file)
         throw new MembershipError(404, `"${path.slice(0, 80)}" is not a file in this skill.`);
-      const picture = skillType(path)?.kind === "picture" && file.type !== "image/svg+xml";
-      if (!picture) {
+      const kind = skillType(path)?.kind;
+      const picture = kind === "picture" && file.type !== "image/svg+xml";
+      if (kind === "document")
+        // Kept and handed over, never read: an answer cannot carry one.
+        await leave(path, "A document cannot be sent in an answer.", [
+          "ask your person to open the skill's page, download it and attach it",
+          "Ask for this one again to be given an address for it.",
+        ]);
+      else if (!picture) {
         text += file.size;
         if (text > MAX_READ_BYTES)
           throw new MembershipError(413, "That is too much to read at once. Ask for fewer files.");
         contents.push({ path, text: new TextDecoder().decode(await this.bytes(id, file)) });
       } else if (file.size > MAX_READ_PICTURE_BYTES)
-        leftOut.push({
-          path,
-          why: `Larger than ${megabytes(MAX_READ_PICTURE_BYTES)}. Ask your person to open the skill's page and attach this picture.`,
-        });
+        await leave(path, `Larger than ${megabytes(MAX_READ_PICTURE_BYTES)}.`, [
+          "ask your person to open the skill's page and attach this picture",
+          "Ask your person to open the skill's page and attach this picture.",
+        ]);
       else if (pixels + file.size > MAX_READ_PICTURES_BYTES)
         leftOut.push({
           path,
@@ -355,6 +434,7 @@ export class Skills {
       leftOut,
       byHand: Boolean(record?.edit),
       changedByHand: record?.edit?.paths ?? [],
+      removedByHand: record?.edit?.removed ?? [],
     };
   }
 
@@ -373,6 +453,7 @@ export class Skills {
       files: (record?.files ?? []).map(listed),
       byHand: Boolean(record?.edit),
       changedByHand: record?.edit?.paths ?? [],
+      removedByHand: record?.edit?.removed ?? [],
       role: roleOn(state, member, id),
       canManage: managesApp(state, member, id),
       added: (member.skills ?? []).includes(id),
@@ -393,6 +474,22 @@ export class Skills {
       throw new MembershipError(404, `"${path.slice(0, 80)}" is not a file in this skill.`);
     const body = await this.bytes(id, file);
     return { body: body.buffer as ArrayBuffer, type: kind.type, kind: kind.kind };
+  }
+
+  /**
+   * The file a one-time download address stands for, using the address up. It is read as the
+   * member the address was made for, through the checks `file` makes: someone who can no longer
+   * open the skill gets nothing.
+   */
+  async download(token: string) {
+    const ticket = await this.deps.downloads?.take(token);
+    if (!ticket) throw new MembershipError(404, USED);
+    const file = await this.file(
+      { subject: ticket.subject, email: ticket.email },
+      ticket.skillId,
+      ticket.path,
+    );
+    return { ...file, name: ticket.path.slice(ticket.path.lastIndexOf("/") + 1) };
   }
 
   /**
@@ -434,17 +531,64 @@ export class Skills {
       files.push({ path: change.path, type: kind.type, body });
     }
     if (files.length === 0) throw new MembershipError(400, "Nothing was changed.");
-    const paths = [
-      ...new Set([...(record.edit?.paths ?? []), ...files.map((file) => file.path)]),
-    ].sort();
     const saved = await this.save(
       state,
       member,
       identity,
       app,
       { files, remove: [] },
-      { preview: true, edit: { base: record.version, paths } },
+      {
+        preview: true,
+        edit: byHand(
+          record,
+          files.map((file) => file.path),
+          [],
+        ),
+      },
     );
+    return { id, version: saved.version };
+  }
+
+  /**
+   * Adds, replaces and removes files by hand, from the skill's page, as a new preview built on
+   * the version the person was looking at. Refused if the skill has moved on since they opened
+   * it. The instructions are changed with `edit`, never removed.
+   */
+  async change(
+    identity: Identity,
+    id: string,
+    input: { base: number; files: { path: string; body: Uint8Array }[]; remove: string[] },
+  ) {
+    const { state, member, app } = await this.reachToChange(identity, id);
+    const record = await this.shown(app, true);
+    // A skill nobody has built yet can be started by hand, from its instructions.
+    if (!record && !input.files.some((file) => file.path === INSTRUCTIONS_PATH))
+      throw new MembershipError(
+        409,
+        "Nothing has been published yet. Add a SKILL.md first: it holds the skill's name, description and instructions.",
+      );
+    const shown = record?.version ?? 0;
+    if (input.base !== shown)
+      throw new MembershipError(
+        409,
+        `This skill has changed since you opened it: it now shows version ${shown}. Load that version, then make your change again.`,
+      );
+    if (input.files.length === 0 && input.remove.length === 0)
+      throw new MembershipError(400, "Choose at least one file to add or remove.");
+    if (input.remove.includes(INSTRUCTIONS_PATH))
+      throw new MembershipError(
+        400,
+        "The instructions cannot be removed. Change them with Edit instead.",
+      );
+    const changes = checkChanges(input.files, input.remove, MAX_VERSION_BYTES);
+    const saved = await this.save(state, member, identity, app, changes, {
+      preview: true,
+      edit: byHand(
+        record ?? { version: 0 },
+        changes.files.map((file) => file.path),
+        changes.remove,
+      ),
+    });
     return { id, version: saved.version };
   }
 

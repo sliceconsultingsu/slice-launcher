@@ -4,7 +4,7 @@ import { checkVersion, parseSkill, readChanges } from "./bundle";
 import { skillGuide } from "./guide";
 import {
   MAX_INSTRUCTIONS,
-  MAX_PICTURE_BYTES,
+  MAX_FILE_BYTES,
   MAX_PUBLISH_BYTES,
   MAX_SKILL_FILES,
   MAX_TEXT_BYTES,
@@ -41,14 +41,19 @@ describe("the skill builder's guide", () => {
     for (const fact of [
       `${MAX_SKILL_FILES} files`,
       `${megabytes(MAX_TEXT_BYTES)} a text file`,
-      `${megabytes(MAX_PICTURE_BYTES)} a picture`,
+      `${megabytes(MAX_FILE_BYTES)} a picture or document`,
       `${megabytes(MAX_VERSION_BYTES)} in all`,
       `${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters`,
       `${megabytes(MAX_PUBLISH_BYTES)} in one slice_skill_publish`,
       `${SKILL_LIMIT} skills`,
-      "md, txt, csv, json, png, jpg, jpeg, gif, webp, svg",
+      "md, txt, csv, json, png, jpg, jpeg, gif, webp, svg, pdf, pptx, potx, docx, xlsx",
     ])
       expect(guide).toContain(fact);
+  });
+
+  it("says how a document reaches an AI", () => {
+    expect(guide).toContain("an address to fetch it from");
+    expect(guide).toContain("add them on the skill's page");
   });
 
   it("warns against putting a client's material in a shared skill", () => {

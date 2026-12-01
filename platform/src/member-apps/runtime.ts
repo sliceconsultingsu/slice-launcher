@@ -10,6 +10,7 @@ import type { PassDeps } from "./pass-route";
 import { MemberApps } from "./service";
 import { startUpload } from "./uploads";
 import { Skills } from "../skills/service";
+import { kvDownloads } from "../skills/downloads";
 import { kvSkillStore } from "../skills/store";
 
 type MemberAppsEnv = {
@@ -141,6 +142,7 @@ export function skillsService(request: Request, source: MemberAppsEnv): Skills |
   return new Skills({
     repository: new Repository(source.MEMBERSHIP_DB),
     store: kvSkillStore(source.APP_FILES),
+    downloads: kvDownloads(source.APP_FILES),
     origin: launcherOrigin(request, source),
     startUpload: (identity, skillId, preview) =>
       startUpload(source.MEMBERSHIP_DB, identity, skillId, preview),

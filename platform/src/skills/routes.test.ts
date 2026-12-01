@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { people, who } from "../../tests/skills/harness";
-import { downloadRequest, fileRequest, infoRequest, saveRequest } from "./routes";
+import { memoryDownloads } from "./downloads";
+import { downloadRequest, fileRequest, infoRequest, saveRequest, ticketRequest } from "./routes";
 import { Skills } from "./service";
 import { memorySkillStore } from "./store";
 
@@ -31,7 +32,8 @@ const sam = who("sam");
 /** Ana's live skill, shared with Max as a viewer. Sam is not on it. */
 async function setup() {
   const { repository, save } = await people(fixture.db);
-  const skills = new Skills({ repository, store: memorySkillStore(), origin });
+  const store = memorySkillStore();
+  const skills = new Skills({ repository, store, origin });
   await skills.create(ana, { id, name: "Untitled Skill 1", description: "A new, empty skill." });
   await skills.publish(ana, id, {
     files: [
@@ -49,7 +51,7 @@ async function setup() {
     editors: [],
     people: [{ memberId: "max-member", powers: [] }],
   });
-  return { skills, deps: { skills } };
+  return { skills, deps: { skills }, repository, store };
 }
 
 const get = (path: string) => new Request(`${origin}${path}`);
@@ -128,6 +130,22 @@ describe("the skill page's API", () => {
     expect(await response.text()).toBe(SKILL);
   });
 
+  it("answers a document as a download of its own type, never shown in the page", async () => {
+    const { skills, deps } = await setup();
+    await skills.publish(ana, id, {
+      files: [{ path: "media/template.pptx", base64: Buffer.from("PK deck").toString("base64") }],
+    });
+    const response = await fileRequest(file("media/template.pptx"), ana, id, deps);
+    expect(response.headers.get("content-type")).toBe(
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    );
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="template.pptx"',
+    );
+    expect(response.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(await response.text()).toBe("PK deck");
+  });
+
   it("refuses a file that is not there, and a request without a path", async () => {
     const { deps } = await setup();
     expect((await fileRequest(file("media/none.png"), max, id, deps)).status).toBe(404);
@@ -152,6 +170,80 @@ describe("the skill page's API", () => {
     const saved = await saveRequest(edit(own), ana, id, deps);
     expect(await saved.json()).toEqual({ id, version: 2 });
     expect((await skills.open(ana, id)).previewVersion).toBe(2);
+  });
+
+  it("adds and removes files sent from the page as a form", async () => {
+    const { skills, deps } = await setup();
+    const send = (
+      parts: Record<string, string | Uint8Array>,
+      headers: Record<string, string> = { origin },
+    ) => {
+      const form = new FormData();
+      for (const [name, value] of Object.entries(parts))
+        form.append(
+          name,
+          typeof value === "string" ? value : new File([value.slice().buffer as ArrayBuffer], "x"),
+        );
+      return new Request(`${origin}/api/skills/${id}/files`, {
+        method: "POST",
+        headers,
+        body: form,
+      });
+    };
+    const deck = new TextEncoder().encode("PK deck");
+    expect(
+      await error(
+        await saveRequest(
+          send({ base: "1", "media/deck.pptx": deck }, { origin: "https://evil.example" }),
+          ana,
+          id,
+          deps,
+        ),
+      ),
+    ).toBe("This request must come from the Slice app.");
+    expect(await error(await saveRequest(send({ "media/deck.pptx": deck }), ana, id, deps))).toBe(
+      "Say which version you started from.",
+    );
+    expect(
+      (await saveRequest(send({ base: "1", "media/deck.pptx": deck }), max, id, deps)).status,
+    ).toBe(403);
+    const saved = await saveRequest(
+      send({ base: "1", "media/deck.pptx": deck, remove: "references/rules.md" }),
+      ana,
+      id,
+      deps,
+    );
+    expect(await saved.json()).toEqual({ id, version: 2 });
+    const page = await skills.open(ana, id);
+    expect(page.files.map((file) => file.path)).toEqual([
+      "SKILL.md",
+      "media/deck.pptx",
+      "media/logo.svg",
+      "media/title.png",
+    ]);
+    expect(page.removedByHand).toEqual(["references/rules.md"]);
+  });
+
+  it("answers a download address with the file as a download, once, to nobody signed in", async () => {
+    const { repository, store } = await setup();
+    const skills = new Skills({ repository, store, origin, downloads: memoryDownloads() });
+    await skills.publish(ana, id, {
+      files: [{ path: "media/template.pptx", base64: Buffer.from("PK deck").toString("base64") }],
+    });
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx"] });
+    const token = read.leftOut[0].download!.address.split("/").at(-1)!;
+    const response = await ticketRequest(token, { skills });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="template.pptx"',
+    );
+    expect(response.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.text()).toBe("PK deck");
+    const again = await ticketRequest(token, { skills });
+    expect(again.status).toBe(404);
+    expect(await error(again)).toMatch(/has been used or has expired/);
+    expect((await ticketRequest(token, {})).status).toBe(404);
   });
 
   it("hands over the live version as a zip named after the skill", async () => {
