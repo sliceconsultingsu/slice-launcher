@@ -122,7 +122,7 @@ function MediaGrid({
             )}
             <span>
               {file.label}
-              {file.kind === "document" && <span className="sr-only">, a document</span>}
+              {file.kind === "document" && <span className="sr-only"> (a document)</span>}
             </span>
           </button>
         </li>
@@ -698,6 +698,9 @@ export function SkillView({ skillId }: { skillId: string }) {
         if (next.version === now.current.version) return;
         if (now.current.typing) return setNewer(next.version);
         show(next);
+        // Someone published: membership moved on with it.
+        const membership = await loadView().catch(() => null);
+        if (membership && !("needsEnrollment" in membership)) setView(membership);
         setNotice(`Version ${next.version} was published. This page now shows it.`);
       } catch {
         // A check that fails says nothing: the next one tries again.
@@ -716,7 +719,15 @@ export function SkillView({ skillId }: { skillId: string }) {
     return () => window.removeEventListener("beforeunload", ask);
   }, [typing]);
 
-  const refresh = async () => show(await loadSkill(skillId));
+  /**
+   * Shows the skill as it is now, with the membership it goes with. Every change to a skill moves
+   * membership on, and the next change (Make it live, say) must start from where it now stands.
+   */
+  const refresh = async () => {
+    show(await loadSkill(skillId));
+    const next = await loadView().catch(() => null);
+    if (next && !("needsEnrollment" in next)) setView(next);
+  };
 
   const popup = useAppPopup({
     view,
@@ -790,7 +801,6 @@ export function SkillView({ skillId }: { skillId: string }) {
           ]);
           setDraft(null);
           await refresh();
-          setView(await loadView().then((next) => ("needsEnrollment" in next ? view : next)));
           setNotice(
             `Saved as version ${saved.version}, a preview only this skill's owners and editors see. Choose Make it live when it is ready.`,
           );

@@ -235,7 +235,7 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await expect(page.locator(".skill-media li")).toHaveCount(5);
     await expect(page.locator(".skill-media img")).toHaveCount(4);
     // A document is a tile to download, never shown.
-    await page.getByRole("button", { name: "Deck template, a document" }).click();
+    await page.getByRole("button", { name: /Deck template/ }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Deck template" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute(
       "href",
