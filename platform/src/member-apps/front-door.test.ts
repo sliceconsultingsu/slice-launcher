@@ -342,6 +342,19 @@ describe("serving a member app to someone who may open it", () => {
     await access("ana-member", []);
     const again = (await (await ask("max")).json()) as { positions: unknown[] };
     expect(again.positions).toHaveLength(2);
+    // An owner who is suspended counts the same way until they are taken off the app.
+    await save("owner-sub", {
+      type: "member.update",
+      id: "ana-member",
+      status: "suspended",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    });
+    const suspended = (await (await ask("max")).json()) as { positions: { memberId: string }[] };
+    expect(suspended.positions.map((held) => held.memberId)).toEqual(["max-member"]);
+    await access("ana-member", []);
 
     // It is read only.
     const posted = await door(

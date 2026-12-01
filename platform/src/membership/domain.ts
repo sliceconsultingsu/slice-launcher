@@ -737,12 +737,13 @@ export function organizationView(
   appId: string,
   today: Date = new Date(),
 ): OrganizationView {
-  const sees = (member: Member) => seesDirectory(effectivePermissions(state, member));
+  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
+  // has left counts as not shown the directory until they are taken off the app.
+  const sees = (member: Member) =>
+    member.status === "active" && seesDirectory(effectivePermissions(state, member));
   const settings = settingsFor(state, appId);
   const runners = state.members.filter(
-    (member) =>
-      member.status === "active" &&
-      (settings.managers.includes(member.id) || settings.editors.includes(member.id)),
+    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
   );
   const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
   return {
