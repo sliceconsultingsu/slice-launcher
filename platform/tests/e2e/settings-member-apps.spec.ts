@@ -74,7 +74,14 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
         description: "Notes the team shares.",
         guide: "Write a note, and everyone on the app sees it.",
         powers: [{ id: "edit", label: "Edit notes" }],
-        files: [{ path: "index.html", text: "<!doctype html><title>Team notes</title>" }],
+        files: [
+          { path: "index.html", text: "<!doctype html><title>Team notes</title>" },
+          // The app's own icon, as its AI would draw it.
+          {
+            path: "icon.svg",
+            text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#7a5a12"/><rect x="18" y="14" width="28" height="36" rx="3" fill="#ffe3c4"/></svg>',
+          },
+        ],
       },
     });
     expect(published.status()).toBe(200);
@@ -86,7 +93,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
       "href",
       "/build/team-notes",
     );
+    // Its card shows the icon it was published with, served by Slice OS as a picture.
+    const ownIcon = rileys.locator('img[src="/api/member-apps/team-notes/icon?v=1"]');
+    await expect(ownIcon).toBeVisible();
+    await expect
+      .poll(() => ownIcon.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    const served = await riley.context.request.get("/api/member-apps/team-notes/icon?v=1");
+    expect(served.headers()["content-security-policy"]).toContain("sandbox");
+    // Noor is not on the app, so its icon is not hers to fetch.
+    expect((await noor.context.request.get("/api/member-apps/team-notes/icon?v=1")).status()).toBe(
+      404,
+    );
     await accessible(riley.page);
+    await riley.page.screenshot({ path: test.info().outputPath("launcher-own-icon-desktop.png") });
     // Noor, who is not on it, is told nothing about it, and is shown how to make one of her own.
     await noor.page.goto("/");
     await expect(noor.page.getByText("Team notes")).toHaveCount(0);
@@ -161,10 +181,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
 
     // Now every member has it.
     await noor.page.goto("/");
+    // It opens on Slice OS under the bar every app has, with the app's own address in the frame.
     await expect(noor.page.getByRole("link", { name: "Team notes", exact: true })).toHaveAttribute(
       "href",
-      ADDRESS,
+      "/build/team-notes",
     );
+    await noor.page.goto("/build/team-notes");
+    const noorsBar = noor.page.locator("header.build-bar");
+    await expect(noorsBar.getByRole("heading", { name: "Team notes" })).toBeVisible();
+    await expect(noorsBar.getByRole("link", { name: "Applications" })).toBeVisible();
+    await expect(noor.page.locator("iframe.build-frame")).toHaveAttribute("src", ADDRESS);
+    // Someone who only opens the app is offered nothing that runs it.
+    await expect(noorsBar.locator("button.secondary-button")).toHaveCount(0);
+    await accessible(noor.page);
+    await noor.page.screenshot({ path: test.info().outputPath("app-bar-viewer-desktop.png") });
     await noor.page.goto("/about/team-notes");
     await expect(
       noor.page.getByText("Write a note, and everyone on the app sees it."),
@@ -282,7 +312,7 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     await expect(page.getByRole("heading", { name: "Untitled Project 1", level: 1 })).toBeVisible();
     await expect(page.getByText("Draft", { exact: true })).toBeVisible();
     await expect(
-      page.getByText("Empty. Waiting for your AI to publish a first preview."),
+      page.getByText("Empty. Build it with your AI, or by hand under Code."),
     ).toBeVisible();
     // It is an empty grid with the message for Riley's own AI on it, and it fills the window.
     await expect(page.locator("svg.build-grid")).toBeVisible();
@@ -906,20 +936,24 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     await riley.page.getByRole("button", { name: "Make it live" }).click();
     await expect(riley.page.getByRole("status").first()).toContainText("It is live.");
 
-    // Made a viewer, Noor loses the view and the code at once, and keeps the app itself.
+    // Made a viewer, Noor loses the code and the buttons at once, and keeps the app under its bar.
     await riley.page.getByRole("button", { name: "Share", exact: true }).click();
     await settings.getByLabel("Role for Noor Example").selectOption("viewer");
     await settings.getByRole("button", { name: "Save changes" }).click();
     await expect(settings.getByText("Changes saved.")).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "App not found" })).toBeVisible();
+    await expect(
+      page.locator("header.build-bar").getByRole("heading", { name: "Team hours" }),
+    ).toBeVisible();
+    await expect(page.locator("iframe.build-frame")).toHaveAttribute("src", address);
+    await expect(page.locator("header.build-bar button.secondary-button")).toHaveCount(0);
     expect((await noor.context.request.get("/api/member-apps/team-hours/files")).status()).toBe(
       403,
     );
     await page.goto("/");
     await expect(
       (await tab(page, "Shared with you")).getByRole("link", { name: "Team hours", exact: true }),
-    ).toHaveAttribute("href", address);
+    ).toHaveAttribute("href", "/build/team-hours");
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "team-hours" }).catch(() => {});
     await owner.context.close();
@@ -1009,7 +1043,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     ).toHaveText(["Field notes"]);
     await expect(
       page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0", "Skills 0"]);
+    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0"]);
     await search.fill("zzz");
     await expect(page.getByText("No apps match “zzz”. Try another word.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
@@ -1092,7 +1126,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       (await tab(noor.page, name)).getByRole("heading", { level: 3 });
     await expect(
       noor.page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1", "Skills 0"]);
+    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1"]);
     await expect(await shelf("Your apps")).toHaveText(["Deal tracker"]);
     await expect(await shelf("Slice apps")).toHaveText(["Alumni directory"]);
     await expect(await shelf("Shared with you")).toHaveText(["Field notes"]);
@@ -1277,5 +1311,114 @@ test("an app's tools for a member's AI wait for the owner, who reads and approve
     await owner.context.close();
     await riley.context.close();
     await noor.context.close();
+  }
+});
+
+test("a member builds an app by hand: a first screen, a new file, a file from their computer, and a removal", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const page = riley.page;
+  // slice-e2e-only: the harness serves nothing at an app's address, so this stands in for the
+  // launcher answering it.
+  await riley.context.route(/^https:\/\/p-[a-z0-9]{6}\.apps\.slice-e2e-only\.test\//, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html><title>By hand</title>" }),
+  );
+  const filesOf = async (id: string) =>
+    (await (await riley.context.request.get(`/api/member-apps/${id}/files`)).json()) as {
+      version: number | null;
+      byHand: boolean;
+      files: { path: string }[];
+    };
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Create a New App", exact: true }).click();
+    await page.getByRole("button", { name: /^New app\s*Something people open/ }).click();
+    await expect(page).toHaveURL(/\/build\/p-[a-z0-9]{6}$/);
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    // The empty app offers the message for an AI and, beside it, building it by hand.
+    await expect(page.getByRole("heading", { name: "Build it with your AI" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Or build it by hand" })).toBeVisible();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("build-blank-by-hand-desktop.png") });
+
+    // A first screen opens in the code, ready to change. Nothing exists until it is saved.
+    await page.getByRole("button", { name: "Start with a first screen" }).click();
+    const editor = page.getByLabel("The text of index.html");
+    await expect(editor).toHaveValue(/^<!doctype html>/);
+    expect((await filesOf(id)).version).toBeNull();
+    await editor.fill("<!doctype html><title>By hand</title><h1>Built by hand</h1>");
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("build-start-by-hand-desktop.png") });
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("status")).toContainText("Saved as version 1");
+    await expect(page.locator("iframe")).toHaveCount(1);
+    expect(await filesOf(id)).toMatchObject({
+      version: 1,
+      byHand: true,
+      files: [{ path: "index.html" }],
+    });
+
+    // A new file is named, written and saved with the rest.
+    await page.getByRole("button", { name: "New file" }).click();
+    await page.getByLabel("Name of the new file").fill("my styles.css");
+    await expect(
+      page.getByText("Use letters, digits, dots, hyphens and underscores"),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create it" })).toBeDisabled();
+    await page.getByLabel("Name of the new file").fill("css/site.css");
+    await page.getByRole("button", { name: "Create it" }).click();
+    await page.getByLabel("The text of css/site.css").fill("h1 { color: #a4461c; }");
+    // A picture from their computer is taken in beside it.
+    await page.getByLabel("Add files").setInputFiles([
+      {
+        name: "Logo Mark.svg",
+        mimeType: "image/svg+xml",
+        buffer: Buffer.from(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8"/></svg>',
+        ),
+      },
+      // A kind of file an app cannot hold is left out, and the page says so.
+      { name: "notes.docx", mimeType: "application/octet-stream", buffer: Buffer.from("x") },
+    ]);
+    await expect(page.getByRole("status")).toContainText("1 file is ready to add");
+    await expect(page.getByRole("alert")).toContainText("Left out. notes.docx");
+    await expect(page.getByText("2 files changed and not saved.")).toBeVisible();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("build-add-by-hand-desktop.png") });
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("status")).toContainText("Saved as version 2");
+    expect((await filesOf(id)).files.map((file) => file.path).sort()).toEqual([
+      "Logo-Mark.svg",
+      "css/site.css",
+      "index.html",
+    ]);
+
+    // A file is marked for removal, can be kept after all, and is gone once saved.
+    await page.getByLabel("File", { exact: true }).selectOption("css/site.css");
+    await page.getByRole("button", { name: "Remove css/site.css" }).click();
+    await expect(page.getByText("css/site.css will be removed when you save.")).toBeVisible();
+    await page.getByRole("button", { name: "Keep it" }).click();
+    await expect(page.getByText("css/site.css will be removed when you save.")).toHaveCount(0);
+    await page.getByLabel("File", { exact: true }).selectOption("css/site.css");
+    await page.getByRole("button", { name: "Remove css/site.css" }).click();
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    await expect(page.getByRole("status")).toContainText("Saved as version 3");
+    expect((await filesOf(id)).files.map((file) => file.path).sort()).toEqual([
+      "Logo-Mark.svg",
+      "index.html",
+    ]);
+    // The first screen is never offered for removal.
+    await page.getByLabel("File", { exact: true }).selectOption("index.html");
+    await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("build-by-hand-mobile.png") });
+  } finally {
+    await owner.context.close();
+    await riley.context.close();
   }
 });

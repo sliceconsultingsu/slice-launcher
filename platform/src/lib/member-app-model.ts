@@ -5,7 +5,10 @@ import { ownersOf } from "../people/owners";
 import { memberSections, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
-/** Member apps share one icon: they have no icon file in this repository. */
+/**
+ * The mark for "an app" where Slice OS does not know which one yet. An app itself is shown with
+ * its own icon, or with a tile made from its name.
+ */
 export const MEMBER_APP_ICON = "/brand/member-app.svg";
 
 /** A member app described like a built-in one, or null for a built-in app. */
@@ -15,19 +18,17 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
     id: view.id,
     name: view.member.name,
     description: view.member.description,
-    icon: MEMBER_APP_ICON,
+    // Its own icon, from the version that is live; without one, a tile made from its name.
+    icon: view.member.icon ?? null,
     // Its extra powers are its only permissions; only its owners and editors are told them.
     permissions: (view.member.manage?.powers ?? []).map(({ id, label }) => ({ id, label })),
   };
 }
 
-/** The mark every skill a member made is shown with. */
-export const MEMBER_SKILL_ICON = "/brand/member-skill.svg";
-
 /**
  * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
- * page on Slice OS, for everyone who can open it, and is on the Skills tab alone. Each says whose
- * it is, since the one tab holds the person's own, the ones shared with them and the firm's.
+ * page on Slice OS, for everyone who can open it. It is on the tabs an app would be on, by the
+ * same rules, and is listed there under Skills, apart from the apps.
  */
 export function skillTiles(told: readonly AppView[]): VisibleApp[] {
   const tiles: VisibleApp[] = [];
@@ -38,32 +39,23 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
     // A skill's owners and editors can open its page whatever is live.
     const openable = skill.live || Boolean(manage);
     tiles.push({
+      kind: "skill",
       app: {
         id: view.id,
         name: skill.name,
         description: skill.description,
-        icon: MEMBER_SKILL_ICON,
+        // A skill has no picture: it is shown as a tile made from its name, shaped like a page.
+        icon: null,
         permissions: [],
       },
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
-      sections: ["skills"],
+      sections: memberSections(view),
       href: openable ? skillUrl(view.id) : null,
       ...(openable
-        ? manage
-          ? {
-              standing:
-                manage.latest === 0
-                  ? "Not built yet"
-                  : view.role === "owner"
-                    ? "Yours"
-                    : view.visibility === "public"
-                      ? "Open to everyone"
-                      : "Shared with you",
-            }
-          : view.role === "owner"
-            ? {}
-            : { standing: view.visibility === "public" ? "Open to everyone" : "Shared with you" }
+        ? manage?.latest === 0
+          ? { standing: "Not built yet" }
+          : {}
         : { unavailable: "Offline" }),
     });
   }
@@ -74,27 +66,30 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Where an app opens for its owners and editors: its workspace, the app under one slim bar. */
+/**
+ * Where an app opens, for everyone who can open it: on Slice OS, under the one slim bar every app
+ * has. The people who run it get the bar's History, Share and Code there too.
+ */
 export const workspaceUrl = (id: string) => `/build/${id}`;
 
 /** A skill's page on Slice OS (docs/skills.md). A skill has no address of its own. */
 export const skillUrl = (id: string) => `/skills/${id}`;
 
-/** Where something a member made opens: a skill at its page, an app at its own address. */
+/** Where something a member made opens: a skill at its page, an app under its bar. */
 export const openAddress = (view: AppView, appHost: string | null) =>
-  view.member?.kind === "skill" ? skillUrl(view.id) : memberAppUrl(view.id, appHost);
+  view.member?.kind === "skill" ? skillUrl(view.id) : appHost ? workspaceUrl(view.id) : null;
 
 /**
- * Tiles for the member apps this person was told about, by name, each on its lists. An app this
- * person is named as an owner or editor of opens in its workspace, built or not; every other app
- * opens at its own address, which is also what a Slice admin gets for an app they are not on.
+ * Tiles for the member apps this person was told about, by name, each on its lists. Every app
+ * opens on Slice OS under its bar. Someone named as an owner or editor can open it built or not;
+ * anyone else can once there is something for them to see.
  */
 export function memberTiles(told: readonly AppView[], appHost: string | null): VisibleApp[] {
   if (!appHost) return [];
   const tiles: VisibleApp[] = [];
   for (const view of told) {
     const app = memberLauncherApp(view);
-    // A skill is not an app: it has no address and its own tab (docs/skills.md).
+    // A skill is not an app: it has no address, and is listed apart under Skills (docs/skills.md).
     if (!app || !view.member || view.member.kind === "skill") continue;
     if (!(view.canOpen || view.canEdit)) continue;
     const manage = view.member.manage;
@@ -118,7 +113,7 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
       tiles.push({
         ...shared,
         sections,
-        href: openable ? memberAppUrl(view.id, appHost) : null,
+        href: openable ? workspaceUrl(view.id) : null,
         ...(openable ? {} : { unavailable: "Offline" }),
       });
   }

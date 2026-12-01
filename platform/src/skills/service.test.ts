@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { people, who } from "../../tests/skills/harness";
 import { Skills } from "./service";
+import { memoryDownloads } from "./downloads";
 import { memorySkillStore } from "./store";
 
 let fixture: Awaited<ReturnType<typeof database>>;
@@ -330,6 +331,127 @@ describe("reading a skill", () => {
   });
 });
 
+describe("a document in a skill", () => {
+  const DECK = Buffer.from("PK made-up deck").toString("base64");
+
+  it("is kept and listed, and is not sent in an answer", async () => {
+    const { skills } = await setup();
+    await skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), { path: "media/template.pptx", base64: DECK }],
+    });
+    expect((await skills.open(ana, id)).files[1]).toEqual({
+      path: "media/template.pptx",
+      group: "media",
+      size: 15,
+      kind: "document",
+    });
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx"] });
+    expect(read.contents).toEqual([]);
+    expect(read.pictures).toEqual([]);
+    expect(read.leftOut).toEqual([
+      {
+        path: "media/template.pptx",
+        why: expect.stringMatching(/^A document cannot be sent in an answer\./),
+      },
+    ]);
+    const file = await skills.file(ana, id, "media/template.pptx");
+    expect(file.kind).toBe("document");
+    expect(file.type).toBe(
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    );
+    expect(Buffer.from(file.body).toString()).toBe("PK made-up deck");
+  });
+
+  it("cannot be changed as text on the page", async () => {
+    const { skills } = await setup();
+    await skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), { path: "media/template.pptx", base64: DECK }],
+    });
+    await expect(
+      skills.edit(ana, id, { base: 1, changes: [{ path: "media/template.pptx", text: "x" }] }),
+    ).rejects.toThrow('"media/template.pptx" is not a text file in this skill.');
+  });
+});
+
+describe("an address an AI can fetch a file from", () => {
+  const DECK = Buffer.from("PK made-up deck").toString("base64");
+  /** As `setup`, with download addresses available. */
+  const withAddresses = async () => {
+    const made = await setup();
+    const skills = new Skills({
+      repository: made.repository,
+      store: made.store,
+      origin: "https://slice.example",
+      downloads: memoryDownloads(),
+    });
+    await skills.publish(ana, id, {
+      files: [
+        md("SKILL.md", SKILL),
+        { path: "media/template.pptx", base64: DECK },
+        png("media/big.png", sized(1024 * 1024 + 1)),
+      ],
+    });
+    return { ...made, skills };
+  };
+  const tokenOf = (address: string) => address.split("/").at(-1)!;
+
+  it("is given for a document and for a picture too large to send, and works once", async () => {
+    const { skills } = await withAddresses();
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx", "media/big.png"] });
+    expect(read.leftOut).toEqual([
+      {
+        path: "media/template.pptx",
+        why: "A document cannot be sent in an answer. If you can run commands, fetch it from the address beside this within 10 minutes. If you cannot, ask your person to open the skill's page, download it and attach it.",
+        download: {
+          address: expect.stringMatching(
+            /^https:\/\/slice\.example\/api\/skill-download\/[\w-]{43}$/,
+          ),
+          minutes: 10,
+        },
+      },
+      {
+        path: "media/big.png",
+        why: "Larger than 1 MB. If you can run commands, fetch it from the address beside this within 10 minutes. If you cannot, ask your person to open the skill's page and attach this picture.",
+        download: { address: expect.any(String), minutes: 10 },
+      },
+    ]);
+    const token = tokenOf(read.leftOut[0].download!.address);
+    const file = await skills.download(token);
+    expect(file).toMatchObject({
+      name: "template.pptx",
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+    expect(Buffer.from(file.body).toString()).toBe("PK made-up deck");
+    await expect(skills.download(token)).rejects.toThrow(
+      "This download address has been used or has expired. Ask for a new one with slice_skill_read.",
+    );
+    await expect(skills.download("nonsense")).rejects.toThrow(/has been used or has expired/);
+  });
+
+  it("stops working when its member can no longer open the skill", async () => {
+    const { skills, share, unshare, add } = await withAddresses();
+    await share("max");
+    await add("max");
+    const read = await skills.read(max, id, { paths: ["media/template.pptx"] });
+    await unshare();
+    await expect(skills.download(tokenOf(read.leftOut[0].download!.address))).rejects.toThrow(
+      "There is no skill with that ID.",
+    );
+  });
+
+  it("is given for at most ten files a call", async () => {
+    const { skills } = await withAddresses();
+    const paths = Array.from({ length: 12 }, (_, n) => `media/doc-${n}.pdf`);
+    await skills.publish(ana, id, { files: paths.map((path) => ({ path, base64: DECK })) });
+    const read = await skills.read(ana, id, { paths });
+    expect(read.leftOut.filter((left) => left.download)).toHaveLength(10);
+    expect(read.leftOut[11]).toEqual({
+      path: "media/doc-11.pdf",
+      why: "A document cannot be sent in an answer. Ask for this one again to be given an address for it.",
+    });
+  });
+});
+
 describe("a change made by hand", () => {
   it("is saved as a preview and is not published over unread", async () => {
     const { skills } = await setup();
@@ -378,6 +500,150 @@ describe("a change made by hand", () => {
     await expect(
       skills.edit(max, id, { base: 2, changes: [{ path: "references/a.md", text: "y" }] }),
     ).rejects.toThrow("Only this skill's owners and editors can change it.");
+  });
+});
+
+describe("adding and removing files by hand", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const picture = {
+    path: "media/title.png",
+    type: "image/png",
+    body: Buffer.from(PIXEL, "base64"),
+  };
+  const deck = { path: "media/template.pptx", body: bytes("PK deck") };
+  const started = async () => {
+    const made = await setup();
+    await made.skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), md("references/a.md", "one"), md("references/b.md", "two")],
+    });
+    return made;
+  };
+
+  it("adds files as a preview and records them as changed by hand", async () => {
+    const { skills } = await started();
+    const saved = await skills.change(ana, id, { base: 1, files: [picture, deck], remove: [] });
+    expect(saved).toEqual({ id, version: 2 });
+    const page = await skills.open(ana, id);
+    expect(page).toMatchObject({
+      previewVersion: 2,
+      liveVersion: 1,
+      byHand: true,
+      changedByHand: ["media/template.pptx", "media/title.png"],
+      removedByHand: [],
+    });
+    expect(page.files.map((file) => file.path)).toEqual([
+      "SKILL.md",
+      "media/template.pptx",
+      "media/title.png",
+      "references/a.md",
+      "references/b.md",
+    ]);
+    expect(
+      Buffer.from((await skills.file(ana, id, "media/title.png")).body).toString("base64"),
+    ).toBe(PIXEL);
+  });
+
+  it("replaces a file that is there, and removes named ones", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, {
+      base: 1,
+      files: [{ path: "references/a.md", body: bytes("replaced") }],
+      remove: ["references/b.md"],
+    });
+    const page = await skills.open(ana, id);
+    expect(page.files.map((file) => file.path)).toEqual(["SKILL.md", "references/a.md"]);
+    expect(page).toMatchObject({
+      changedByHand: ["references/a.md"],
+      removedByHand: ["references/b.md"],
+    });
+    expect((await skills.read(ana, id, { paths: ["references/a.md"] })).contents[0].text).toBe(
+      "replaced",
+    );
+    expect((await skills.read(ana, id)).removedByHand).toEqual(["references/b.md"]);
+  });
+
+  it("forgets a removal when the file is added again, and a change when the file is removed", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, { base: 1, files: [], remove: ["references/b.md"] });
+    await skills.change(ana, id, {
+      base: 2,
+      files: [{ path: "references/b.md", body: bytes("back") }],
+      remove: [],
+    });
+    expect(await skills.open(ana, id)).toMatchObject({
+      changedByHand: ["references/b.md"],
+      removedByHand: [],
+    });
+    await skills.change(ana, id, { base: 3, files: [], remove: ["references/b.md"] });
+    expect(await skills.open(ana, id)).toMatchObject({
+      changedByHand: [],
+      removedByHand: ["references/b.md"],
+    });
+  });
+
+  it("is not published over by an AI that has not seen it, a removal included", async () => {
+    const { skills } = await started();
+    await skills.change(ana, id, { base: 1, files: [], remove: ["references/b.md"] });
+    await expect(skills.publish(ana, id, { files: [md("references/c.md", "x")] })).rejects.toThrow(
+      "Version 2 of this skill was changed by hand on Slice (references/b.md (removed)).",
+    );
+    await expect(
+      skills.publish(ana, id, { files: [md("references/c.md", "x")] }, { replaces: 2 }),
+    ).resolves.toMatchObject({ version: 3 });
+  });
+
+  it("starts an empty skill from a SKILL.md added by hand, with no AI involved", async () => {
+    const { skills } = await setup();
+    await expect(skills.change(ana, id, { base: 0, files: [picture], remove: [] })).rejects.toThrow(
+      "Nothing has been published yet. Add a SKILL.md first: it holds the skill's name, description and instructions.",
+    );
+    const saved = await skills.change(ana, id, {
+      base: 0,
+      files: [{ path: "SKILL.md", body: bytes(SKILL) }, picture],
+      remove: [],
+    });
+    expect(saved).toEqual({ id, version: 1 });
+    expect(await skills.open(ana, id)).toMatchObject({
+      name: "Slice slides",
+      version: 1,
+      previewVersion: 1,
+      liveVersion: null,
+      byHand: true,
+      changedByHand: ["SKILL.md", "media/title.png"],
+    });
+    // Once there is a version, a change must say which one it started from.
+    await expect(skills.change(ana, id, { base: 0, files: [picture], remove: [] })).rejects.toThrow(
+      /has changed since you opened it: it now shows version 1/,
+    );
+  });
+
+  it("refuses what it should", async () => {
+    const { skills, share } = await started();
+    const add = { base: 1, files: [picture], remove: [] as string[] };
+    await expect(skills.change(ana, id, { ...add, base: 7 })).rejects.toThrow(
+      /has changed since you opened it: it now shows version 1/,
+    );
+    await expect(
+      skills.change(ana, id, { base: 1, files: [], remove: ["SKILL.md"] }),
+    ).rejects.toThrow("The instructions cannot be removed. Change them with Edit instead.");
+    await expect(skills.change(ana, id, { base: 1, files: [], remove: [] })).rejects.toThrow(
+      "Choose at least one file to add or remove.",
+    );
+    await expect(
+      skills.change(ana, id, { base: 1, files: [], remove: ["references/none.md"] }),
+    ).rejects.toThrow('"references/none.md" is not a file in this skill.');
+    await expect(
+      skills.change(ana, id, {
+        base: 1,
+        files: [{ path: "media/huge.png", body: new Uint8Array(10 * 1024 * 1024 + 1) }],
+        remove: [],
+      }),
+    ).rejects.toThrow('"media/huge.png" is larger than 10 MB.');
+    await share("max");
+    await expect(skills.change(max, id, add)).rejects.toThrow(
+      "Only this skill's owners and editors can change it.",
+    );
+    await expect(skills.change(sam, id, add)).rejects.toThrow("There is no skill with that ID.");
   });
 });
 

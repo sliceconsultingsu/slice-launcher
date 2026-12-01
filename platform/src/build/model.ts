@@ -66,7 +66,7 @@ const canGoLive = (view: AppView) => view.canManage || view.member!.manage!.live
 function standing(view: AppView): { stage: Stage; line: string } {
   const manage = view.member!.manage!;
   if (manage.latest === 0)
-    return { stage: "draft", line: "Empty. Waiting for your AI to publish a first preview." };
+    return { stage: "draft", line: "Empty. Build it with your AI, or by hand under Code." };
   if (manage.preview !== null)
     return {
       stage: "preview",
@@ -120,6 +120,42 @@ export function workspaceApp(view: View, id: string): BuildApp | null {
     (item) => item.id === id && item.member?.manage && item.member.kind !== "skill",
   );
   return app ? buildApp(view, app) : null;
+}
+
+/** An app as the bar shows it to someone who can open it and does not run it. */
+export interface OpenedApp {
+  id: string;
+  name: string;
+  /** Its own address, which the page shows under the bar; null while member apps are off. */
+  address: string | null;
+  isPrivate: boolean;
+  /** Whether a version is live. An offline app shows nobody anything. */
+  live: boolean;
+}
+
+/**
+ * One app for someone who can open it but does not run it: the same page and the same bar, with
+ * none of what only its owners and editors may do. Null for an app they cannot open, a skill, and
+ * an app they run (which workspaceApp answers).
+ */
+export function openedApp(view: View, id: string): OpenedApp | null {
+  const app = view.apps.find(
+    (item) =>
+      item.id === id &&
+      item.member &&
+      !item.member.manage &&
+      item.member.kind !== "skill" &&
+      item.canOpen,
+  );
+  return app
+    ? {
+        id: app.id,
+        name: app.member!.name,
+        address: memberAppUrl(app.id, view.appHost),
+        isPrivate: app.visibility === "private",
+        live: app.member!.live,
+      }
+    : null;
 }
 
 const AUDIENCE_SAID: Record<AppBrief["audience"], string> = {

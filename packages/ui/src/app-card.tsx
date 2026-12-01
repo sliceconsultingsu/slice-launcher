@@ -5,7 +5,12 @@ import { PrivateHint } from "./private-hint";
 export interface AppCardProps {
   name: string;
   description: string;
-  icon: string;
+  /** The app's picture, or null for an app with none: it is shown as a tile made from its name. */
+  icon: string | null;
+  /** What a tile's colour is chosen from: the app's ID. */
+  seed?: string;
+  /** "skill" for a skill, whose tile has a folded corner. */
+  shape?: "app" | "skill";
   /** Where a click on the card goes, or null while the app cannot be opened. */
   href: string | null;
   /** The card's three dots: a menu for the app's details and, for its owners, its settings. */
@@ -50,6 +55,8 @@ export function AppCard({
   name,
   description,
   icon,
+  seed,
+  shape,
   href,
   menu,
   workInProgress = false,
@@ -63,7 +70,7 @@ export function AppCard({
       className={`app-card relative flex h-full flex-col rounded-2xl border border-(--line) bg-(--surface) p-6 text-(--ink) transition-colors ${href ? "hover:bg-(--selected)" : ""}`}
     >
       <div className="flex items-start gap-3">
-        <AppIcon src={icon} size={40} />
+        <AppIcon src={icon} name={name} seed={seed} shape={shape} size={48} />
         <span className="ml-auto flex flex-wrap justify-end gap-2">
           {isPrivate && <PrivateBadge />}
           {workInProgress && <WorkInProgressBadge />}

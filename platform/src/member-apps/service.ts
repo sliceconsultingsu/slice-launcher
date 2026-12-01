@@ -1,6 +1,7 @@
 // What a member's connected AI can do with member apps: create one, publish a version, and ask
 // where things stand. Every call starts from current membership, and every change goes through
 // the same commands and history as a change made in the launcher.
+import { iconPath, iconType, readIcon } from "./app-icon";
 import { editsApp, managesApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type {
@@ -30,6 +31,7 @@ import type { AppFiles, StoredFile } from "./files";
 import { readUpTo } from "./front-door";
 import { liveCommand } from "./live";
 import {
+  checkPath,
   isText,
   LARGE,
   limits,
@@ -38,6 +40,7 @@ import {
   MAX_FILES,
   megabytes,
   readBundle,
+  readFile,
   type Bundle,
 } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion, toolsApproved } from "./registry";
@@ -118,11 +121,16 @@ export async function refuseUnseen(
 ): Promise<void> {
   const shown = current(app);
   const last = shown === null ? null : await repository.version(app.id, shown);
-  if (last?.edit && replaces !== last.version)
+  if (last?.edit && replaces !== last.version) {
+    const changed = [
+      ...last.edit.paths,
+      ...(last.edit.removed ?? []).map((path) => `${path} (removed)`),
+    ];
     throw new MembershipError(
       409,
-      `Version ${last.version} of this ${words.thing} was changed by hand on Slice (${last.edit.paths.join(", ")}). Call ${words.read} to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+      `Version ${last.version} of this ${words.thing} was changed by hand on Slice (${changed.join(", ")}). Call ${words.read} to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
     );
+  }
   if (shown !== null && shown < app.latest && replaces !== shown) {
     const span = app.latest - shown;
     const later = await repository.versions(app.id, Math.min(span, WENT_BACK_SPAN));
@@ -146,12 +154,29 @@ const listing = (record: VersionRecord) => [
 const nameOf = (state: State, memberId: string) =>
   state.members.find((member) => member.id === memberId)?.name || "A former member";
 
+const paths = z.array(z.string().max(200)).max(LARGE.files).default([]);
+/**
+ * What a person saves by hand in an app's workspace: the version they started from (0 while
+ * nothing has been published), the text files they changed, the files they added from their
+ * computer or started new, and the files they removed.
+ */
 const editInput = z.strictObject({
-  base: z.number().int().positive(),
+  base: z.number().int().nonnegative(),
   changes: z
     .array(z.strictObject({ path: z.string().max(200), text: z.string() }))
-    .min(1)
-    .max(LARGE.files),
+    .max(LARGE.files)
+    .default([]),
+  add: z
+    .array(
+      z.strictObject({
+        path: z.string().max(200),
+        text: z.string().optional(),
+        base64: z.string().optional(),
+      }),
+    )
+    .max(LARGE.files)
+    .default([]),
+  remove: paths,
 });
 
 export class MemberApps {
@@ -260,6 +285,8 @@ export class MemberApps {
     const stamp = meta();
     const digest = await toolsDigest(bundle.tools);
     const tools = digest ? { digest, count: bundle.tools.length } : null;
+    // The app's own icon, if its files hold one: refused here, in words, when it will not do.
+    const icon = readIcon(bundle.files);
     const apply = (database: string | null) =>
       applyCommand(
         state,
@@ -273,6 +300,7 @@ export class MemberApps {
           database,
           preview,
           tools,
+          icon,
         },
         stamp,
       );
@@ -518,6 +546,29 @@ export class MemberApps {
     return { state, app, record };
   }
 
+  /**
+   * The app's own icon as Slice OS shows it, for anyone who is told about the app: someone who
+   * can open it, or one of its owners and editors. Only the icon on record for the app is ever
+   * read (see MemberApp.icon), so no other file of an app can be asked for this way.
+   */
+  async icon(identity: Identity, id: string, version: number) {
+    const state = await this.load(identity);
+    const app = this.find(state, id);
+    const member = authorizeMember(state, identity);
+    const may =
+      editsApp(state, member, id) ||
+      effectivePermissions(state, member, [memberAppDescriptor(app)]).includes(`app.${id}.open`);
+    if (!may || !app.icon || app.icon.version !== version)
+      throw new MembershipError(404, "There is no such icon.");
+    const record = await this.deps.repository.version(id, version);
+    const path = iconPath(app.icon.kind);
+    const stored =
+      record?.files.some((file) => file.path === path) &&
+      (await this.deps.files.get(id, record.store, path));
+    if (!stored) throw new MembershipError(404, "There is no such icon.");
+    return { type: iconType(app.icon.kind), body: stored.body };
+  }
+
   /** One stored file of a version, as it was published. */
   private async body(record: VersionRecord, file: { path: string; server: boolean }) {
     const stored = await this.deps.files.get(
@@ -573,98 +624,180 @@ export class MemberApps {
    * looking at, with those files replaced and nothing else touched. What is live stays live.
    * Refused if the app has moved on since they opened it, so nothing is saved over unseen.
    */
+  /**
+   * Saves what a person did by hand in an app's workspace as a new preview: text they changed,
+   * files they added or started, and files they removed. With nothing published yet (base 0) it
+   * makes the app's first version, which must have an index.html. Nothing here touches what the
+   * app offers a member's AI, and server code is changed here but never added or removed.
+   */
   async edit(identity: Identity, id: string, value: unknown) {
     const parsed = editInput.safeParse(value);
-    if (!parsed.success)
+    if (
+      !parsed.success ||
+      parsed.data.changes.length + parsed.data.add.length + parsed.data.remove.length === 0
+    )
       throw new MembershipError(
         400,
         "Send the version you started from and the files you changed.",
       );
-    const { state, record } = await this.opened(identity, id);
-    if (!record)
-      throw new MembershipError(
-        409,
-        "Nothing has been published yet. Ask your AI for a first preview.",
-      );
+    const { state, app, record } = await this.opened(identity, id);
     const saving = authorizeMember(state, identity).id;
-    if (parsed.data.base !== record.version)
+    if (parsed.data.base !== (record?.version ?? 0))
       throw new MembershipError(
         409,
-        `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`,
+        record
+          ? `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`
+          : "Nothing has been published yet. Start it by hand with a first screen, or ask your AI for a first preview.",
       );
-    if (record.server && !this.deps.cloud)
+    if (record?.server && !this.deps.cloud)
       throw new MembershipError(
         409,
         "This app has server code, which is switched off just now, so it cannot be changed here.",
       );
-    const files = listing(record);
+    const files = record ? listing(record) : [];
+    const named = (path: string) => `"${path.slice(0, 80)}"`;
     const changes = new Map(parsed.data.changes.map((change) => [change.path, change.text]));
     for (const path of changes.keys())
       if (!files.find((file) => file.path === path)?.text)
         throw new MembershipError(
           400,
-          `"${path.slice(0, 80)}" is not a text file in this version. Ask your AI to add or rename files.`,
+          `${named(path)} is not a text file in this version. Add it as a new file.`,
         );
+    const removing = new Set(parsed.data.remove);
+    for (const path of removing) {
+      const file = files.find((item) => item.path === path);
+      if (!file) throw new MembershipError(400, `${named(path)} is not a file in this version.`);
+      if (file.server)
+        throw new MembershipError(
+          400,
+          "Server code is not removed here. Ask your AI to publish the app without it.",
+        );
+      if (path === "index.html")
+        throw new MembershipError(400, "An app needs an index.html: it is the first screen.");
+      if (changes.has(path))
+        throw new MembershipError(400, `${named(path)} is both changed and removed.`);
+    }
     // A version that came through an upload address may be larger than a tool call allows; it
-    // keeps the limits it was published under.
+    // keeps the limits it was published under. Anything else, an app started by hand included,
+    // stays within what a member's AI can read back and publish in a tool call.
     const most = limits(
-      Math.max(
-        record.files.length / MAX_FILES,
-        record.files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
-        ...record.files.map((file) => file.size / MAX_FILE_BYTES),
-      ) > 1,
+      record !== null &&
+        Math.max(
+          record.files.length / MAX_FILES,
+          record.files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
+          ...record.files.map((file) => file.size / MAX_FILE_BYTES),
+        ) > 1,
     );
-    const bodies = await Promise.all(files.map((file) => this.body(record, file)));
+    const adding = new Map<string, StoredFile>();
+    for (const file of parsed.data.add) {
+      if (checkPath(file.path, { server: true }))
+        throw new MembershipError(
+          400,
+          "Server code (worker.js) is not added here. Ask your AI to add it: it is uploaded to run, not kept as a screen.",
+        );
+      const taken = [...files.map((item) => item.path), ...adding.keys()].find(
+        (path) => path.toLowerCase() === file.path.toLowerCase(),
+      );
+      // The same path replaces the file there; one that differs only in capitals is a mistake.
+      if (taken !== undefined && (taken !== file.path || adding.has(taken)))
+        throw new MembershipError(
+          400,
+          taken === file.path
+            ? `${named(file.path)} is listed twice.`
+            : `${named(file.path)} is already here as "${taken}". Use that name to replace it.`,
+        );
+      if (changes.has(file.path) || removing.has(file.path))
+        throw new MembershipError(400, `${named(file.path)} is listed twice.`);
+      adding.set(file.path, readFile(file, most));
+    }
+    const bodies = await Promise.all(
+      files.map((file) =>
+        record && !removing.has(file.path) && !adding.has(file.path)
+          ? this.body(record, file)
+          : null,
+      ),
+    );
+    const same = (a: Uint8Array, b: Uint8Array) =>
+      a.byteLength === b.byteLength && a.every((byte, at) => byte === b[at]);
     const changed: string[] = [];
     const screens: StoredFile[] = [];
     let server: string | null = null;
-    let total = 0;
     for (const [index, file] of files.entries()) {
+      if (removing.has(file.path)) continue;
+      const added = adding.get(file.path);
+      if (added) {
+        // A file put in the place of one already here.
+        if (!record || !same(added.body, await this.body(record, file))) changed.push(file.path);
+        screens.push(added);
+        adding.delete(file.path);
+        continue;
+      }
+      const was = bodies[index]!;
       const text = changes.get(file.path);
-      const body = text === undefined ? bodies[index] : new TextEncoder().encode(text);
-      if (text !== undefined && text !== new TextDecoder().decode(bodies[index]))
-        changed.push(file.path);
+      const body = text === undefined ? was : new TextEncoder().encode(text);
+      if (text !== undefined && text !== new TextDecoder().decode(was)) changed.push(file.path);
       if (body.byteLength > most.fileBytes)
         throw new MembershipError(
           400,
           `"${file.path}" is larger than ${megabytes(most.fileBytes)}.`,
         );
-      total += body.byteLength;
       if (file.server) server = new TextDecoder().decode(body);
       else screens.push({ path: file.path, type: file.type, body });
     }
-    if (changed.length === 0)
+    for (const [path, file] of adding) {
+      changed.push(path);
+      screens.push(file);
+    }
+    if (changed.length + removing.size === 0)
       throw new MembershipError(400, "Nothing has changed since this version.");
+    if (!screens.some((file) => file.path === "index.html"))
+      throw new MembershipError(400, "An app needs an index.html: it is the first screen.");
+    if (screens.length > most.files)
+      throw new MembershipError(400, `An app can have up to ${most.files} files.`);
+    const total =
+      screens.reduce((sum, file) => sum + file.body.byteLength, 0) +
+      (server === null ? 0 : new TextEncoder().encode(server).byteLength);
     if (total > most.bundleBytes)
       throw new MembershipError(
         400,
         `The files add up to more than ${megabytes(most.bundleBytes)}.`,
       );
+    // Every file changed, and every file removed, by hand since an AI last published.
+    const gone = [...new Set([...(record?.edit?.removed ?? []), ...removing])]
+      .filter((path) => !screens.some((file) => file.path === path))
+      .sort();
+    const touched = [...new Set([...(record?.edit?.paths ?? []), ...changed])]
+      .filter((path) => !gone.includes(path))
+      .sort();
     return this.store(
       identity,
       id,
       {
-        name: record.name,
-        description: record.description,
-        guide: record.guide,
-        powers: record.powers,
+        // An app started by hand is called what it was called when it was created.
+        name: record?.name ?? app.name,
+        description: record?.description ?? app.description,
+        guide: record?.guide ?? `# ${app.name}\n\n${app.description}`,
+        powers: record?.powers ?? [],
         files: screens,
         server,
         // A change by hand is to the files. What the app offers a member's AI stays as it was,
         // so it keeps the OK it had: the fingerprint is of these words, not of the files.
-        tools: record.tools ?? [],
+        tools: record?.tools ?? [],
       },
       {
         preview: true,
         state,
         edit: {
-          base: record.version,
-          paths: [...new Set([...(record.edit?.paths ?? []), ...changed])].sort(),
+          base: record?.version ?? 0,
+          paths: touched,
+          ...(gone.length ? { removed: gone } : {}),
         },
         // The tools stay the words of whoever published them. Once a version in a run of saves
         // by hand has had two people's hands on it, it stays marked, whoever saves next, the
         // tools' author included: only a full publish makes a version one person's own again.
-        toolsBy: record.toolsBy ?? (record.publishedBy === saving ? undefined : record.publishedBy),
+        toolsBy: record
+          ? (record.toolsBy ?? (record.publishedBy === saving ? undefined : record.publishedBy))
+          : undefined,
       },
     );
   }

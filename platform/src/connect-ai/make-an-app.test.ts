@@ -24,7 +24,9 @@ describe("how to use a skill, on the Build with AI page", () => {
   it("says to open it, add it, and name it when asking", () => {
     const on = renderToStaticMarkup(createElement(UseASkillCard, { show: true }));
     expect(on).toContain('<h2 id="use-a-skill">3. Use a skill</h2>');
-    expect(on).toContain("<strong>Skills</strong> tab");
+    expect(on).toContain("under <strong>Skills</strong>");
+    // Skills are a section inside the tabs, not a tab.
+    expect(on).not.toContain("</strong> tab");
     expect(on).toContain("<strong>Add to your AI</strong>");
     expect(on).toContain("Your AI cannot read a skill until you do.");
     expect(on).toContain("name the skill");

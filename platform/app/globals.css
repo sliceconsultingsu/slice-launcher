@@ -1538,10 +1538,6 @@ button.member-row:hover,
   width: 100%;
   min-height: 0;
 }
-/* A built-in app's bar starts and ends where the page under it does. */
-.app-bar {
-  padding-inline: var(--gutter);
-}
 /* In the bar the AI status sits with the actions and may not push them apart. */
 .build-bar .connection-status {
   margin-left: 0;
@@ -1603,6 +1599,96 @@ button.member-row:hover,
 }
 .build-blank-card .field-note:last-child {
   margin: 12px 0 0;
+}
+.build-blank-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 20px 0 6px;
+}
+.build-blank-card h2 + h3 {
+  margin-top: 12px;
+}
+.build-blank-actions,
+.build-file-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.build-blank-actions label,
+.build-file-tools label {
+  cursor: pointer;
+}
+.build-blank-actions label:focus-within,
+.build-file-tools label:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.build-new-file {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.build-new-file input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cfcec6;
+  border-radius: 7px;
+  background: white;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 400;
+}
+.build-new-file .field-note {
+  margin: 0;
+  font-weight: 400;
+}
+.build-removed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.build-removed li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.skill-writing-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.skill-writing-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.skill-writing-fields input,
+.skill-writing-fields select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #cfcec6;
+  border-radius: 7px;
+  background: white;
+  font-size: 14px;
+}
+.skill-writing .field-note {
+  margin: 0 0 12px;
 }
 /* The edge between the app and its code: dragged, or moved with the arrow keys. */
 .build-splitter {
@@ -1775,6 +1861,19 @@ button.member-row:hover,
   font-weight: 400;
   color: var(--muted);
 }
+/* A tab's skills, under its apps (docs/skills.md). */
+.app-section {
+  margin-top: 32px;
+}
+.app-section:first-child {
+  margin-top: 0;
+}
+.app-section-title {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
 .app-browser section > .grid-note {
   margin-top: 0;
 }
@@ -1895,6 +1994,66 @@ button.member-row:hover,
 .skill-file .guide-content {
   max-width: 72ch;
 }
+.skill-body-start {
+  grid-template-columns: minmax(0, 720px);
+}
+.skill-blank-add label {
+  cursor: pointer;
+}
+.skill-add {
+  align-self: flex-start;
+  margin: 4px 12px 0;
+  cursor: pointer;
+}
+.skill-add:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.skill-file-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.skill-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-add-list li {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.skill-add-list p {
+  margin: 0 0 8px;
+}
+.skill-add-list p:last-child {
+  margin-bottom: 0;
+}
+.skill-add-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.skill-add-list select {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.skill-add-problem {
+  color: var(--accent);
+  font-size: 14px;
+}
 .skill-media-title {
   margin: 32px 0 12px;
 }
@@ -1936,6 +2095,22 @@ button.member-row:hover,
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.skill-media-document {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--selected);
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.skill-document p {
+  margin: 0 0 16px;
+  color: var(--muted);
 }
 .skill-picture {
   margin: 0;

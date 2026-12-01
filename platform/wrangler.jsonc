@@ -50,6 +50,18 @@
     "MEMBER_APPS_ENABLED": "true",
     "FORMER_HOSTS": "slice-launcher.ivan27chen.workers.dev",
   },
+  // Server code for member apps (docs/member-apps.md, "Switching server code on"). Each app's
+  // code runs as a Worker of its own inside this namespace (created December 1, 2026), and every
+  // call it makes to another address goes to the outbound Worker, which refuses. Binding the
+  // namespace switches nothing on by itself: server code stays off until the two secrets
+  // (APPS_API_TOKEN and APPS_ACCOUNT_ID) are also set.
+  "dispatch_namespaces": [
+    {
+      "binding": "APPS",
+      "namespace": "slice-apps",
+      "outbound": { "service": "slice-apps-outbound" },
+    },
+  ],
   // Grants, passes and AI activity records for Slice's own AI sign-in (namespace
   // "slice-launcher-oauth", created November 5, 2026). Never share it with another app.
   // APP_FILES holds the files of every published member app version (namespace

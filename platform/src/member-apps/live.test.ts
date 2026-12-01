@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { Repository } from "../membership/repository";
 import { describedFromRecord, liveCommand } from "./live";
 
-const record = {
+const described = {
   name: "As published",
   description: "What it said.",
   powers: [{ id: "edit", label: "Edit" }],
 };
+const record = { ...described, files: [{ path: "index.html" }] };
 const digest = "d".repeat(32);
 const withTools = {
   ...record,
+  files: [{ path: "index.html" }, { path: "icon.svg" }, { path: "img/icon.png" }],
   tools: [{ name: "find", description: "Find.", readOnly: true, power: null, input: {} }],
   toolsDigest: digest,
 };
@@ -24,14 +26,16 @@ describe("describing an app by the version made live", () => {
       type: "memberapp.live",
       id: "notes",
       version: 2,
-      as: { ...record, tools: null },
+      as: { ...described, tools: null, icon: null },
     });
   });
 
   it("takes the version's tools from its record too, in short", async () => {
+    // Its icon too: only a file named icon.svg or icon.png at the top is the app's icon.
     expect((await liveCommand(repository, "notes", 3)).as).toEqual({
-      ...record,
+      ...described,
       tools: { digest, count: 1 },
+      icon: "svg",
     });
   });
 
@@ -49,7 +53,7 @@ describe("describing an app by the version made live", () => {
     const made = { name: "Made up", tools: { digest: "a".repeat(32), count: 1 } };
     const sent = { type: "memberapp.live", id: "notes", version: 2, as: made };
     expect(await describedFromRecord(repository, sent)).toMatchObject({
-      as: { ...record, tools: null },
+      as: { ...described, tools: null, icon: null },
     });
   });
 

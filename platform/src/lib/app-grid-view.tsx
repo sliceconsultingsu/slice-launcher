@@ -81,12 +81,14 @@ function Tiles({
 }) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
+      {apps.map(({ app, kind, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
         <AppCard
           key={app.id}
           name={app.name}
           description={app.description}
           icon={app.icon}
+          seed={app.id}
+          shape={kind === "skill" ? "skill" : "app"}
           href={href === undefined ? getAppUrl(app) : href}
           workInProgress={app.workInProgress}
           isPrivate={isPrivate}
@@ -118,7 +120,6 @@ const NOTHING: Record<TabId, string> = {
   yours: "You have no apps of your own yet.",
   firmwide: "No Slice apps are open to you yet.",
   shared: "No apps have been shared with you yet.",
-  skills: "No skills yet.",
 };
 
 /** What the plus button can start (docs/skills.md). */
@@ -259,10 +260,18 @@ export function AppGridView({
   const tabs = browse(state.apps, query);
   const current = tabs.find((item) => item.id === tab) ?? tabs[0];
   const searching = query.trim() !== "";
-  const found = current.tiles.length;
+  // A tab's skills (docs/skills.md) are listed under its apps, in a section of their own.
+  const apps = current.tiles.length;
+  const skills = current.skills.length;
+  const found = apps + skills;
   const canStart = Boolean(state.canMake && onNew);
-  // The Skills tab holds skills (docs/skills.md); every other tab holds apps.
-  const noun = current.id === "skills" ? "skill" : "app";
+  // "2 apps and 1 skill match." Skills are named only when some matched.
+  const counted = [
+    apps > 0 || skills === 0 ? `${apps} ${apps === 1 ? "app" : "apps"}` : "",
+    skills > 0 ? `${skills} ${skills === 1 ? "skill" : "skills"}` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
   const search = (next: string) => {
     // A search looks through every app, so it starts from all of them; a tab then narrows it.
     if (next.trim() && !searching) setTab("all");
@@ -324,7 +333,7 @@ export function AppGridView({
         <>
           {/* Read out as the list changes, so a search says what it found. */}
           <p className="sr-only" role="status">
-            {searching ? `${found} ${found === 1 ? `${noun} matches` : `${noun}s match`}.` : ""}
+            {searching ? `${counted} ${found === 1 ? "matches" : "match"}.` : ""}
           </p>
           <section aria-labelledby={`apps-${current.id}`}>
             {/* The tab beside the tiles already shows this name, so it is for screen readers. */}
@@ -332,18 +341,26 @@ export function AppGridView({
               {current.title}
             </h2>
             {found > 0 ? (
-              <Tiles apps={current.tiles} onMenu={onMenu} />
+              <>
+                {apps > 0 && <Tiles apps={current.tiles} onMenu={onMenu} />}
+                {skills > 0 && (
+                  <section className="app-section" aria-labelledby={`skills-${current.id}`}>
+                    <h3 id={`skills-${current.id}`} className="app-section-title">
+                      Skills
+                    </h3>
+                    <Tiles apps={current.skills} onMenu={onMenu} />
+                  </section>
+                )}
+              </>
             ) : searching ? (
               <p className="grid-note">
-                No {noun}s match “{query.trim()}”
-                {current.id === "all" ? "" : ` in ${current.title}`}. Try another word.
+                No apps match “{query.trim()}”{current.id === "all" ? "" : ` in ${current.title}`}.
+                Try another word.
               </p>
             ) : (
               <p className="grid-note">
                 {NOTHING[current.id]}
-                {(current.id === "yours" || current.id === "skills") &&
-                  canStart &&
-                  " Use the plus button to make one."}
+                {current.id === "yours" && canStart && " Use the plus button to make one."}
               </p>
             )}
           </section>
@@ -363,7 +380,8 @@ export function AppGridView({
             aria-current={item.id === current.id ? "true" : undefined}
             onClick={() => setTab(item.id)}
           >
-            {item.title} <span className="app-tab-count">{item.tiles.length}</span>
+            {item.title}{" "}
+            <span className="app-tab-count">{item.tiles.length + item.skills.length}</span>
           </button>
         ))}
       </nav>

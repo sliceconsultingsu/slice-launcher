@@ -235,32 +235,58 @@ describe("the launcher grid", () => {
     expect(html).not.toContain("Starting a new");
   });
 
-  it("gives skills a tab that says when it is empty and what a search of it found", () => {
+  it("lists skills as a section inside each tab, under the apps", () => {
     const tiles = [
       ...visibleApps(catalog, [told("alumni", { canOpen: true })]),
       {
-        app: { ...app("slides"), name: "Slice slides" },
+        app: { ...app("slides"), name: "Slice slides", description: "Build a deck the Slice way." },
+        kind: "skill" as const,
         isPrivate: true,
         canManage: false,
-        sections: ["skills" as const],
+        sections: ["shared" as const],
         href: "/skills/slides",
-        standing: "Shared with you",
       },
     ];
     const state = { kind: "ready" as const, apps: tiles, canMake: true };
-    const skills = render(state, { startingTab: "skills" });
-    expect(skills).toContain('href="/skills/slides"');
-    expect(skills).toContain("Slice slides");
-    expect(skills).not.toContain("alumni app");
-    expect(render(state)).not.toContain("Slice slides");
-    expect(render(state, { startingTab: "skills", startingQuery: "zzz" })).toContain(
-      "No skills match “zzz” in Skills. Try another word.",
-    );
-    const none = { kind: "ready" as const, apps: tiles.slice(0, 1), canMake: true };
-    expect(render(none, { startingTab: "skills", onNew: () => {} })).toContain(
-      "No skills yet. Use the plus button to make one.",
-    );
-    expect(render(none, { startingTab: "skills" })).toContain("No skills yet.</p>");
+    // There is no tab for skills.
+    expect(render(state)).not.toMatch(/<button[^>]*>Skills/);
+    // Under all apps: the apps, then the skills under a heading of their own.
+    const all = render(state);
+    expect(all).toContain('<h3 id="skills-all" class="app-section-title">Skills</h3>');
+    expect(all.indexOf("alumni app")).toBeLessThan(all.indexOf("Slice slides"));
+    expect(all).toContain('href="/skills/slides"');
+    // Under the tab it belongs to, and counted there. A tab with only skills says nothing is missing.
+    const shared = render(state, { startingTab: "shared" });
+    expect(shared).toContain('Shared with you <span class="app-tab-count">1</span>');
+    expect(shared).toContain('<h3 id="skills-shared" class="app-section-title">Skills</h3>');
+    expect(shared).toContain("Slice slides");
+    expect(shared).not.toContain("No apps have been shared with you yet.");
+    expect(shared).not.toContain("alumni app");
+    // A tab it is not on has no Skills section at all.
+    const yours = render(state, { startingTab: "yours" });
+    expect(yours).not.toContain("app-section-title");
+    expect(yours).toContain("You have no apps of your own yet.");
+  });
+
+  it("searches skills with the apps and says how many of each it found", () => {
+    const tiles = [
+      ...visibleApps(catalog, [told("alumni", { canOpen: true })]),
+      {
+        app: { ...app("slides"), name: "Slice slides", description: "Build a deck." },
+        kind: "skill" as const,
+        isPrivate: true,
+        canManage: false,
+        sections: ["shared" as const],
+        href: "/skills/slides",
+      },
+    ];
+    const state = { kind: "ready" as const, apps: tiles };
+    const found = render(state, { startingQuery: "deck" });
+    expect(found).toContain("1 skill matches.");
+    expect(found).toContain("Slice slides");
+    expect(found).not.toContain("alumni app");
+    expect(render(state, { startingQuery: "a" })).toContain("1 app and 1 skill match.");
+    expect(render(state, { startingQuery: "zzz" })).toContain("0 apps match.");
   });
 
   it("says on the card where one of a person's own apps stands when others cannot open it", () => {

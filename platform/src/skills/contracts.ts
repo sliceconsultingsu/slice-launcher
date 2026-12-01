@@ -1,6 +1,6 @@
 // What a skill looks like to its page and to a member's AI (docs/skills.md). Types only, so both
 // the server and the page can use them.
-import type { SkillGroup } from "./rules";
+import type { SkillGroup, SkillKind } from "./rules";
 
 export type SkillSummary = {
   id: string;
@@ -15,7 +15,7 @@ export type SkillListed = {
   path: string;
   group: SkillGroup;
   size: number;
-  kind: "text" | "picture";
+  kind: SkillKind;
 };
 
 /** A skill as an AI reads it. */
@@ -32,10 +32,17 @@ export type SkillRead = {
   contents: { path: string; text: string }[];
   pictures: { path: string; type: string; base64: string }[];
   /** Files asked for that this answer does not carry, each with what to do instead. */
-  leftOut: { path: string; why: string }[];
+  leftOut: {
+    path: string;
+    why: string;
+    /** Where an AI that can run commands can fetch the file, once, within the minutes given. */
+    download?: { address: string; minutes: number };
+  }[];
   /** Whether a person saved this version by hand, and the files changed by hand since an AI last published. */
   byHand: boolean;
   changedByHand: string[];
+  /** Files a person removed by hand since an AI last published. */
+  removedByHand: string[];
 };
 
 /** A skill as its page shows it. */

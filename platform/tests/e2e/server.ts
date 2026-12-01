@@ -8,6 +8,7 @@ import { verifyIdentity } from "../../src/membership/auth";
 import { errorResponse, membershipRequest } from "../../src/membership/api";
 import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
+import { iconRequest } from "../../src/member-apps/icon-route";
 import { appInfo } from "../../src/member-apps/info";
 import { MemberApps } from "../../src/member-apps/service";
 import { downloadRequest, fileRequest, infoRequest, saveRequest } from "../../src/skills/routes";
@@ -65,13 +66,16 @@ const server = createServer(async (req, res) => {
     ) {
       const body =
         req.method === "POST"
-          ? await new Promise<string>((resolve, reject) => {
-              let content = "";
-              req.on("data", (chunk) => {
-                content += chunk;
-                if (content.length > 262144) req.destroy(new Error("oversized test request"));
+          ? // As bytes: files added to a skill from a browser arrive as a form, not as text.
+            await new Promise<Buffer>((resolve, reject) => {
+              const chunks: Buffer[] = [];
+              let size = 0;
+              req.on("data", (chunk: Buffer) => {
+                chunks.push(chunk);
+                size += chunk.length;
+                if (size > 4 * 1024 * 1024) req.destroy(new Error("oversized test request"));
               });
-              req.on("end", () => resolve(content));
+              req.on("end", () => resolve(Buffer.concat(chunks)));
               req.on("error", reject);
             })
           : undefined;
@@ -81,7 +85,7 @@ const server = createServer(async (req, res) => {
       const request = new Request(`http://127.0.0.1:${port}${req.url}`, {
         method: req.method,
         headers,
-        body,
+        body: body as unknown as BodyInit | undefined,
       });
       let response: Response;
       try {
@@ -89,6 +93,9 @@ const server = createServer(async (req, res) => {
         const identity = await verifyIdentity(request, authConfig, keys);
         const info = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})$/.exec(req.url ?? "");
         const files = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/files(?:\?.*)?$/.exec(
+          req.url ?? "",
+        );
+        const icon = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/icon(?:\?.*)?$/.exec(
           req.url ?? "",
         );
         const skill =
@@ -108,7 +115,9 @@ const server = createServer(async (req, res) => {
         } else if (req.url === "/__e2e/skill") {
           // slice-e2e-only: stands in for a member's AI publishing to a skill, and for the
           // upload address it would send pictures to.
-          const { id, create, preview, replaces, ...changes } = JSON.parse(body ?? "{}");
+          const { id, create, preview, replaces, ...changes } = JSON.parse(
+            body?.toString() ?? "{}",
+          );
           if (create)
             await skills.create(identity, {
               id,
@@ -118,12 +127,14 @@ const server = createServer(async (req, res) => {
           response = Response.json(
             await skills.publish(identity, id, changes, { preview, replaces }),
           );
-        } else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
+        } else if (icon)
+          response = await iconRequest(request, identity, icon[1], { service: memberApps });
+        else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
         else if (files)
           response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {
           // slice-e2e-only: stands in for a member's AI creating and publishing an app.
-          const { id, preview, again, replaces, ...bundle } = JSON.parse(body ?? "{}");
+          const { id, preview, again, replaces, ...bundle } = JSON.parse(body?.toString() ?? "{}");
           // A preview, or a version sent with "again", is a further version of an app that
           // exists; anything else creates it.
           if (!preview && !again)

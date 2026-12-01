@@ -6,10 +6,12 @@ Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/test
 
 What the plus button on Slice OS opens: an empty app with the message for the member's own AI.
 
-| View                                 | Screenshot                                             |
-| ------------------------------------ | ------------------------------------------------------ |
-| An app nobody has built yet, desktop | ![An empty app](workspace-blank-desktop.png)           |
-| An app nobody has built yet, mobile  | ![An empty app on a phone](workspace-blank-mobile.png) |
+| View                                                                            | Screenshot                                                             |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| An app nobody has built yet, desktop                                            | ![An empty app](workspace-blank-desktop.png)                           |
+| An app nobody has built yet, mobile                                             | ![An empty app on a phone](workspace-blank-mobile.png)                 |
+| The same app started by hand: a first screen in the code, not yet saved         | ![A first screen written by hand](workspace-start-by-hand-desktop.png) |
+| A file added from a computer beside a new one, and one left out with the reason | ![Files added by hand](workspace-by-hand-desktop.png)                  |
 
 ## An app that has been built
 
@@ -49,12 +51,13 @@ One more, from a different source: the built Worker run locally (`wrangler dev`)
 
 The same bar over a built-in app's own pages (`/apps/<id>`). Captured on November 30, 2026 from the built Worker run locally (`wrangler dev`) with the made-up Slice admin from `scripts/signed-in-smoke.mjs` and an empty database, opened in Chromium. No real member or alumni data appears.
 
-| View                                                      | Screenshot                                                |
-| --------------------------------------------------------- | --------------------------------------------------------- |
-| The alumni directory under the bar, desktop (1280px)      | ![A built-in app under its bar](built-in-bar-desktop.png) |
-| The three dots, open: **Details** and the way to its code | ![The bar's three dots](built-in-bar-menu.png)            |
-| **Share**: the app's settings, opened from the bar        | ![A built-in app's settings](built-in-bar-share.png)      |
-| The same page, mobile (390px)                             | ![A built-in app on a phone](built-in-bar-mobile.png)     |
+| View                                                                | Screenshot                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The alumni directory under the bar, desktop (1280px)                | ![A built-in app under its bar](built-in-bar-desktop.png)                 |
+| The bar for someone who only opens a member app                     | ![A member app for someone it is shared with](app-bar-viewer-desktop.png) |
+| The three dots, as they were before History and Code became buttons | ![The bar's three dots](built-in-bar-menu.png)                            |
+| **Share**: the app's settings, opened from the bar                  | ![A built-in app's settings](built-in-bar-share.png)                      |
+| The same page, mobile (390px)                                       | ![A built-in app on a phone](built-in-bar-mobile.png)                     |
 
 `pnpm test:e2e` (`platform/tests/e2e/settings.spec.ts`) checks the bar for a member and for a Slice admin, and `pnpm smoke:launcher` fails if a built-in app's page is served without it.
 

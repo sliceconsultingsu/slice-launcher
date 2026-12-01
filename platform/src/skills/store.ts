@@ -9,8 +9,14 @@ export interface SkillStore {
   get(skillId: string, hash: string): Promise<{ body: ArrayBuffer; type: string } | null>;
 }
 
+/**
+ * The bytes as a buffer of their own. A Uint8Array can be a window onto a larger buffer, and some
+ * kinds (a Node Buffer) answer `slice` with another window, so the copy is made explicitly.
+ */
+const copyOf = (body: Uint8Array) => new Uint8Array(body).buffer as ArrayBuffer;
+
 async function fingerprint(body: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", body.slice().buffer as ArrayBuffer);
+  const digest = await crypto.subtle.digest("SHA-256", copyOf(body));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -26,7 +32,7 @@ export function kvSkillStore(kv: KVNamespace): SkillStore {
       const name = key(skillId, hash);
       const existing = await kv.list({ prefix: name, limit: 1 });
       if (!existing.keys.some((found) => found.name === name))
-        await kv.put(name, body.slice().buffer as ArrayBuffer, { metadata: { type } });
+        await kv.put(name, copyOf(body), { metadata: { type } });
       return hash;
     },
     async get(skillId, hash) {
@@ -45,7 +51,7 @@ export function memorySkillStore(): SkillStore & { writes: number } {
     async put(skillId: string, body: Uint8Array, type: string) {
       const hash = await fingerprint(body);
       if (!stored.has(key(skillId, hash))) {
-        stored.set(key(skillId, hash), { body: body.slice().buffer as ArrayBuffer, type });
+        stored.set(key(skillId, hash), { body: copyOf(body), type });
         store.writes += 1;
       }
       return hash;

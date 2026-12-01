@@ -1,6 +1,6 @@
 # Skills: packages of instructions, references and media for a member's AI
 
-Status: **Ivan approved this design as written on November 30, 2026. Stage 1 (text and pictures) is built; stage 2 is not.** What was built, and what has not been checked on the live site, is in [skills](../../skills.md). He asked for it that day and had approved a wireframe of the skill's page and a summary of the idea first. What he said is marked _(Ivan)_. Every other choice is a recommendation and is marked _(proposed)_; the ones most worth his attention are collected under [calls to check](#calls-to-check). Facts about other products that have not been checked are marked _(unverified)_.
+Status: **Ivan approved this design as written on November 30, 2026. Both stages are built.** What was built, and what has not been checked on the live site, is in [skills](../../skills.md). He asked for it that day and had approved a wireframe of the skill's page and a summary of the idea first. What he said is marked _(Ivan)_. Every other choice is a recommendation and is marked _(proposed)_; the ones most worth his attention are collected under [calls to check](#calls-to-check). Facts about other products that have not been checked are marked _(unverified)_.
 
 ## Why
 
@@ -75,7 +75,7 @@ Ivan approved this layout as a wireframe on November 30, 2026. _(Ivan)_ It follo
 
 ### Where skills are in Slice OS
 
-- **One more tab in the list on the left: Skills.** _(proposed)_ It holds every skill the person can open, in alphabetical order, and each tile says whether it is theirs, shared with them or open to everyone. The four existing tabs keep holding apps only. Search looks through skills as well and counts them on the Skills tab.
+- **Skills are a section inside the tabs, not a tab.** _(Ivan, November 30, 2026: "the skill section should be a section within the app tabs, not a seperate tab.")_ Each of the four tabs lists its apps and then its skills under a **Skills** heading. A skill is on the tabs an app would be on, by the same rules, and **All apps** lists every skill once. This replaced the first proposal, a fifth tab holding every skill, which shipped on November 30, 2026, and was changed the same day. Search looks through skills as well.
 - **The plus button asks one thing:** New app or New skill. _(proposed)_ Today it asks nothing. This and the new tab change the launcher's agreed design, so [the design profile](../../design-profile.md) is updated with Ivan's agreement before either is built.
 
 ### How an AI gets a skill
@@ -148,7 +148,7 @@ _(proposed)_ **Download** gives the live version as one zip file: the skill's fo
 
 ## What only Ivan can do
 
-1. Agree the two changes to the launcher's design: a Skills tab, and a plus button that asks which kind.
+1. Agree the two changes to the launcher's design: a Skills section inside each tab, and a plus button that asks which kind.
 2. Set the limits, or accept the starting points.
 3. Approve a skill as Public, as a Slice admin.
 4. Supply what the first skill needs: Slice's slide standards, its template and pictures of good slides. The first skill is made through the tools like any other and never enters this repository.
@@ -157,7 +157,7 @@ _(proposed)_ **Download** gives the live version as one zip file: the skill's fo
 
 Two stages, each useful alone:
 
-1. **Skills with text and pictures.** The record's kind, storing files once, the six tools, the skill's page for reading, **Add to your AI**, **Share**, **History**, the Skills tab, the plus button's choice, **Download**, and the builder's guide. Text is changed in place; pictures arrive through the AI's upload address. Ends with the first skill made on the live site and read by a real AI program.
+1. **Skills with text and pictures.** The record's kind, storing files once, the six tools, the skill's page for reading, **Add to your AI**, **Share**, **History**, the Skills section in each tab, the plus button's choice, **Download**, and the builder's guide. Text is changed in place; pictures arrive through the AI's upload address. Ends with the first skill made on the live site and read by a real AI program.
 2. **Files by hand, and documents.** Adding and removing files on the skill's page, the document types, and one-time download addresses for an AI.
 
 The page now called Connect your AI is being rewritten as Build with AI in separate work. That lands first; this design adds one short part to it, on using a skill, in stage 1. The setup guide for a member's AI ([connect your AI](../../connect-your-ai.md)) and the docs that describe member apps are updated in the same stage, so other consultants' AI is told that skills exist.
@@ -168,7 +168,7 @@ Recommendations Ivan was shown as a list and accepted with the design on Novembe
 
 1. **A person adds a skill before their AI can read it.** The alternative is that every skill a person can open is offered to their AI at once. That is less work for the reader and means a colleague's words reach their AI unasked.
 2. **A skill is a member app with a kind**, not a separate thing in the code.
-3. **Skills get one tab of their own** instead of being mixed into Your apps, Slice apps and Shared with you.
+3. ~~Skills get one tab of their own.~~ Ivan said no to this on November 30, 2026: skills are a section inside each tab.
 4. **Documents such as a PowerPoint template wait for stage 2.** If the slide skill is useless without its template, stage 2 moves up.
 5. **No scripts in the first version.**
 6. **Five skills per member**, apart from their five apps.
