@@ -21,8 +21,9 @@ Design: [skills](superpowers/specs/2026-11-30-skills-design.md). Ivan asked for 
 1. [Connect your AI](connect-your-ai.md) to Slice.
 2. Press the plus button beside Slice OS's search box and choose **New skill**. That creates an empty skill named "Untitled Skill N" with a made-up ID such as `s-7k2m9q`, records you as its owner and opens its page. Pressing it again opens the same skill for as long as it is empty and untitled.
 3. Paste the page's one-line message into your AI. It reads the skill builder's guide (`slice_skill_guide`), asks what the skill should make an AI good at and what a good result looks like, and publishes a first version as a preview that only you see.
-4. Read it on its page. Change any text in place with **Edit**, add pictures and documents from your computer with **Add files**, and take one away with **Remove**. Each is saved as a new preview.
-5. Choose **Make it live**, then **Share** to add people by name as viewers, editors or owners ([what each may do](membership.md#app-access)). Choosing Public asks a Slice admin, as it does for an app.
+4. Read it on its page. Change any text in place with **Edit**, start a new text file with **New file**, add pictures and documents from your computer with **Add files**, and take one away with **Remove**. Each is saved as a new preview.
+
+A skill can also be built with no AI at all. An empty skill's page offers, beside the message for an AI, **Write the instructions**, which opens a `SKILL.md` to write in with its front matter already laid out from what the skill was called, and **Add files**, which takes its files from the person's computer. Saving either makes the skill's first version, as a preview. 5. Choose **Make it live**, then **Share** to add people by name as viewers, editors or owners ([what each may do](membership.md#app-access)). Choosing Public asks a Slice admin, as it does for an app.
 
 A skill can also be started with no AI at all: on the empty skill's page, choose files from your computer, with a `SKILL.md` among them.
 

@@ -13,4 +13,6 @@ Taken by `platform/tests/e2e/skills.spec.ts` on November 30, 2026, with invented
 
 `add-files-desktop.png` shows **Add files**: where each chosen file would go, and one left out with the reason (written by the test as `skill-add-files-desktop.png`).
 
+`skill-writing-desktop.png` shows **Write the instructions** on an empty skill: a `SKILL.md` being written by hand, before the skill has any version. `skill-blank-desktop.png` now shows both ways to start an empty skill: the message for an AI, and building it by hand.
+
 To retake them, run `pnpm test:e2e` and copy the files of the same names from `platform/test-results/skills-*/` (the last two are written there as `launcher-skills-section-desktop.png` and `launcher-new-menu-desktop.png`).

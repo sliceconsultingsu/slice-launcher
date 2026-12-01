@@ -6,10 +6,12 @@ Captured from the synthetic browser test server (`pnpm test:e2e`, `platform/test
 
 What the plus button on Slice OS opens: an empty app with the message for the member's own AI.
 
-| View                                 | Screenshot                                             |
-| ------------------------------------ | ------------------------------------------------------ |
-| An app nobody has built yet, desktop | ![An empty app](workspace-blank-desktop.png)           |
-| An app nobody has built yet, mobile  | ![An empty app on a phone](workspace-blank-mobile.png) |
+| View                                                                            | Screenshot                                                             |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| An app nobody has built yet, desktop                                            | ![An empty app](workspace-blank-desktop.png)                           |
+| An app nobody has built yet, mobile                                             | ![An empty app on a phone](workspace-blank-mobile.png)                 |
+| The same app started by hand: a first screen in the code, not yet saved         | ![A first screen written by hand](workspace-start-by-hand-desktop.png) |
+| A file added from a computer beside a new one, and one left out with the reason | ![Files added by hand](workspace-by-hand-desktop.png)                  |
 
 ## An app that has been built
 

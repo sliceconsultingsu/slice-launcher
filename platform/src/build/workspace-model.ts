@@ -80,6 +80,123 @@ export const changedPaths = (texts: Texts) =>
     .filter((path) => texts[path].saved !== texts[path].now)
     .sort();
 
+/**
+ * A file a person added in the workspace and has not saved yet: one they started new, or one
+ * they brought from their computer. Text is kept as text so it can be changed before saving;
+ * anything else is kept as base64, as the save sends it.
+ */
+export interface AddedFile {
+  text?: string;
+  base64?: string;
+  size: number;
+}
+/** What a person added and removed and has not saved, beside the text they changed. */
+export interface Pending {
+  added: Record<string, AddedFile>;
+  removed: string[];
+}
+export const NOTHING_PENDING: Pending = { added: {}, removed: [] };
+
+/** The file types an app can hold (src/member-apps/publish.ts), text first. */
+const TEXT = ["html", "css", "js", "mjs", "json", "txt", "md", "csv", "svg"];
+const OTHER = ["png", "jpg", "jpeg", "gif", "webp", "ico", "woff2"];
+export const isTextPath = (path: string) => TEXT.includes(extension(path));
+/** The largest file an app holds, unless it was published through an upload address. */
+export const MAX_ADDED_BYTES = 512 * 1024;
+
+/**
+ * Why a file cannot be added at this path, in a sentence, or null when it can. The server checks
+ * again when it is saved; this says it sooner. `taken` is every path the app has now.
+ */
+export function pathProblem(path: string, taken: readonly string[] = []): string | null {
+  if (!path) return "Give the file a name, such as about.html.";
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(path) ||
+    path.length > 200
+  )
+    return "Use letters, digits, dots, hyphens and underscores, with / between folders.";
+  if (/^api(\/|$)/i.test(path)) return "Addresses under api/ are kept for an app's server code.";
+  if (path.toLowerCase() === "worker.js")
+    return "Server code (worker.js) is added by your AI, not here.";
+  if (![...TEXT, ...OTHER].includes(extension(path)))
+    return `An app can hold these kinds of file: ${[...TEXT, ...OTHER].join(", ")}.`;
+  const there = taken.find((other) => other.toLowerCase() === path.toLowerCase());
+  if (there !== undefined && there !== path) return `It is already here as ${there}.`;
+  return null;
+}
+
+/**
+ * Where a file from a person's computer goes in the app: its own name, or, for one of a folder
+ * they chose, its place inside that folder. Spaces become hyphens, since a path cannot have them.
+ */
+export function pathFor(name: string, insideFolder = ""): string {
+  const inside = insideFolder.split("/").slice(1).join("/");
+  return (inside || name).trim().replace(/\s+/g, "-");
+}
+
+/** The first screen a person starts from when they build an app by hand. */
+export const starterPage = (name: string) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${name.replace(/[<>&]/g, "")}</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 40px auto;
+        max-width: 640px;
+        padding: 0 20px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>${name.replace(/[<>&]/g, "")}</h1>
+    <p>Change this page, then choose Save as preview to see it.</p>
+  </body>
+</html>
+`;
+
+/** The files the panel lists: the version's, without those removed, then those added. */
+export function shownFiles(
+  files: readonly WorkspaceFile[],
+  pending: Pending,
+): (WorkspaceFile & { added: boolean })[] {
+  const added = Object.entries(pending.added).map(([path, file]) => ({
+    path,
+    size: file.size,
+    text: file.text !== undefined,
+    added: true,
+  }));
+  return [
+    ...files
+      .filter((file) => !pending.removed.includes(file.path) && !(file.path in pending.added))
+      .map((file) => ({ ...file, added: false })),
+    ...added,
+  ];
+}
+
+/** How many files have a change that is not saved: changed, added or removed. */
+export const unsavedCount = (texts: Texts, pending: Pending) =>
+  changedPaths(texts).filter((path) => !pending.removed.includes(path) && !(path in pending.added))
+    .length +
+  Object.keys(pending.added).length +
+  pending.removed.length;
+
+/** What a save sends: the text changed, the files added and the files removed. */
+export function saveBody(texts: Texts, pending: Pending) {
+  return {
+    changes: changedPaths(texts)
+      .filter((path) => !pending.removed.includes(path) && !(path in pending.added))
+      .map((path) => ({ path, text: texts[path].now })),
+    add: Object.entries(pending.added).map(([path, file]) =>
+      file.text !== undefined ? { path, text: file.text } : { path, base64: file.base64 ?? "" },
+    ),
+    remove: [...pending.removed],
+  };
+}
+
 /** A file's size in words: "840 bytes", "12 KB", "1.4 MB". */
 export function sizeOf(bytes: number): string {
   if (bytes < 1024) return `${bytes} ${bytes === 1 ? "byte" : "bytes"}`;
