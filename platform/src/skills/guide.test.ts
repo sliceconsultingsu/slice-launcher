@@ -51,6 +51,11 @@ describe("the skill builder's guide", () => {
       expect(guide).toContain(fact);
   });
 
+  it("says how a document reaches an AI", () => {
+    expect(guide).toContain("an address to fetch it from");
+    expect(guide).toContain("add them on the skill's page");
+  });
+
   it("warns against putting a client's material in a shared skill", () => {
     expect(guide).toContain(
       "Examples must not contain a client's name, figures or anything confidential: a shared skill is read by other people and by their AI.",

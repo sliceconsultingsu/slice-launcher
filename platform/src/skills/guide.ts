@@ -22,7 +22,7 @@ The person you are helping probably has never written one. Your job is to get wh
 ## What a skill is, and is not
 
 - Nothing in a skill runs, on Slice OS or anywhere else. It is text and pictures. There is no server code, no database and no tools of its own.
-- File types: ${ALLOWED_TYPES}. No scripts. A document, such as a slide template, is kept and handed over as it is: say in the instructions what it is for, and add pictures of its layouts, because an AI cannot look inside one the way it looks at a picture.
+- File types: ${ALLOWED_TYPES}. No scripts. A document, such as a slide template, is kept and handed over as it is. An AI that reads the skill is given an address to fetch it from, or asks its person to attach it. Say in the instructions what the document is for, and add pictures of its layouts, because an AI cannot look inside one the way it looks at a picture.
 - Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_FILE_BYTES)} a picture or document, ${megabytes(MAX_VERSION_BYTES)} in all. The instructions can be up to ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)} in one slice_skill_publish; more goes through slice_skill_upload.
 - A member can have ${SKILL_LIMIT} skills at a time.
 
@@ -63,7 +63,7 @@ Name every file the instructions rely on, by its path, and say when to read it. 
 2. With no ID, agree one with the person and call slice_skill_create.
 3. Publish with slice_skill_publish, as a preview ("preview": true) while the person is still deciding. Tell them to open the skill's page, read it, and choose Make it live when it is right.
 4. A publish builds on what is there. Send only the files you add or change, and name the ones to remove in "remove". Every other file is carried over, pictures included.
-5. Pictures come from the person. If you can run commands, ask for slice_skill_upload and send them from the terminal. If you cannot, say so plainly: adding files on the skill's page is not built yet.
+5. Pictures and documents come from the person. If you can run commands, ask for slice_skill_upload and send them from the terminal. If you cannot, ask the person to add them on the skill's page, with Add files, and tell them which group each belongs in.
 6. The person can change a text file by hand on the skill's page. If a publish is refused because of that, call slice_skill_read to read what they changed, keep it, and publish again with "replaces".
 
 ## What only the person can do
