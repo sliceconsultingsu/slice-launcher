@@ -2116,4 +2116,25 @@ describe("an app in the shape", () => {
     await apps.edit(who("ana"), "ledger", { base: 1, changes: [{ path: "app.js", text: "2" }] });
     expect(await repository.version("ledger", 2)).not.toHaveProperty("shape");
   });
+
+  it("moves an app from before the shape to it in one save by hand: its old files out, its source in", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", bundle());
+    // Its old first screen is Slice OS's to write now, so leaving it in is refused.
+    expect(
+      await said(() => apps.edit(who("ana"), "notes", { base: 1, add: shaped().files })),
+    ).toContain('"index.html" is written by Slice OS for every app');
+    await apps.edit(who("ana"), "notes", {
+      base: 1,
+      remove: ["index.html", "app.js"],
+      add: shaped().files,
+    });
+    const moved = (await repository.version("notes", 2))!;
+    expect(moved).toMatchObject({ shape: 1, edit: { base: 1, removed: ["app.js", "index.html"] } });
+    expect(moved.source!.map((file) => file.path)).toEqual(shaped().files.map((file) => file.path));
+    expect(await stored(files, moved.store, "index.html")).toContain("/__slice/kit/1/react.js");
+    // It is a preview: what people have is still the app as it was.
+    expect((await repository.load()).memberApps[0]).toMatchObject({ live: 1, preview: 2 });
+  });
 });

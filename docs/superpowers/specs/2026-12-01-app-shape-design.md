@@ -1,6 +1,6 @@
 # The app shape: every app is a React project that Slice OS builds
 
-Status: **Ivan approved this design as written on December 1, 2026, including the limit that an app uses only React and the kit. Not built yet.** He set the direction and made three of the decisions below that day; everything marked _(proposed)_ was a recommendation he approved with the rest.
+Status: **Ivan approved this design as written on December 1, 2026, including the limit that an app uses only React and the kit. Stage 1 of four is built** ([what is built](../../member-apps.md#the-app-shape)). He set the direction and made three of the decisions below that day; everything marked _(proposed)_ was a recommendation he approved with the rest.
 
 ## Why
 

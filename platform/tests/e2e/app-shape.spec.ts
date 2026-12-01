@@ -1,0 +1,111 @@
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { test, expect, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+// The app shape (docs/member-apps.md), in a real browser: the starter is built by the same code
+// that builds an app when it is published (tests/e2e/build-shaped.ts), and served to Chromium
+// with the kit's real files under the browser rules every app's address has. The address and
+// the person are made up, and slice-e2e-only: this stands in for the launcher answering an app's
+// address, which the harness does not serve.
+const ORIGIN = "https://shaped.apps.slice-e2e-only.test";
+
+type Shaped = {
+  kit: string;
+  kitFiles: string[];
+  policy: string;
+  screens: string[];
+  files: { path: string; type: string; base64: string }[];
+};
+
+async function serve(page: Page) {
+  const app = JSON.parse(
+    execFileSync("pnpm", ["exec", "tsx", "tests/e2e/build-shaped.ts"], { encoding: "utf8" }),
+  ) as Shaped;
+  const files = new Map(app.files.map((file) => [`/${file.path}`, file]));
+  const screens = new Set(app.screens.map((name) => (name === "home" ? "/" : `/${name}`)));
+  const headers = { "Content-Security-Policy": app.policy, "X-Content-Type-Options": "nosniff" };
+  await page.route(`${ORIGIN}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/__slice/me")
+      return route.fulfill({
+        headers,
+        json: { id: "m1", name: "Riley Example", manager: true, preview: false, powers: [] },
+      });
+    if (pathname.startsWith(`${app.kit}/`)) {
+      const name = pathname.slice(app.kit.length + 1);
+      if (!app.kitFiles.includes(name)) return route.fulfill({ status: 404 });
+      return route.fulfill({
+        headers,
+        contentType: name.endsWith(".css") ? "text/css" : "text/javascript",
+        body: await readFile(new URL(`../../public/slice-kit/1/${name}`, import.meta.url)),
+      });
+    }
+    const file = files.get(pathname) ?? (screens.has(pathname) ? files.get("/index.html") : null);
+    if (!file) return route.fulfill({ status: 404, headers, body: "Not found" });
+    return route.fulfill({
+      headers,
+      contentType: file.type,
+      body: Buffer.from(file.base64, "base64"),
+    });
+  });
+}
+async function accessible(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
+  ).toEqual([]);
+}
+
+test("an app in the shape runs in a browser on the kit, with a screen at each address", async ({
+  page,
+}) => {
+  const problems: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+  await serve(page);
+
+  // The first screen, built from screens/home.tsx, in Slice's look, greeting who is signed in.
+  await page.goto(`${ORIGIN}/`);
+  await expect(page).toHaveTitle("Kickoff checklist");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Riley Example.");
+  const button = page.getByRole("button", { name: /^Pressed/ });
+  await expect(button).toHaveText("Pressed 0 times");
+  await expect(button).toHaveCSS("background-color", "rgb(164, 70, 28)");
+  await accessible(page);
+  await page.screenshot({ path: test.info().outputPath("app-shape-home-desktop.png") });
+
+  // What is kept with useStored is there after a reload.
+  await button.click();
+  await button.click();
+  await expect(button).toHaveText("Pressed 2 times");
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^Pressed/ })).toHaveText("Pressed 2 times");
+
+  // A link shows another screen at its own address, without loading the page again.
+  await page.evaluate(() => {
+    (window as unknown as { stayed: boolean }).stayed = true;
+  });
+  await page.getByRole("link", { name: "About this app" }).click();
+  await expect(page).toHaveURL(`${ORIGIN}/about`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this app");
+  expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Riley Example.");
+
+  // That address is a real one: it opens on its own and survives a reload.
+  await page.goto(`${ORIGIN}/about`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this app");
+  await page.reload();
+  await expect(page.getByRole("status")).toContainText("Every file in screens/ is a screen.");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await accessible(page);
+  await page.screenshot({ path: test.info().outputPath("app-shape-about-mobile.png") });
+
+  // Nothing came from anywhere but the app's own address, and nothing went wrong.
+  expect(problems).toEqual([]);
+});

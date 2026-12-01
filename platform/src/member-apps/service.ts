@@ -701,7 +701,9 @@ export class MemberApps {
           ? `This app has changed since you opened it: it now shows version ${record.version}. Load that version, then make your change again.`
           : "Nothing has been published yet. Start it by hand with a first screen, or ask your AI for a first preview.",
       );
-    if (record?.shape || (!record && isShaped(parsed.data.add)))
+    // An app in the shape, one being started in it, or one from before the shape being moved to
+    // it: a save that adds an app.json is a save of source, and is built.
+    if (record?.shape || isShaped(parsed.data.add))
       return this.editShaped(identity, id, state, record, parsed.data);
     if (record?.server && !this.deps.cloud)
       throw new MembershipError(
