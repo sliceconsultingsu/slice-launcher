@@ -8,10 +8,13 @@ import { verifyIdentity } from "../../src/membership/auth";
 import { enroll } from "../../src/membership/domain";
 import { Repository } from "../../src/membership/repository";
 import { createMcpAdapter } from "../../src/platform/mcp";
+import { Skills } from "../../src/skills/service";
+import { memorySkillStore } from "../../src/skills/store";
 import { memoryFiles } from "../member-apps/memory-files";
 
 const issuer = "https://test.cloudflareaccess.com";
 const files = memoryFiles();
+const skillFiles = memorySkillStore();
 export default {
   async fetch(request: Request, env: { PUBLIC_JWK: string; DB: D1Database }) {
     const keys = createLocalJWKSet({ keys: [JSON.parse(env.PUBLIC_JWK)] });
@@ -29,6 +32,8 @@ export default {
       modules: new Map(),
       verify: (req) => verifyIdentity(req, { issuer, audience: "worker-test" }, keys),
       loadState: () => repository.load(),
+      // Skills (docs/skills.md), so their tools and the pictures they return run in workerd too.
+      skills: new Skills({ repository, store: skillFiles, origin: "https://slice.example" }),
       memberApps: new MemberApps({
         repository,
         files,

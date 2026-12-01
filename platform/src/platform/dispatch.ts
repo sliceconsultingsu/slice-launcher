@@ -5,6 +5,7 @@ import { errorResponse } from "../membership/api";
 import { authorizeApp } from "./access";
 import type { AppDescriptor, AppModule, AppPageProps } from "./contracts";
 import type { MemberApps } from "../member-apps/service";
+import type { Skills } from "../skills/service";
 
 export interface PlatformDependencies {
   catalog: readonly AppDescriptor[];
@@ -13,6 +14,8 @@ export interface PlatformDependencies {
   loadState(): Promise<State>;
   /** Member apps (docs/member-apps.md). Left out while they are switched off. */
   memberApps?: MemberApps;
+  /** Skills (docs/skills.md). Left out while member apps are switched off. */
+  skills?: Skills;
 }
 
 /** Both pages and APIs enter here; app code never receives an unauthenticated request. */

@@ -9,6 +9,7 @@ import { MembershipError } from "../membership/contracts";
 import type { State, Identity } from "../membership/contracts";
 import { errorResponse } from "../membership/api";
 import { MAX_PUBLISH_REQUEST_BYTES, registerMemberAppTools } from "../member-apps/tools";
+import { registerSkillTools } from "../skills/tools";
 import { authorizeApp, authorizeMember } from "./access";
 import type { AppDescriptor, AppTool } from "./contracts";
 import type { PlatformDependencies } from "./dispatch";
@@ -120,6 +121,8 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
       // The tools a builder's AI uses to create and publish the member's own apps.
       if (dependencies.memberApps)
         registerMemberAppTools(server, dependencies.memberApps, identity);
+      // The tools an AI uses to read a skill its person added, and to write the person's own.
+      if (dependencies.skills) registerSkillTools(server, dependencies.skills, identity);
       for (const { app, tool, name } of registeredTools(dependencies)) {
         if (!canUse(state, identity, app, tool)) continue;
         server.registerTool(
