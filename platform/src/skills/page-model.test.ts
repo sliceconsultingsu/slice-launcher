@@ -228,3 +228,20 @@ describe("what adding some files would do", () => {
     ).toEqual([null, "Another file being added has this name."]);
   });
 });
+
+describe("the instructions a person starts from by hand", () => {
+  it("are a SKILL.md the skill accepts, named as the skill was when it was started", async () => {
+    const { starterSkill } = await import("./page-model");
+    const { parseSkill } = await import("./bundle");
+    const text = starterSkill("Slice\n slides", "Build a deck\nthe Slice way.");
+    expect(
+      text.startsWith("---\nname: Slice slides\ndescription: Build a deck the Slice way.\n---\n"),
+    ).toBe(true);
+    expect(parseSkill(text)).toMatchObject({
+      name: "Slice slides",
+      description: "Build a deck the Slice way.",
+    });
+    // A skill with nothing said about it still starts as something that can be saved.
+    expect(parseSkill(starterSkill("", ""))).toMatchObject({ name: "My skill" });
+  });
+});

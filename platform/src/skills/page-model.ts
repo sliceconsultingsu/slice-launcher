@@ -155,6 +155,28 @@ export type AddItem = {
 const limitWords = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${bytes / (1024 * 1024)} MB` : `${bytes / 1024} KB`;
 
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+/**
+ * What a person starts from when they write a skill's instructions by hand: the three lines of
+ * front matter a SKILL.md needs, filled in from what the skill was called when it was started,
+ * then headings to write under.
+ */
+export const starterSkill = (name: string, description: string) => `---
+name: ${oneLine(name) || "My skill"}
+description: ${oneLine(description) || "One line on what it helps an AI do"}
+---
+
+# ${oneLine(name) || "My skill"}
+
+Say what an AI should do when it uses this skill.
+
+## When to use it
+
+## Steps
+
+1.
+`;
+
 /**
  * What adding these files would do, in the order chosen. `folders` holds the group a person
  * picked for a file, by its place in the list.

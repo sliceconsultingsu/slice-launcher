@@ -10,6 +10,7 @@ import { memoryPhotos } from "../../src/membership/photo";
 import { photoChange, photoFile } from "../../src/membership/photo-api";
 import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
+import { iconRequest } from "../../src/member-apps/icon-route";
 import { appInfo } from "../../src/member-apps/info";
 import { MemberApps } from "../../src/member-apps/service";
 import { downloadRequest, fileRequest, infoRequest, saveRequest } from "../../src/skills/routes";
@@ -99,6 +100,9 @@ const server = createServer(async (req, res) => {
         const files = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/files(?:\?.*)?$/.exec(
           req.url ?? "",
         );
+        const icon = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/icon(?:\?.*)?$/.exec(
+          req.url ?? "",
+        );
         const skill =
           /^\/api\/skills\/([a-z][a-z0-9-]{2,31})(\/file|\/files|\/download)?(?:\?.*)?$/.exec(
             req.url ?? "",
@@ -133,7 +137,9 @@ const server = createServer(async (req, res) => {
           response = Response.json(
             await skills.publish(identity, id, changes, { preview, replaces }),
           );
-        } else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
+        } else if (icon)
+          response = await iconRequest(request, identity, icon[1], { service: memberApps });
+        else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
         else if (files)
           response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {

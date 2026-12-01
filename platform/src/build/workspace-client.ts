@@ -27,18 +27,36 @@ export async function loadFiles(id: string, path?: string): Promise<WorkspaceFil
   return read(response, "This app's files could not be loaded.");
 }
 
-/** Saves changed files as a new preview. Refused if the app is no longer at version `base`. */
+/**
+ * Saves what a person did by hand as a new preview: text changed, files added and files removed.
+ * `base` is the version they started from, or 0 for an app with nothing published. Refused if
+ * the app is no longer there.
+ */
 export async function saveEdit(
   id: string,
   base: number,
-  changes: { path: string; text: string }[],
+  changes: {
+    changes: { path: string; text: string }[];
+    add?: { path: string; text?: string; base64?: string }[];
+    remove?: string[];
+  },
 ): Promise<{ version: number }> {
   const response = await fetch(address(id), {
     method: "POST",
     cache: "no-store",
     redirect: "error",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ base, changes }),
+    body: JSON.stringify({ base, ...changes }),
   });
   return read(response, "Your changes could not be saved.");
+}
+
+/** A file from a person's computer as the workspace keeps it until it is saved. */
+export async function readPicked(file: File, asText: boolean) {
+  if (asText) return { text: await file.text(), size: file.size };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return { base64: btoa(binary), size: file.size };
 }

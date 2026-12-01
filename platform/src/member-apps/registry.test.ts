@@ -684,6 +684,7 @@ describe("owners, editors and viewers of a member app", () => {
       member: {
         name: "Team notes",
         description: "Notes the team shares.",
+        icon: null,
         live: true,
         manage: {
           powers: [],
@@ -895,6 +896,7 @@ describe("what each person is told about member apps", () => {
       member: {
         name: "Team notes",
         description: "Notes the team shares.",
+        icon: null,
         live: true,
         manage: {
           powers: [{ id: "edit", label: "Edit notes" }],

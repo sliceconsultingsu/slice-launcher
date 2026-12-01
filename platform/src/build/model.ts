@@ -66,7 +66,7 @@ const canGoLive = (view: AppView) => view.canManage || view.member!.manage!.live
 function standing(view: AppView): { stage: Stage; line: string } {
   const manage = view.member!.manage!;
   if (manage.latest === 0)
-    return { stage: "draft", line: "Empty. Waiting for your AI to publish a first preview." };
+    return { stage: "draft", line: "Empty. Build it with your AI, or by hand under Code." };
   if (manage.preview !== null)
     return {
       stage: "preview",

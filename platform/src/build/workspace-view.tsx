@@ -24,7 +24,7 @@ import {
   type OpenedApp,
 } from "./model";
 import { PrivateHint } from "@slice/ui";
-import { loadFiles, saveEdit, WorkspaceRequestError } from "./workspace-client";
+import { loadFiles, readPicked, saveEdit, WorkspaceRequestError } from "./workspace-client";
 import {
   changedPaths,
   clampCodeWidth,
@@ -33,8 +33,18 @@ import {
   CODE_STEP,
   CODE_WIDTH,
   describeFile,
+  isTextPath,
+  MAX_ADDED_BYTES,
+  NOTHING_PENDING,
   orderFiles,
+  pathFor,
+  pathProblem,
+  saveBody,
+  shownFiles,
   sizeOf,
+  starterPage,
+  unsavedCount,
+  type Pending,
   type Texts,
   type WorkspaceFiles,
 } from "./workspace-model";
@@ -61,6 +71,16 @@ type Actions = {
   onType: (text: string) => void;
   onSave: () => void;
   onUndo: () => void;
+  /** Starts a new, empty text file at this path and opens it; nothing is saved yet. */
+  onNewFile: (path: string) => void;
+  /** Takes files chosen on the person's computer, to be added when they save. */
+  onPick: (files: File[]) => void;
+  /** Takes a file out of the app when they save, or drops one added and not saved. */
+  onRemove: (path: string) => void;
+  /** Puts back a file marked for removal. */
+  onKeep: (path: string) => void;
+  /** Opens the code with a first screen to start from, for an app with nothing published. */
+  onStart: () => void;
   onLive: () => void;
   /** Loads the version the app is at now, dropping anything unsaved. */
   onRefresh: () => void;
@@ -86,12 +106,49 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** The files of the version being shown, and the one that is open, in the panel on the right. */
+/** Chooses files, or a whole folder, from the person's computer. */
+function PickFiles({
+  label,
+  folder = false,
+  className = "secondary-button",
+  onPick,
+}: {
+  label: string;
+  folder?: boolean;
+  className?: string;
+  onPick: (files: File[]) => void;
+}) {
+  return (
+    <label className={className}>
+      {label}
+      <input
+        className="sr-only"
+        type="file"
+        multiple
+        // A folder is chosen whole, with the places of its files inside it.
+        {...(folder ? { webkitdirectory: "" } : {})}
+        onChange={(event) => {
+          const picked = [...(event.target.files ?? [])];
+          // So choosing the same file again is still a change.
+          event.target.value = "";
+          if (picked.length) onPick(picked);
+        }}
+      />
+    </label>
+  );
+}
+
+/**
+ * The files of the version being shown, with what the person has added and removed, and the one
+ * that is open, in the panel on the right. Before anything is published it starts empty, so an
+ * app can be built here by hand.
+ */
 function Code({
   app,
   files,
   open,
   texts,
+  pending,
   busy,
   actions,
 }: {
@@ -99,9 +156,11 @@ function Code({
   files: WorkspaceFiles | null;
   open: string | null;
   texts: Texts;
+  pending: Pending;
   busy: boolean;
   actions: Actions;
 }) {
+  const [naming, setNaming] = useState<string | null>(null);
   const head = (note: string) => (
     <div className="build-pane-head">
       <h2 id="build-code-title">Code</h2>
@@ -111,24 +170,25 @@ function Code({
       </button>
     </div>
   );
-  if (app.shown === null)
-    return (
-      <>
-        {head("No version yet")}
-        <p>There is no code yet. It appears here when your AI publishes a first preview.</p>
-      </>
-    );
-  if (!files || files.version === null)
+  const starting = app.shown === null;
+  if (!starting && (!files || files.version === null))
     return (
       <>
         {head(`Version ${app.shown}`)}
         <p role="status">Loading the code…</p>
       </>
     );
-  const listed = orderFiles(files.files);
+  const listed = orderFiles(shownFiles(starting ? [] : (files?.files ?? []), pending)).map(
+    (item) => ({ ...item, added: item.path in pending.added }),
+  );
   const changed = changedPaths(texts);
+  const unsaved = unsavedCount(texts, pending);
   const file = listed.find((item) => item.path === open) ?? null;
-  const text = file ? texts[file.path] : undefined;
+  const added = file?.added ? pending.added[file.path] : undefined;
+  const text = added ? added.text : file ? texts[file.path]?.now : undefined;
+  const taken = listed.map((item) => item.path);
+  const problem = naming === null ? null : pathProblem(naming.trim(), taken);
+  const exists = naming !== null && taken.includes(naming.trim());
   const submit = (event: FormEvent) => {
     event.preventDefault();
     actions.onSave();
@@ -136,78 +196,169 @@ function Code({
   return (
     <>
       {head(
-        `Version ${files.version}${
-          files.by ? `, ${files.byHand ? "changed by hand by" : "published by"} ${files.by}` : ""
-        }`,
+        starting
+          ? "Nothing published yet"
+          : `Version ${files!.version}${
+              files!.by
+                ? `, ${files!.byHand ? "changed by hand by" : "published by"} ${files!.by}`
+                : ""
+            }`,
       )}
-      <div className="build-file-choice">
-        <label htmlFor="build-file">File</label>
-        <select
-          id="build-file"
-          value={file?.path ?? ""}
-          onChange={(event) => actions.onOpen(event.target.value)}
+      {listed.length > 0 && (
+        <div className="build-file-choice">
+          <label htmlFor="build-file">File</label>
+          <select
+            id="build-file"
+            value={file?.path ?? ""}
+            onChange={(event) => actions.onOpen(event.target.value)}
+          >
+            {file === null && <option value="">Choose a file</option>}
+            {listed.map((item) => (
+              <option key={item.path} value={item.path}>
+                {item.path}: {describeFile(item.path).toLowerCase()}
+                {item.added
+                  ? " (new, not saved)"
+                  : changed.includes(item.path)
+                    ? " (changed, not saved)"
+                    : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div className="build-file-tools">
+        <button
+          className="secondary-button"
+          type="button"
+          aria-expanded={naming !== null}
+          onClick={() => setNaming((was) => (was === null ? "" : null))}
         >
-          {file === null && <option value="">Choose a file</option>}
-          {listed.map((item) => (
-            <option key={item.path} value={item.path}>
-              {item.path}: {describeFile(item.path).toLowerCase()}
-              {changed.includes(item.path) ? " (changed, not saved)" : ""}
-            </option>
-          ))}
-        </select>
+          New file
+        </button>
+        <PickFiles label="Add files" onPick={actions.onPick} />
+        <PickFiles label="Add a folder" folder onPick={actions.onPick} />
+        {file && file.path !== "index.html" && file.path !== "worker.js" && (
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => actions.onRemove(file.path)}
+          >
+            Remove {file.path}
+          </button>
+        )}
       </div>
-      {file === null ? (
-        <p>Choose a file to read it.</p>
-      ) : !file.text ? (
-        <p>
-          <strong>{file.path}</strong> is not text
-          {file.size === null ? "" : ` (${sizeOf(file.size)})`}, so it cannot be read or changed
-          here. Ask your AI to replace it.
-        </p>
-      ) : text === undefined ? (
-        <p role="status">Loading {file.path}…</p>
-      ) : (
-        <form className="build-editor-form" onSubmit={submit}>
-          <label className="sr-only" htmlFor="build-editor">
-            The text of {file.path}
-          </label>
-          <textarea
-            id="build-editor"
-            className="build-editor"
-            value={text.now}
-            onChange={(event) => actions.onType(event.target.value)}
-            spellCheck={false}
+      {naming !== null && (
+        <form
+          className="build-new-file"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (problem || exists) return;
+            actions.onNewFile(naming.trim());
+            setNaming(null);
+          }}
+        >
+          <label htmlFor="build-new-path">Name of the new file</label>
+          <input
+            id="build-new-path"
+            value={naming}
+            placeholder="about.html, css/site.css, js/app.js"
             autoCapitalize="none"
             autoCorrect="off"
-            wrap="off"
+            spellCheck={false}
+            autoFocus
+            aria-describedby="build-new-note"
+            onChange={(event) => setNaming(event.target.value)}
           />
+          <p className="field-note" id="build-new-note">
+            {naming.trim() === ""
+              ? "Its ending says what it is: .html a screen, .css how it looks, .js what it does."
+              : exists
+                ? "There is already a file with that name."
+                : (problem ?? `${describeFile(naming.trim())}. It is added when you save.`)}
+          </p>
           <div className="build-app-actions">
             <button
-              className="primary-button"
-              type="submit"
-              disabled={busy || changed.length === 0}
-            >
-              Save as preview
-            </button>
-            <button
               className="secondary-button"
-              type="button"
-              disabled={busy || changed.length === 0}
-              onClick={actions.onUndo}
+              type="submit"
+              disabled={naming.trim() === "" || problem !== null || exists}
             >
-              Undo my changes
+              Create it
+            </button>
+            <button className="text-button" type="button" onClick={() => setNaming(null)}>
+              Cancel
             </button>
           </div>
-          <p className="field-note">
-            {changed.length === 0
-              ? "Change the text, then save. "
-              : `${changed.length === 1 ? "1 file" : `${changed.length} files`} changed and not saved. `}
-            A save is a preview only the owners and editors of {app.name} see. Everyone else keeps
-            what is live until{" "}
-            {app.canGoLive ? "you choose Make it live" : "an owner makes it live"}.
-          </p>
         </form>
       )}
+      {pending.removed.length > 0 && (
+        <ul className="build-removed" aria-label="Files to be removed when you save">
+          {pending.removed.map((path) => (
+            <li key={path}>
+              <span>{path} will be removed when you save.</span>
+              <button className="text-button" type="button" onClick={() => actions.onKeep(path)}>
+                Keep it
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="build-editor-form" onSubmit={submit}>
+        {listed.length === 0 ? (
+          <p>
+            There is no code yet. Start a new file called index.html, which is the first screen, or
+            add files from your computer. Your AI can also publish a first preview here.
+          </p>
+        ) : file === null ? (
+          <p>Choose a file to read it.</p>
+        ) : !file.text ? (
+          <p>
+            <strong>{file.path}</strong> is not text
+            {file.size === null ? "" : ` (${sizeOf(file.size)})`}, so it cannot be read or changed
+            here.{" "}
+            {file.added
+              ? "It is added when you save."
+              : "Add a file with the same name to replace it."}
+          </p>
+        ) : text === undefined ? (
+          <p role="status">Loading {file.path}…</p>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="build-editor">
+              The text of {file.path}
+            </label>
+            <textarea
+              id="build-editor"
+              className="build-editor"
+              value={text}
+              onChange={(event) => actions.onType(event.target.value)}
+              spellCheck={false}
+              autoCapitalize="none"
+              autoCorrect="off"
+              wrap="off"
+            />
+          </>
+        )}
+        <div className="build-app-actions">
+          <button className="primary-button" type="submit" disabled={busy || unsaved === 0}>
+            Save as preview
+          </button>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={busy || unsaved === 0}
+            onClick={actions.onUndo}
+          >
+            Undo my changes
+          </button>
+        </div>
+        <p className="field-note">
+          {unsaved === 0
+            ? "Change the text, start a new file or add files, then save. "
+            : `${unsaved === 1 ? "1 file" : `${unsaved} files`} changed and not saved. `}
+          A save is a preview only the owners and editors of {app.name} see. Everyone else keeps
+          what is live until {app.canGoLive ? "you choose Make it live" : "an owner makes it live"}.
+        </p>
+      </form>
     </>
   );
 }
@@ -258,15 +409,20 @@ function Splitter({ width, onResize }: { width: number; onResize: (width: number
   );
 }
 
-/** An app nobody has built yet: an empty grid, and the message for its maker's own AI. */
+/**
+ * An app nobody has built yet: an empty grid, the message for its maker's own AI, and the ways
+ * to start it by hand instead.
+ */
 function Blank({
   app,
   saves,
   connected,
+  actions,
 }: {
   app: BuildApp;
   saves: boolean;
   connected: boolean | null;
+  actions: Actions;
 }) {
   const message = briefFor(app, { saves });
   return (
@@ -281,6 +437,7 @@ function Blank({
       </svg>
       <section className="account-card build-blank-card" aria-labelledby="build-blank-title">
         <h2 id="build-blank-title">Nothing here yet</h2>
+        <h3>Build it with your AI</h3>
         <p>Paste this into your AI. What it builds appears here on its own.</p>
         {connected === false && (
           <p className="notice">
@@ -296,6 +453,18 @@ function Blank({
           multiline
           rows={message.includes("\n") ? 7 : 2}
         />
+        <h3>Or build it by hand</h3>
+        <p>
+          Write the code yourself, or bring files from your computer. You can do both, and still
+          hand it to your AI later.
+        </p>
+        <div className="build-blank-actions">
+          <button className="secondary-button" type="button" onClick={actions.onStart}>
+            Start with a first screen
+          </button>
+          <PickFiles label="Add files" onPick={actions.onPick} />
+          <PickFiles label="Add a folder" folder onPick={actions.onPick} />
+        </div>
       </section>
     </div>
   );
@@ -307,13 +476,16 @@ function Running({
   saves,
   connected,
   frame,
+  actions,
 }: {
   app: BuildApp;
   saves: boolean;
   connected: boolean | null;
   frame: number;
+  actions: Actions;
 }) {
-  if (app.shown === null) return <Blank app={app} saves={saves} connected={connected} />;
+  if (app.shown === null)
+    return <Blank app={app} saves={saves} connected={connected} actions={actions} />;
   if (app.address === null || app.stage === "offline")
     return (
       <div className="build-message">
@@ -416,6 +588,7 @@ export function WorkspaceContent({
   files = null,
   open = null,
   texts = {},
+  pending = NOTHING_PENDING,
   frame = 0,
   busy = false,
   notice = "",
@@ -432,6 +605,8 @@ export function WorkspaceContent({
   files?: WorkspaceFiles | null;
   open?: string | null;
   texts?: Texts;
+  /** Files added and removed by hand and not saved yet. */
+  pending?: Pending;
   /** Counts up each time the running app should be loaded again. */
   frame?: number;
   busy?: boolean;
@@ -582,6 +757,7 @@ export function WorkspaceContent({
             saves={view.making?.saves === true}
             connected={connected}
             frame={frame}
+            actions={actions}
           />
         </div>
         {codeOpen && (
@@ -593,6 +769,7 @@ export function WorkspaceContent({
                 files={files}
                 open={open}
                 texts={texts}
+                pending={pending}
                 busy={busy}
                 actions={actions}
               />
@@ -611,6 +788,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
   const [files, setFiles] = useState<WorkspaceFiles | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [texts, setTexts] = useState<Texts>({});
+  const [pending, setPending] = useState<Pending>(NOTHING_PENDING);
   const [frame, setFrame] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -623,7 +801,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
   const now = useRef({ version: null as number | null, unsaved: false, busy: false });
   now.current = {
     version: files?.version ?? null,
-    unsaved: changedPaths(texts).length > 0,
+    unsaved: unsavedCount(texts, pending) > 0,
     busy,
   };
 
@@ -656,6 +834,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
       const path = text.find((file) => file.path === wanted)?.path ?? text[0]?.path ?? null;
       setFiles(answer);
       setTexts(keep);
+      setPending(NOTHING_PENDING);
       setOpen(path);
       setNewer(null);
       setFrame((count) => count + 1);
@@ -716,7 +895,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
   }, [appId, open, showCurrent]);
 
   // Leaving with unsaved changes asks first.
-  const unsaved = changedPaths(texts).length > 0;
+  const unsaved = unsavedCount(texts, pending) > 0;
   useEffect(() => {
     if (!unsaved) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -764,29 +943,122 @@ export function WorkspaceView({ appId }: { appId: string }) {
   const actions: Actions = {
     onOpen: (path) => {
       setOpen(path);
+      if (path in pending.added) return;
       const file = files?.files.find((item) => item.path === path);
       if (file?.text && !(path in texts)) void read(path, files?.version ?? null);
     },
     onType: (text) => {
       if (open === null) return;
+      // A file not saved yet keeps its text with it; a published one beside what was published.
+      if (open in pending.added)
+        return setPending((before) => ({
+          ...before,
+          added: { ...before.added, [open]: { text, size: new TextEncoder().encode(text).length } },
+        }));
       setTexts((before) => ({ ...before, [open]: { ...before[open], now: text } }));
     },
-    onUndo: () =>
+    onUndo: () => {
+      setPending(NOTHING_PENDING);
       setTexts((before) =>
         Object.fromEntries(
           Object.entries(before).map(([path, text]) => [path, { ...text, now: text.saved }]),
         ),
-      ),
+      );
+      setOpen((was) => (was !== null && was in pending.added ? null : was));
+    },
+    onNewFile: (path) => {
+      setPending((before) => ({
+        added: { ...before.added, [path]: { text: "", size: 0 } },
+        removed: before.removed.filter((other) => other !== path),
+      }));
+      setOpen(path);
+      setCodeOpen(true);
+    },
+    onStart: () => {
+      const name =
+        load.kind === "loaded" && "me" in load.view ? workspaceApp(load.view, appId)?.name : "";
+      const page = starterPage(name || "My app");
+      setPending((before) =>
+        "index.html" in before.added
+          ? before
+          : {
+              ...before,
+              added: {
+                ...before.added,
+                "index.html": { text: page, size: new TextEncoder().encode(page).length },
+              },
+            },
+      );
+      setOpen("index.html");
+      setCodeOpen(true);
+    },
+    onPick: (picked) =>
+      void working(async () => {
+        const taken = [
+          ...(files?.files.map((file) => file.path) ?? []),
+          ...Object.keys(pending.added),
+        ];
+        const left: string[] = [];
+        const added: Pending["added"] = {};
+        for (const file of picked) {
+          const path = pathFor(file.name, file.webkitRelativePath);
+          const problem =
+            pathProblem(path, taken) ??
+            (file.size > MAX_ADDED_BYTES ? "It is larger than 512 KB." : null);
+          if (problem) left.push(`${file.name}: ${problem}`);
+          else added[path] = await readPicked(file, isTextPath(path));
+        }
+        const paths = Object.keys(added);
+        if (paths.length) {
+          setPending((before) => ({
+            added: { ...before.added, ...added },
+            removed: before.removed.filter((path) => !(path in added)),
+          }));
+          setOpen(
+            paths.find((path) => path === "index.html") ?? paths.find(isTextPath) ?? paths[0],
+          );
+          setCodeOpen(true);
+          setNotice(
+            `${paths.length === 1 ? "1 file is" : `${paths.length} files are`} ready to add. Choose Save as preview to keep ${paths.length === 1 ? "it" : "them"}.`,
+          );
+        }
+        if (left.length) setError(`Left out. ${left.join(" ")}`);
+      }, "Those files could not be read."),
+    onRemove: (path) => {
+      setPending((before) => {
+        const { [path]: dropped, ...added } = before.added;
+        // A file that was only ever added here is simply dropped; a published one is removed
+        // when the person saves.
+        const published = files?.files.some((file) => file.path === path) ?? false;
+        void dropped;
+        return {
+          added,
+          removed: published ? [...new Set([...before.removed, path])] : before.removed,
+        };
+      });
+      setOpen(null);
+    },
+    onKeep: (path) =>
+      setPending((before) => ({
+        ...before,
+        removed: before.removed.filter((other) => other !== path),
+      })),
     onSave: () =>
       void working(async () => {
-        if (!files || files.version === null) return;
-        const changes = changedPaths(texts).map((path) => ({ path, text: texts[path].now }));
+        const base = files?.version ?? 0;
         try {
-          const saved = await saveEdit(appId, files.version, changes);
+          const saved = await saveEdit(appId, base, saveBody(texts, pending));
           // What was typed is now what is saved; the new version's list replaces the old one.
-          const kept = Object.fromEntries(
-            Object.entries(texts).map(([path, text]) => [path, { saved: text.now, now: text.now }]),
-          );
+          const kept: Texts = Object.fromEntries([
+            ...Object.entries(texts)
+              .filter(([path]) => !pending.removed.includes(path) && !(path in pending.added))
+              .map(([path, text]) => [path, { saved: text.now, now: text.now }] as const),
+            ...Object.entries(pending.added).flatMap(([path, file]) =>
+              file.text === undefined
+                ? []
+                : [[path, { saved: file.text, now: file.text }] as const],
+            ),
+          ]);
           await showCurrent(open, kept);
           setLoad({ kind: "loaded", view: await loadView() });
           setNotice(
@@ -798,7 +1070,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
             const latest = await loadView().catch(() => null);
             const app =
               latest && !("needsEnrollment" in latest) ? workspaceApp(latest, appId) : null;
-            if (app?.shown != null && app.shown !== files.version) setNewer(app.shown);
+            if (app?.shown != null && app.shown !== base) setNewer(app.shown);
           }
           throw e;
         }
@@ -839,6 +1111,7 @@ export function WorkspaceView({ appId }: { appId: string }) {
       files={files}
       open={open}
       texts={texts}
+      pending={pending}
       frame={frame}
       busy={busy}
       notice={notice}
