@@ -1,6 +1,6 @@
 // What a skill looks like to its page and to a member's AI (docs/skills.md). Types only, so both
 // the server and the page can use them.
-import type { SkillGroup } from "./rules";
+import type { SkillGroup, SkillKind } from "./rules";
 
 export type SkillSummary = {
   id: string;
@@ -15,7 +15,7 @@ export type SkillListed = {
   path: string;
   group: SkillGroup;
   size: number;
-  kind: "text" | "picture";
+  kind: SkillKind;
 };
 
 /** A skill as an AI reads it. */

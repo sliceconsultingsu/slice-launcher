@@ -162,9 +162,9 @@ describe("sending a skill's files to a one-time upload address", () => {
     expect(
       await refused(JSON.stringify({ files: [] }), { "content-type": "application/json" }),
     ).toEqual([415, "Send a skill's files as form uploads, one part per file, named by its path."]);
-    expect(await refused(form({ "deck.pptx": file("x") }))).toEqual([
+    expect(await refused(form({ "deck.zip": file("x") }))).toEqual([
       400,
-      '"deck.pptx" is not a file type a skill can hold. Allowed: md, txt, csv, json, png, jpg, jpeg, gif, webp, svg.',
+      '"deck.zip" is not a file type a skill can hold. Allowed: md, txt, csv, json, png, jpg, jpeg, gif, webp, svg, pdf, pptx, potx, docx, xlsx.',
     ]);
     expect((await refused(form({ "references/a.md": file("x") })))[1]).toMatch(/needs a SKILL.md/);
     expect((await refused(form({ replaces: "soon", "SKILL.md": file(SKILL) })))[1]).toBe(

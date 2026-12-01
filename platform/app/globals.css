@@ -1950,6 +1950,22 @@ button.member-row:hover,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.skill-media-document {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--selected);
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.skill-document p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
 .skill-picture {
   margin: 0;
 }

@@ -46,6 +46,16 @@ export function groupFiles(
   })).filter((group) => group.id === "instructions" || group.files.length > 0);
 }
 
+/** How much a skill's Media holds, in words: "2 pictures and 1 document". */
+export function mediaNote(files: readonly SkillListed[]): string {
+  const count = (kind: SkillListed["kind"], one: string) => {
+    const found = files.filter((file) => file.kind === kind).length;
+    return found === 0 ? "" : `${found} ${one}${found === 1 ? "" : "s"}`;
+  };
+  const parts = [count("picture", "picture"), count("document", "document")].filter(Boolean);
+  return parts.length ? parts.join(" and ") : "No pictures or documents";
+}
+
 /** Whether the version being shown is a preview: one only the skill's owners and editors see. */
 const previewing = (page: SkillPage) =>
   page.previewVersion !== null && page.version === page.previewVersion;

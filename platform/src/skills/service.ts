@@ -321,8 +321,14 @@ export class Skills {
       const file = record?.files.find((item) => item.path === path);
       if (!file)
         throw new MembershipError(404, `"${path.slice(0, 80)}" is not a file in this skill.`);
-      const picture = skillType(path)?.kind === "picture" && file.type !== "image/svg+xml";
-      if (!picture) {
+      const kind = skillType(path)?.kind;
+      if (kind === "document")
+        // Kept and handed over, never read: an answer cannot carry one.
+        leftOut.push({
+          path,
+          why: "A document cannot be sent in an answer. Ask your person to open the skill's page, download it and attach it.",
+        });
+      else if (kind !== "picture" || file.type === "image/svg+xml") {
         text += file.size;
         if (text > MAX_READ_BYTES)
           throw new MembershipError(413, "That is too much to read at once. Ask for fewer files.");

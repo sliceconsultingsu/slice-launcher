@@ -5,7 +5,7 @@ import { megabytes } from "../member-apps/publish";
 import {
   ALLOWED_TYPES,
   MAX_INSTRUCTIONS,
-  MAX_PICTURE_BYTES,
+  MAX_FILE_BYTES,
   MAX_PUBLISH_BYTES,
   MAX_SKILL_FILES,
   MAX_TEXT_BYTES,
@@ -22,8 +22,8 @@ The person you are helping probably has never written one. Your job is to get wh
 ## What a skill is, and is not
 
 - Nothing in a skill runs, on Slice OS or anywhere else. It is text and pictures. There is no server code, no database and no tools of its own.
-- File types: ${ALLOWED_TYPES}. No scripts, slide files or PDFs yet. If the person has a template file, describe its layouts in words and add pictures of them.
-- Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_PICTURE_BYTES)} a picture, ${megabytes(MAX_VERSION_BYTES)} in all. The instructions can be up to ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)} in one slice_skill_publish; more goes through slice_skill_upload.
+- File types: ${ALLOWED_TYPES}. No scripts. A document, such as a slide template, is kept and handed over as it is: say in the instructions what it is for, and add pictures of its layouts, because an AI cannot look inside one the way it looks at a picture.
+- Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_FILE_BYTES)} a picture or document, ${megabytes(MAX_VERSION_BYTES)} in all. The instructions can be up to ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)} in one slice_skill_publish; more goes through slice_skill_upload.
 - A member can have ${SKILL_LIMIT} skills at a time.
 
 ## How to work with the person

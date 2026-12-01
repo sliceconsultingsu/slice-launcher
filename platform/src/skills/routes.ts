@@ -71,7 +71,8 @@ export async function fileRequest(
     return new Response(file.body, {
       headers: {
         ...AS_DATA,
-        "Content-Type": picture ? file.type : "text/plain; charset=utf-8",
+        // A picture and a document keep their own type; text is sent as plain characters.
+        "Content-Type": file.kind === "text" ? "text/plain; charset=utf-8" : file.type,
         "Content-Disposition": `${picture ? "inline" : "attachment"}; filename="${name}"`,
       },
     });

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { SkillListed, SkillPage } from "./contracts";
-import { groupFiles, labelOf, skillBrief, standing, standingBadge, useMessage } from "./page-model";
+import {
+  groupFiles,
+  labelOf,
+  mediaNote,
+  skillBrief,
+  standing,
+  standingBadge,
+  useMessage,
+} from "./page-model";
 import { groupOf, skillType } from "./rules";
 
 const f = (path: string): SkillListed => ({
@@ -86,5 +94,18 @@ describe("the messages for a member's AI", () => {
     expect(useMessage({ id: "slice-slides", name: "Slice slides" })).toBe(
       'Use the Slice skill "Slice slides" (skill ID: slice-slides) for this. Read it with slice_skill_read first.\n\nWhat I want to do:\n',
     );
+  });
+});
+
+describe("how much media a skill holds", () => {
+  it("is counted in pictures and documents", () => {
+    const note = (...paths: string[]) => mediaNote(paths.map(f));
+    expect(note("media/a.png")).toBe("1 picture");
+    expect(note("media/a.png", "media/b.svg", "notes.md")).toBe("2 pictures");
+    expect(note("media/deck.pptx")).toBe("1 document");
+    expect(note("media/a.png", "media/deck.pptx", "media/brand.pdf")).toBe(
+      "1 picture and 2 documents",
+    );
+    expect(note("SKILL.md")).toBe("No pictures or documents");
   });
 });

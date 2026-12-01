@@ -330,6 +330,48 @@ describe("reading a skill", () => {
   });
 });
 
+describe("a document in a skill", () => {
+  const DECK = Buffer.from("PK made-up deck").toString("base64");
+
+  it("is kept and listed, and is not sent in an answer", async () => {
+    const { skills } = await setup();
+    await skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), { path: "media/template.pptx", base64: DECK }],
+    });
+    expect((await skills.open(ana, id)).files[1]).toEqual({
+      path: "media/template.pptx",
+      group: "media",
+      size: 15,
+      kind: "document",
+    });
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx"] });
+    expect(read.contents).toEqual([]);
+    expect(read.pictures).toEqual([]);
+    expect(read.leftOut).toEqual([
+      {
+        path: "media/template.pptx",
+        why: expect.stringMatching(/^A document cannot be sent in an answer\./),
+      },
+    ]);
+    const file = await skills.file(ana, id, "media/template.pptx");
+    expect(file.kind).toBe("document");
+    expect(file.type).toBe(
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    );
+    expect(Buffer.from(file.body).toString()).toBe("PK made-up deck");
+  });
+
+  it("cannot be changed as text on the page", async () => {
+    const { skills } = await setup();
+    await skills.publish(ana, id, {
+      files: [md("SKILL.md", SKILL), { path: "media/template.pptx", base64: DECK }],
+    });
+    await expect(
+      skills.edit(ana, id, { base: 1, changes: [{ path: "media/template.pptx", text: "x" }] }),
+    ).rejects.toThrow('"media/template.pptx" is not a text file in this skill.');
+  });
+});
+
 describe("a change made by hand", () => {
   it("is saved as a preview and is not published over unread", async () => {
     const { skills } = await setup();

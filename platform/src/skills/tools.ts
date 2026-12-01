@@ -13,7 +13,7 @@ import { skillGuide } from "./guide";
 import {
   ALLOWED_TYPES,
   MAX_INSTRUCTIONS,
-  MAX_PICTURE_BYTES,
+  MAX_FILE_BYTES,
   MAX_PUBLISH_BYTES,
   MAX_SKILL_FILES,
   MAX_TEXT_BYTES,
@@ -49,8 +49,8 @@ A publish builds on what is there: send only the files you add or change in "fil
 What a skill is:
 - SKILL.md is required: three lines of front matter (---, "name:", "description:", ---), then the instructions, up to ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters. The skill's name (up to 80 characters) and one-line description (up to 200) come from there.
 - Put rules and background in references/, worked examples in examples/, pictures in media/, and name every file the instructions rely on.
-- Allowed file types: ${ALLOWED_TYPES}. Send text as "text" and pictures as "base64" (an SVG can be either). Nothing in a skill runs: no scripts, no server code.
-- Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_PICTURE_BYTES)} a picture, ${megabytes(MAX_VERSION_BYTES)} in all. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)}; send more with slice_skill_upload.
+- Allowed file types: ${ALLOWED_TYPES}. Send text as "text", and pictures and documents as "base64" (an SVG can be either). Nothing in a skill runs: no scripts, no server code.
+- Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_FILE_BYTES)} a picture or document, ${megabytes(MAX_VERSION_BYTES)} in all. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)}; send more with slice_skill_upload.
 
 Prefer "preview": true while the member is still deciding. A preview is shown only to the skill's owners and editors; everyone else, and their AI, keeps what is live until someone chooses Make it live on the skill's page. An editor can replace what is live, but only an owner can put a skill live while nothing is.
 

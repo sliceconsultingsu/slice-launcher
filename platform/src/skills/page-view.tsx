@@ -28,7 +28,14 @@ import {
   saveSkillEdit,
   SkillRequestError,
 } from "./page-client";
-import { groupFiles, skillBrief, standing, standingBadge, type LabelledFile } from "./page-model";
+import {
+  groupFiles,
+  skillBrief,
+  standing,
+  standingBadge,
+  type LabelledFile,
+  mediaNote,
+} from "./page-model";
 import { INSTRUCTIONS_PATH } from "./rules";
 
 /** How often the page asks whether the skill has a new version, while it is in view. */
@@ -70,26 +77,41 @@ function Message({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Every picture of the skill, each opening at full size. */
+/** A file's ending, for the tile of a document: "PPTX". */
+const endingOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toUpperCase();
+
+/**
+ * Every picture and document of the skill. A picture is shown and opens at full size; a document
+ * is a tile with its kind on it, because Slice OS never opens one.
+ */
 function MediaGrid({
   skillId,
   version,
-  pictures,
+  media,
   onSelect,
 }: {
   skillId: string;
   version: number;
-  pictures: readonly LabelledFile[];
+  media: readonly LabelledFile[];
   onSelect: (path: string) => void;
 }) {
   return (
     <ul className="skill-media">
-      {pictures.map((file) => (
+      {media.map((file) => (
         <li key={file.path}>
           <button type="button" onClick={() => onSelect(file.path)}>
-            {/* A picture a member uploaded: shown as an image and nothing else. */}
-            <img src={fileUrl(skillId, file.path, version)} alt={file.label} loading="lazy" />
-            <span>{file.label}</span>
+            {file.kind === "picture" ? (
+              // A picture a member uploaded: shown as an image and nothing else.
+              <img src={fileUrl(skillId, file.path, version)} alt={file.label} loading="lazy" />
+            ) : (
+              <span className="skill-media-document" aria-hidden="true">
+                {endingOf(file.path)}
+              </span>
+            )}
+            <span>
+              {file.label}
+              {file.kind === "document" && <span className="sr-only">, a document</span>}
+            </span>
           </button>
         </li>
       ))}
@@ -196,7 +218,8 @@ export function SkillContent({
   const canGoLive = runs && previewing && (page.canManage || page.liveVersion !== null);
   const groups = groupFiles(page.files);
   const all = groups.flatMap((group) => group.files);
-  const pictures = all.filter((file) => file.kind === "picture");
+  // What is looked at or handed over, not read: pictures and documents.
+  const media = all.filter((file) => file.kind !== "text");
   const file = all.find((item) => item.path === selected) ?? null;
   const more: AppCardMenuItem[] = [
     ...(page.liveVersion !== null
@@ -336,14 +359,11 @@ export function SkillContent({
             {selected === MEDIA || !file ? (
               <>
                 <h2 id="skill-file-title">Media</h2>
-                <p className="field-note">
-                  {pictures.length === 1 ? "1 picture" : `${pictures.length} pictures`}, as the
-                  instructions use them.
-                </p>
+                <p className="field-note">{mediaNote(media)}, as the instructions use them.</p>
                 <MediaGrid
                   skillId={skillId}
                   version={page.version}
-                  pictures={pictures}
+                  media={media}
                   onSelect={actions.onSelect}
                 />
               </>
@@ -372,6 +392,19 @@ export function SkillContent({
                   <figure className="skill-picture">
                     <img src={fileUrl(skillId, file.path, page.version)} alt={file.label} />
                   </figure>
+                ) : file.kind === "document" ? (
+                  <div className="skill-document">
+                    <p>
+                      A document is kept as it is. Slice OS does not open it, and an AI is handed it
+                      to work from.
+                    </p>
+                    <a
+                      className="secondary-button"
+                      href={fileUrl(skillId, file.path, page.version)}
+                    >
+                      Download
+                    </a>
+                  </div>
                 ) : editing ? (
                   <form
                     className="skill-editor"
@@ -408,13 +441,13 @@ export function SkillContent({
                       {/* Raw HTML is never rendered; react-markdown also strips unsafe link protocols. */}
                       <Markdown skipHtml>{page.instructions}</Markdown>
                     </article>
-                    {pictures.length > 0 && (
+                    {media.length > 0 && (
                       <>
                         <h3 className="skill-media-title">Media</h3>
                         <MediaGrid
                           skillId={skillId}
                           version={page.version}
-                          pictures={pictures}
+                          media={media}
                           onSelect={actions.onSelect}
                         />
                       </>

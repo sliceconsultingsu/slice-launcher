@@ -132,6 +132,24 @@ describe("a skill's page", () => {
     expect(shown(show(loaded()))).toEqual(["media/logo.svg", "media/title-slide.png"]);
   });
 
+  it("lists a document as a file to download, never as a picture", () => {
+    const withDeck = loaded({
+      files: [f("SKILL.md"), f("media/title-slide.png"), f("media/template.pptx", 3 * 1024 * 1024)],
+    });
+    const start = show(withDeck);
+    expect(start).toContain("Template");
+    expect(start).not.toMatch(/<img[^>]+template\.pptx/);
+    expect(show(withDeck, { selected: MEDIA })).toContain("1 picture and 1 document");
+    const chosen = show(withDeck, { selected: "media/template.pptx" });
+    expect(chosen).toContain("media/template.pptx · 3.0 MB");
+    expect(chosen).toContain(
+      'href="/api/skills/slice-slides/file?path=media%2Ftemplate.pptx&amp;v=4"',
+    );
+    expect(chosen).toContain(">Download<");
+    expect(chosen).not.toContain(">Edit<");
+    expect(chosen).not.toMatch(/<img[^>]+template\.pptx/);
+  });
+
   it("opens a text file for editing with what it holds", () => {
     const html = show(loaded(owner), {
       selected: "references/chart-rules.md",

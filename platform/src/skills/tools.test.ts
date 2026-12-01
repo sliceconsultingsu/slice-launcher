@@ -238,7 +238,7 @@ describe("the skill tools a member's AI gets", () => {
       said(
         await call("ana", "slice_skill_publish", {
           id,
-          files: [{ path: "deck.pptx", base64: "AAAA" }],
+          files: [{ path: "deck.zip", base64: "AAAA" }],
         }),
       ),
     ).toMatch(/is not a file type a skill can hold/);

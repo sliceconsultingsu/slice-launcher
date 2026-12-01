@@ -128,6 +128,22 @@ describe("the skill page's API", () => {
     expect(await response.text()).toBe(SKILL);
   });
 
+  it("answers a document as a download of its own type, never shown in the page", async () => {
+    const { skills, deps } = await setup();
+    await skills.publish(ana, id, {
+      files: [{ path: "media/template.pptx", base64: Buffer.from("PK deck").toString("base64") }],
+    });
+    const response = await fileRequest(file("media/template.pptx"), ana, id, deps);
+    expect(response.headers.get("content-type")).toBe(
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    );
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="template.pptx"',
+    );
+    expect(response.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(await response.text()).toBe("PK deck");
+  });
+
   it("refuses a file that is not there, and a request without a path", async () => {
     const { deps } = await setup();
     expect((await fileRequest(file("media/none.png"), max, id, deps)).status).toBe(404);
