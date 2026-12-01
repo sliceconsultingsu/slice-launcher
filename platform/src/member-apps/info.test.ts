@@ -88,6 +88,8 @@ describe("what the app's page in the launcher shows", () => {
     const { repository } = await setup();
     expect(await appInfo(who("ana"), repository, "notes")).toEqual({
       guide: "# Second guide",
+      // What the app is told about people in Slice's history: nothing, until a Slice admin says.
+      history: { details: null },
       versions: [
         { version: 2, at: expect.any(String), by: "Ana", byHand: false },
         { version: 1, at: expect.any(String), by: "Ana", byHand: false },

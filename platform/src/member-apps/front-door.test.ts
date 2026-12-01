@@ -1,5 +1,5 @@
 import { starter } from "../app-shape/starter";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { memoryFiles } from "../../tests/member-apps/memory-files";
 import { applyCommand, enroll } from "../membership/domain";
@@ -8,6 +8,9 @@ import { createSession, endSession } from "../membership/session";
 import { APP_COOKIE, issuePass, redeemPass, STATE_COOKIE } from "./app-sessions";
 import { APP_POLICY, createFrontDoor } from "./front-door";
 import { answerHistory } from "../history/history";
+import { historyForServer } from "../history/for-apps";
+import { memoryPhotos } from "../membership/photo";
+import { photoFile } from "../membership/photo-api";
 import { MemberApps } from "./service";
 
 let fixture: Awaited<ReturnType<typeof database>>;
@@ -1686,5 +1689,263 @@ describe("an app in the shape, at its own address", () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe("an app a Slice admin has said is told people's details", () => {
+  const KEY = "a".repeat(32);
+  /**
+   * The same people and apps, with a made-up history: Max is in it with a LinkedIn address and a
+   * phone number, and someone else with a phone number only. Max has a picture on Slice OS.
+   */
+  async function withHistory() {
+    const context = await setup();
+    const photos = memoryPhotos();
+    await photos.put(KEY, new Uint8Array([137, 80, 78, 71]), "image/png");
+    const state = await context.repository.load();
+    const max = { ...state.members.find((item) => item.id === "max-member")!, photo: KEY };
+    await fixture.db
+      .prepare("UPDATE members SET document = ? WHERE id = ?")
+      .bind(JSON.stringify(max), max.id)
+      .run();
+    await fixture.db.batch([
+      fixture.db.prepare(
+        "INSERT INTO history_loads(loaded_at, source, row_count) VALUES ('2026-12-01T12:00:00Z', 'made-up files', 4)",
+      ),
+      fixture.db.prepare(
+        "INSERT INTO history_people(id, name, name_key) VALUES ('h1', 'Max', 'max'), ('h2', 'Other Person', 'other person')",
+      ),
+      fixture.db.prepare(
+        "INSERT INTO history_details(person_id, recorded_in, activity_status, phone, linkedin, source_url) VALUES ('h1', '2026–27', 'Active', '555-0102', 'https://linkedin.example/max', 'https://drive.example/roster'), ('h2', '2026–27', NULL, '555-0103', NULL, 'https://drive.example/roster')",
+      ),
+    ]);
+    const door = (picture = true) =>
+      createFrontDoor({
+        db: fixture.db,
+        loadState: () => context.repository.load(),
+        version: (appId, version) => context.repository.version(appId, version),
+        files: context.files,
+        origin: launcher,
+        history: (ask, reader) => answerHistory(fixture.db, ask, reader),
+        ...(picture ? { picture: (key: string) => photoFile(key, { photos }) } : {}),
+      });
+    const get = async (name: string, path: string, sent: Sent = {}, through = door()) =>
+      through(
+        request("notes", path, { cookie: (await context.enter(name)).cookie, ...sent }),
+        "notes",
+      );
+    const grant = (details: string | null, actor = "owner") =>
+      context.save(`${actor}-sub`, { type: "memberapp.history", id: "notes", details });
+    const server = (member: string, path: string, search = "", app = "notes") =>
+      historyForServer(
+        { db: fixture.db, loadState: () => context.repository.load() },
+        { app, member },
+        path,
+        search,
+      );
+    return { ...context, door, get, grant, server };
+  }
+  afterEach(async () => {
+    await fixture.db.batch([
+      fixture.db.prepare("DELETE FROM history_details"),
+      fixture.db.prepare("DELETE FROM history_people"),
+      fixture.db.prepare("DELETE FROM history_loads"),
+    ]);
+  });
+  const access = (
+    save: (subject: string, command: unknown) => Promise<void>,
+    id: string,
+    deny: string[],
+  ) =>
+    save("owner-sub", {
+      type: "member.update",
+      id,
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny,
+      owner: false,
+    });
+
+  it("is told names only, and shown no picture, until a Slice admin says otherwise", async () => {
+    const { get, grant, server } = await withHistory();
+    const person = await (await get("ana", "/__slice/history/people/h1")).json();
+    expect(person).toMatchObject({ person: { id: "h1", name: "Max", memberId: "max-member" } });
+    expect(JSON.stringify(person)).not.toMatch(/details|picture|linkedin|555/);
+    expect((await get("ana", "/__slice/history/details")).status).toBe(403);
+    expect((await get("ana", "/__slice/pictures/max-member")).status).toBe(404);
+    const asked = await server("max-member", "/people/h1");
+    expect(asked.status).toBe(200);
+    expect(JSON.stringify(asked.body)).not.toMatch(/details|picture|linkedin|555/);
+    // The people who run the app cannot give it to themselves.
+    await expect(grant("all", "ana")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("tells a page what people offered and never the rest, whatever the app was granted", async () => {
+    const { get, grant } = await withHistory();
+    for (const level of ["offered", "all"]) {
+      await grant(level);
+      const person = (await (await get("max", "/__slice/history/people/h1")).json()) as {
+        person: Record<string, unknown>;
+        details: Record<string, unknown>[];
+      };
+      expect(person.person).toMatchObject({ picture: "/__slice/pictures/max-member" });
+      expect(person.details).toEqual([
+        expect.objectContaining({
+          recorded_in: "2026–27",
+          linkedin: "https://linkedin.example/max",
+        }),
+      ]);
+      const listed = await (await get("max", "/__slice/history/details")).json();
+      expect(
+        (listed as { details: { person_id: string }[] }).details.map((row) => row.person_id),
+      ).toEqual(["h1"]);
+      // Not even with a Slice admin using it.
+      for (const who of ["max", "owner"])
+        for (const path of ["/people/h1", "/details", "/people?q=max"])
+          expect(await (await get(who, `/__slice/history${path}`)).text()).not.toMatch(
+            /555-01|Active|activity_status|phone/,
+          );
+      expect((await get("owner", "/__slice/history/tables")).status).toBe(403);
+    }
+  });
+
+  it("shows a member's Slice OS picture at the app's own address, by their ID", async () => {
+    const { get, grant, door, save } = await withHistory();
+    await grant("offered");
+    const shown = await get("ana", "/__slice/pictures/max-member");
+    expect(shown.status).toBe(200);
+    expect(shown.headers.get("Content-Type")).toBe("image/png");
+    expect(shown.headers.get("Cache-Control")).toBe("private, max-age=3600");
+    expect(new Uint8Array(await shown.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]));
+    const head = await get("ana", "/__slice/pictures/max-member", { method: "HEAD" });
+    expect([head.status, (await head.arrayBuffer()).byteLength]).toEqual([200, 0]);
+    const posted = await get("ana", "/__slice/pictures/max-member", {
+      method: "POST",
+      headers: { Origin: "https://notes.slice.example" },
+    });
+    expect(posted.status).toBe(405);
+    // Nobody without a picture, nobody unknown, and never by the name a picture is stored under.
+    for (const path of ["sam-member", "nobody", KEY, ""])
+      expect((await get("ana", `/__slice/pictures/${path}`)).status).toBe(404);
+    // Where Slice OS keeps no pictures, an app is shown none.
+    expect((await get("ana", "/__slice/pictures/max-member", {}, door(false))).status).toBe(404);
+    // Like the history, only while the person using the app and everyone who runs it see the
+    // directory, and never the picture of someone suspended.
+    await access(save, "ana-member", ["members.read"]);
+    expect((await get("max", "/__slice/pictures/max-member")).status).toBe(404);
+    await access(save, "ana-member", []);
+    await save("owner-sub", {
+      type: "member.update",
+      id: "max-member",
+      status: "suspended",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    });
+    expect((await get("ana", "/__slice/pictures/max-member")).status).toBe(404);
+    await grant(null);
+    expect((await get("ana", "/__slice/pictures/max-member")).status).toBe(404);
+  });
+
+  it("tells the app's server code as much as was granted, for a member who may use the app", async () => {
+    const context = await withHistory();
+    const { grant, server, save } = context;
+    await grant("offered");
+    const some = await server("max-member", "/people/h1");
+    expect(JSON.stringify(some.body)).toMatch(/linkedin\.example/);
+    expect(JSON.stringify(some.body)).not.toMatch(/555-01|Active/);
+    await grant("all");
+    const all = (await server("max-member", "/details", "?in=2026%E2%80%9327")) as {
+      status: number;
+      body: { details: Record<string, unknown>[] };
+    };
+    expect(all.status).toBe(200);
+    expect(all.body.details).toEqual([
+      expect.objectContaining({ person_id: "h1", phone: "555-0102", activity_status: "Active" }),
+      expect.objectContaining({ person_id: "h2", phone: "555-0103" }),
+    ]);
+    expect((await server("ana-member", "/people/h1")).body).toMatchObject({
+      person: { picture: "/__slice/pictures/max-member" },
+    });
+    expect((await server("max-member", "/nowhere")).status).toBe(404);
+
+    const refused = {
+      status: 403,
+      body: { error: "This app cannot be told Slice's history for you." },
+    };
+    // Sam is an active member who is not on the app; nobody is "nobody"; "ledger" has no grant
+    // and Max is not on it; and what was passed on has to name an app and a member.
+    expect(await server("sam-member", "/people/h1")).toEqual(refused);
+    expect(await server("nobody", "/people/h1")).toEqual(refused);
+    expect(await server("max-member", "/people/h1", "", "ledger")).toEqual(refused);
+    expect(await server("max-member", "/people/h1", "", "nowhere")).toEqual(refused);
+    for (const said of [null, {}, { app: "notes" }, { app: 1, member: 2 }, "notes"])
+      expect(
+        await historyForServer(
+          { db: fixture.db, loadState: () => context.repository.load() },
+          said,
+          "/people/h1",
+          "",
+        ),
+      ).toEqual(refused);
+    // The same rule as a page: everyone who runs the app must be shown the directory.
+    await access(save, "ana-member", ["members.read"]);
+    expect(await server("max-member", "/people/h1")).toEqual(refused);
+    await access(save, "ana-member", []);
+    // Someone who has stopped being an active member is asked for by nobody.
+    await save("owner-sub", {
+      type: "member.update",
+      id: "max-member",
+      status: "suspended",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    });
+    expect(await server("max-member", "/people/h1")).toEqual(refused);
+    // An owner of the app reads through it like anyone else on it.
+    expect((await server("ana-member", "/details")).status).toBe(200);
+    await grant(null);
+    expect((await server("ana-member", "/details")).status).toBe(403);
+  });
+
+  it("tells the app's server code which app and which member it is answering", async () => {
+    const context = await withHistory();
+    const publisher = new MemberApps({
+      repository: context.repository,
+      files: context.files,
+      origin: launcher,
+      cloud: { ensureDatabase: async () => "db-notes", uploadServer: async () => {} },
+    });
+    await publisher.publish(
+      who("ana"),
+      "notes",
+      publishNotes({
+        files: [
+          { path: "index.html", text: page },
+          { path: "worker.js", text: "export default { fetch() { return new Response('hi') } }" },
+        ],
+      }),
+    );
+    const asked: unknown[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => context.repository.load(),
+      version: (appId, version) => context.repository.version(appId, version),
+      files: context.files,
+      origin: launcher,
+      server: (_script, asking) => {
+        asked.push(asking);
+        return { fetch: async () => Response.json({ ok: true }) };
+      },
+    });
+    const answer = await door(
+      request("notes", "/api/notes", { cookie: (await context.enter("max")).cookie }),
+      "notes",
+    );
+    expect(answer.status).toBe(200);
+    expect(asked).toEqual([{ app: "notes", member: "max-member" }]);
   });
 });

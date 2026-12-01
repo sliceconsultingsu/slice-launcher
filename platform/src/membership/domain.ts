@@ -439,7 +439,8 @@ export function applyCommand(
     command.type === "memberapp.live" ||
     command.type === "memberapp.preview" ||
     command.type === "memberapp.delete" ||
-    command.type === "memberapp.tools"
+    command.type === "memberapp.tools" ||
+    command.type === "memberapp.history"
   ) {
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
@@ -511,6 +512,14 @@ export function applyCommand(
           fail(409, "This app's tools changed. Reload and read them again.");
         made.toolsApproved = { digest: command.approve, by: actor.id, at: meta.now };
       }
+    } else if (command.type === "memberapp.history") {
+      // What the history says about people beyond their place in Slice is told to Slice's
+      // admins. An app's code is written by the people who run it, so whatever it is told they
+      // could keep: a Slice admin decides, app by app, and nobody else can.
+      if (!actor.owner) fail(403, "Only a Slice admin can say what an app is told about people.");
+      if (made.kind === "skill") fail(400, "A skill runs nothing, so it is told nothing.");
+      made.historyDetails =
+        command.details === null ? null : { level: command.details, by: actor.id, at: meta.now };
     } else {
       if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;

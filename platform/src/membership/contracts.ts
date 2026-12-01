@@ -212,6 +212,13 @@ export interface MemberApp {
    */
   toolsApproved?: { digest: string; by: string; at: string } | null;
   /**
+   * How much of what Slice's history says about a person beyond their place in Slice this app is
+   * told (docs/history.md), with which Slice admin said so and when. "offered" is what people
+   * gave so members could reach them, and their studies and work; "all" adds the rest, for the
+   * app's server code only. Missing or null: none, as for every app until an admin says otherwise.
+   */
+  historyDetails?: { level: "offered" | "all"; by: string; at: string } | null;
+  /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
@@ -709,6 +716,13 @@ export const commandSchema = z.discriminatedUnion("type", [
   // An owner's OK for a member app's tools to reach the people it is shared with. `approve` is
   // the fingerprint of the tools the owner read; null takes the OK back.
   z.strictObject({ type: z.literal("memberapp.tools"), id, approve: toolsDigest.nullable() }),
+  // A Slice admin's say on how much of people's details in Slice's history an app is told. null
+  // takes it back.
+  z.strictObject({
+    type: z.literal("memberapp.history"),
+    id,
+    details: z.enum(["offered", "all"]).nullable(),
+  }),
   // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
   // skill for someone else.
   z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),

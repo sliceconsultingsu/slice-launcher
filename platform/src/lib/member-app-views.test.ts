@@ -353,6 +353,30 @@ describe("a member app's page", () => {
       expect(asOwner).not.toContain("Stop offering these tools");
     });
 
+    it("tells the people who run an app what it is told about people, and lets only a Slice admin change it", () => {
+      const told = (details: "offered" | "all" | null): MemberAppInfo => ({
+        ...info,
+        history: { details },
+      });
+      const manager = shown(notes(), {}, told(null));
+      expect(manager).toContain("<h3>People&#x27;s details</h3>");
+      expect(manager).toContain("by name only");
+      expect(manager).toContain("Only a Slice admin can change this.");
+      expect(manager).not.toContain("What this app is told about people");
+      const asOwner = shown(notes(), owner, told("offered"));
+      expect(asOwner).toContain("Anyone using the app can be shown these.");
+      expect(asOwner).toContain("What this app is told about people");
+      expect(asOwner).toContain('<option value="offered" selected="">');
+      // Nothing changes until another choice is made.
+      expect(asOwner).toMatch(/<button class="secondary-button" type="button" disabled="">Save/);
+      expect(shown(notes(), owner, told("all"))).toContain("never to its pages");
+      // A skill, and someone who only opens the app, are shown nothing about it.
+      expect(shown(notes(), owner, info)).not.toContain("People&#x27;s details");
+      expect(shown(notes({}, null), { id: "max" }, told("all"))).not.toContain(
+        "People&#x27;s details",
+      );
+    });
+
     it("says once they are approved, and lets a Slice admin take that back", () => {
       const manager = shown(notes({}, summary(true)), {}, withTools(true));
       expect(manager).toContain("A Slice admin approved these tools.");

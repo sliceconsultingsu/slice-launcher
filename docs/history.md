@@ -8,18 +8,18 @@ Status: the tables, the three ways of reading them and the loader are built. The
 
 The tables are in `platform/migrations/0015_history.sql`, each with a comment on every column.
 
-| Table              | One row is                                                                                                        | Who is told              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `history_people`   | A name that appears anywhere in the records                                                                       | Members                  |
-| `history_roster`   | A person on one academic year's roster, with their project position and the semester they joined                  | Members                  |
-| `history_offices`  | A person holding an office in one semester                                                                        | Members                  |
-| `history_projects` | A client or project recorded for one semester                                                                     | Members                  |
-| `history_seats`    | A person on a client's team in one semester                                                                       | Members                  |
-| `history_alumni`   | A person recorded as graduated, or as likely to have                                                              | Members                  |
-| `history_notes`    | Written history: how Slice began, and what the records do not cover                                               | Members                  |
-| `history_details`  | What a roster or the alumni book says beyond a person's place in Slice: standing, studies, and ways to reach them | Slice's admins only      |
-| `history_tables`   | Tables copied from a roster as they stand, where their meaning is not worked out yet                              | Slice's admins only      |
-| `history_loads`    | Each time the tables were filled, and from what                                                                   | Members (the newest one) |
+| Table              | One row is                                                                                                        | Who is told                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `history_people`   | A name that appears anywhere in the records                                                                       | Members                                             |
+| `history_roster`   | A person on one academic year's roster, with their project position and the semester they joined                  | Members                                             |
+| `history_offices`  | A person holding an office in one semester                                                                        | Members                                             |
+| `history_projects` | A client or project recorded for one semester                                                                     | Members                                             |
+| `history_seats`    | A person on a client's team in one semester                                                                       | Members                                             |
+| `history_alumni`   | A person recorded as graduated, or as likely to have                                                              | Members                                             |
+| `history_notes`    | Written history: how Slice began, and what the records do not cover                                               | Members                                             |
+| `history_details`  | What a roster or the alumni book says beyond a person's place in Slice: standing, studies, and ways to reach them | Slice's admins, and an app a Slice admin has chosen |
+| `history_tables`   | Tables copied from a roster as they stand, where their meaning is not worked out yet                              | Slice's admins only                                 |
+| `history_loads`    | Each time the tables were filled, and from what                                                                   | Members (the newest one)                            |
 
 Three rules hold for every record.
 
@@ -49,10 +49,25 @@ Lists come 50 at a time. An answer says `more` when there is another page, asked
 **Who is told what.**
 
 - **A Slice OS page and an AI** are told the history when the person is an active member who is shown the member directory. A Slice admin is also told each person's `details` and the roster's own tables.
-- **A member app's page** is told the history under the same rule as [the firm's positions and teams](member-apps.md#what-an-app-can-be): only when the person using the app, and every owner and editor of that app, is shown the member directory. An app's code is written by the people who run it, so anything its page is told, they could keep. For the same reason an app is never told `details` or the roster's tables, even when a Slice admin is the one using it.
-- **An app's server code** cannot read the history. It reaches only the app's own database. An app that needs the history in its server code has to wait for that to be built.
+- **A member app's page** is told the history under the same rule as [the firm's positions and teams](member-apps.md#what-an-app-can-be): only when the person using the app, and every owner and editor of that app, is shown the member directory. An app's code is written by the people who run it, so anything its page is told, they could keep. For the same reason an app is told nothing from `details` and never the roster's tables, even when a Slice admin is the one using it, unless a Slice admin has chosen that app: see [people's details](#peoples-details-for-a-chosen-app).
+- **An app's server code** reads the history by asking `https://slice.internal/history/...`, with the same addresses and answers as a page. That is no real site: every call an app's code makes goes to the outbound Worker (`platform/outbound/index.js`), which passes this one to Slice OS with what Slice OS itself said about the request the code is answering: which app, and for which member. Slice OS works the rest out again: that the app exists, that the member is active and may open it, and the rule above. Every other call the code makes is still refused.
 
 **For a skill.** A skill is text, so it cannot query anything itself. Its instructions tell the AI reading it to call `slice_history`, and the skill carries only what the tool does not have.
+
+## People's details, for a chosen app
+
+What `history_details` holds is told to Slice's admins. A Slice admin can also say that one app is told it, on that app's page in Slice OS under **People's details**. Nobody else can, the people who run the app included, and no AI can. The choice is about the app, so it outlasts a new version, and it is recorded in the activity history with who made it.
+
+There are two levels, because what a page is told reaches the browser of the person using the app, whatever the page then shows.
+
+| Level       | What is added                                                                                                                                                                        | Who is told                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| **Offered** | What people gave so members could reach them, and their studies and work: alumni email, LinkedIn, grade, college, majors, minors, expected graduation, employer, job title, industry | The app's pages and its server code                |
+| **All**     | The rest: standing, birthday, school and personal email, phone, Instagram                                                                                                            | The app's server code only, never one of its pages |
+
+At either level a page reads `/__slice/history/details` (a page at a time, for one roster year or the alumni records with `?in=`), and each person's answer carries their `details`. With **All**, the app's server code decides who is shown the private fields, from the powers Slice OS tells it the person holds. Slice OS cannot check what an app does with what its server code was told: choose **All** only for an app whose owners you would trust with the roster itself.
+
+**Pictures.** An app that is told people's details is also shown the Slice OS picture of a person in the history who is tied to an account, at `/__slice/pictures/<member ID>` on the app's own address, which is the `picture` in that person's answer. It is asked for by member ID, so the app never learns the name a picture is stored under, and the answer is kept for an hour at most. Nothing is copied from anywhere else.
 
 ## Loading it
 
@@ -85,10 +100,11 @@ How a file's columns become rows is in the script, one block per file. A roster'
 - **The tie to an account is by name, so it is a convenience, not proof.** A member can change the name on their own account. An app must not give anyone a power because a record is tied to their account.
 - **Nobody is merged.** "Sam Example" and "Samuel Example" are two people until the source files agree on one spelling.
 - **It is not who is in Slice now.** Current members, positions and project teams are the membership records ([membership](membership.md)). The history repeats the current year as its sources wrote it, and the two can disagree.
-- **Apps' server code cannot read it**, as above.
 
 ## What has been checked
 
 `platform/src/history/history.test.ts` runs made-up files through the loader into a local database and reads every question back, including that nothing a member is told carries a detail and that a load replaces the one before. `front-door.test.ts` and `mcp.test.ts` cover who an app's page and an AI are told. `scripts/history-load.test.mjs` covers the file reading.
 
-Not checked by the tests: a load against the production database, and a real AI app calling `slice_history`.
+`front-door.test.ts` also covers a chosen app: that a page is never told a private field at either level, that pictures follow the same rule as the history, and each refusal an app's server code can meet. `scripts/outbound.test.mjs` covers the outbound Worker.
+
+Not checked by the tests: a real AI app calling `slice_history`, and an app's server code reading the history through the outbound Worker, which cannot run on a developer's computer.

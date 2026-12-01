@@ -1,10 +1,16 @@
 // Slice's Worker entry. vinext serves every page and API; the Slice OAuth provider sits in front
 // of it to serve AI sign-in (/mcp, /oauth/*, /.well-known/oauth-*), which accepts only
 // Slice-issued passes. Everything else reaches vinext unchanged.
+import { WorkerEntrypoint } from "cloudflare:workers";
 import vinext from "vinext/server/fetch-handler";
 import { createSliceWorker } from "../src/ai-connections/oauth";
 import { apps } from "../src/lib/apps";
-import { memberAppRequest, memberAppsService, skillsService } from "../src/member-apps/runtime";
+import {
+  memberAppRequest,
+  memberAppsService,
+  serverHistory,
+  skillsService,
+} from "../src/member-apps/runtime";
 import { Repository } from "../src/membership/repository";
 import { createMcpAdapter } from "../src/platform/mcp";
 import { answerHistory } from "../src/history/history";
@@ -34,3 +40,15 @@ export default createSliceWorker<CloudflareEnv>({
   // Passes are issued and renewed only for people who are active members at that moment.
   loadState: (env) => new Repository(env.MEMBERSHIP_DB).load(),
 });
+
+/**
+ * Slice's history for a member app's server code (docs/history.md). No address leads here: it
+ * is reached only through a service binding, and the one Worker bound to it is the outbound
+ * Worker that every call from an app's code goes to (platform/outbound). `asking` is what the
+ * launcher said when it handed the request to the app: which app, and for which member.
+ */
+export class AppHistory extends WorkerEntrypoint<CloudflareEnv> {
+  history(asking: unknown, path: string, search: string) {
+    return serverHistory(this.env, asking, path, search);
+  }
+}

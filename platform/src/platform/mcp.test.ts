@@ -271,8 +271,8 @@ it("offers Slice's history to someone who sees the member directory, and details
   await updateMember({ owner: true });
   await call({ about: "overview" });
   expect(asked).toEqual([
-    [{ about: "overview" }, false, 1],
-    [{ about: "overview" }, true, 1],
+    [{ about: "overview" }, "none", 1],
+    [{ about: "overview" }, "all", 1],
   ]);
   await updateMember({ owner: false });
   // A refusal is told in its own words: one from the records, one from the question, one from

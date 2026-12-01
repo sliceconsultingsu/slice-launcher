@@ -11,7 +11,7 @@ import {
   readHistory,
   termOf,
 } from "./history";
-import type { HistoryAsk } from "./history";
+import type { HistoryAsk, HistoryReader } from "./history";
 import { askedBy } from "./tool";
 
 // Everything here is made up. The files are shaped like the ones the loader reads
@@ -287,9 +287,11 @@ const members = [
   { id: "sam-2", name: "Sam Twin" },
   { id: "new-member", name: "Member" },
 ];
-const member = { members, details: false };
-const admin = { members, details: true };
-const ask = (question: HistoryAsk, reader = member) => readHistory(fixture.db, question, reader);
+const member = { members, details: "none" as const };
+const offered = { members, details: "offered" as const };
+const admin = { members, details: "all" as const };
+const ask = (question: HistoryAsk, reader: HistoryReader = member) =>
+  readHistory(fixture.db, question, reader);
 
 beforeAll(async () => {
   empty = await database();
@@ -622,6 +624,90 @@ describe("reading Slice's history", () => {
   });
 });
 
+describe("what a reader is told about people beyond their place in Slice", () => {
+  const idOf = async (q: string) =>
+    ((await ask({ about: "people", q })) as { people: { id: string }[] }).people[0].id;
+
+  it("tells a reader at 'offered' studies, work and what people gave to be reached by", async () => {
+    const riley = (await ask({ about: "person", id: await idOf("riley") }, offered)) as {
+      details: Record<string, unknown>[];
+    };
+    expect(riley.details).toEqual([
+      expect.objectContaining({
+        recorded_in: "Alumni records",
+        alumni_email: "riley@example.test",
+        linkedin: "https://linkedin.example/riley",
+        company: "Example Co",
+        job_title: "Analyst",
+        industry: "Finance",
+        source_url: "https://drive.example/alumni",
+      }),
+    ]);
+    // Standing, a phone number and a school address are not among them, by column or by value.
+    const ana = (await ask({ about: "person", id: await idOf("ana example") }, offered)) as {
+      details: Record<string, unknown>[];
+    };
+    expect(ana.details).toEqual([
+      expect.objectContaining({ recorded_in: "2024–25", grade: "Junior" }),
+      expect.objectContaining({ recorded_in: "2025–26", linkedin: "https://linkedin.example/ana" }),
+    ]);
+    for (const row of ana.details)
+      for (const column of ["activity_status", "phone", "school_email", "birthday"])
+        expect(row).not.toHaveProperty(column);
+    expect(JSON.stringify(ana)).not.toMatch(/555-01|ana@example\.test|Active/);
+    // A roster entry that says only what is private has nothing to tell at this level.
+    const jose = (await ask({ about: "person", id: await idOf("nunez") }, offered)) as {
+      details: unknown[];
+    };
+    expect(jose.details).toEqual([]);
+    expect(
+      ((await ask({ about: "person", id: await idOf("nunez") }, admin)) as { details: unknown[] })
+        .details,
+    ).toHaveLength(1);
+  });
+
+  it("lists everyone's details a page at a time, for one source or all, to a reader who is told them", async () => {
+    await expect(ask({ about: "details" })).rejects.toMatchObject({ status: 403 });
+    const book = (await ask({ about: "details", recordedIn: " Alumni records " }, offered)) as {
+      page: number;
+      more: boolean;
+      details: Record<string, unknown>[];
+    };
+    expect([book.page, book.more]).toEqual([1, false]);
+    expect(book.details.map((row) => row.company).sort()).toEqual(["Example Co", "Other Co"]);
+    expect(book.details[0]).not.toHaveProperty("phone");
+    const everything = (await ask({ about: "details" }, admin)) as typeof book;
+    expect(everything.more).toBe(true);
+    expect(everything.details).toHaveLength(HISTORY_PAGE);
+    expect(everything.details[0]).toHaveProperty("phone");
+    const last = (await ask({ about: "details", page: 2 }, admin)) as typeof book;
+    expect(last.more).toBe(false);
+    // At "offered" the many roster entries that say only a person's standing are left out.
+    const some = (await ask({ about: "details", recordedIn: "2025–26" }, offered)) as typeof book;
+    expect(some.details.map((row) => row.linkedin)).toEqual(["https://linkedin.example/ana"]);
+    await expect(ask({ about: "tables" }, offered)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("gives the address of a person's picture when the reader may be shown it", async () => {
+    const pictured = {
+      members: [{ id: "ana-member", name: "Ana Example", picture: "/pictures/ana-member" }],
+      details: "none" as const,
+    };
+    const listed = (await ask({ about: "people", q: "ana example" }, pictured)) as {
+      people: Record<string, unknown>[];
+    };
+    expect(listed.people[0]).toMatchObject({
+      memberId: "ana-member",
+      picture: "/pictures/ana-member",
+    });
+    const one = await ask({ about: "person", id: await idOf("ana example") }, pictured);
+    expect(one.person).toMatchObject({ picture: "/pictures/ana-member" });
+    expect(
+      (await ask({ about: "person", id: await idOf("ana example") })).person,
+    ).not.toHaveProperty("picture");
+  });
+});
+
 describe("asking", () => {
   it("reads a question from an address", () => {
     const at = (path: string, query = "") => askedAt(path, new URLSearchParams(query));
@@ -635,6 +721,12 @@ describe("asking", () => {
     expect(at("/clients", "q=example")).toEqual({ about: "client", q: "example" });
     expect(at("/clients")).toEqual({ about: "client", q: "" });
     expect(at("/alumni", "page=3")).toEqual({ about: "alumni", page: 3 });
+    expect(at("/details", "in=Alumni%20records&page=2")).toEqual({
+      about: "details",
+      recordedIn: "Alumni records",
+      page: 2,
+    });
+    expect(at("/details")).toEqual({ about: "details", recordedIn: "", page: undefined });
     expect(at("/notes")).toEqual({ about: "notes" });
     expect(at("/tables")).toEqual({ about: "tables" });
     for (const path of ["/terms", "/people/a/b", "/notes/x", "/other", "/alumni/x"])
@@ -656,6 +748,11 @@ describe("asking", () => {
     expect(askedBy({ about: "client", q: "example" })).toEqual({ about: "client", q: "example" });
     expect(askedBy({ about: "alumni", page: 2 })).toEqual({ about: "alumni", page: 2 });
     expect(askedBy({ about: "tables" })).toEqual({ about: "tables" });
+    expect(askedBy({ about: "details", recordedIn: "2026–27", page: 2 })).toEqual({
+      about: "details",
+      recordedIn: "2026–27",
+      page: 2,
+    });
     expect(() => askedBy({ about: "person" })).toThrow('"person" needs "id".');
     expect(() => askedBy({ about: "term", semester: " " })).toThrow('"term" needs "semester".');
     expect(() => askedBy({ about: "client" })).toThrow('"client" needs "q".');
@@ -683,6 +780,19 @@ describe("asking", () => {
       ]),
     ).toEqual([
       { id: "a", name: "Ana" },
+      { id: "c", name: "Sam" },
+    ]);
+    // A picture's address comes from the caller, who knows where this reader may load it from.
+    expect(
+      currentMembers(
+        [
+          { id: "a", name: "Ana", status: "active", photo: "key-a" },
+          { id: "c", name: "Sam", status: "invited", photo: null },
+        ],
+        (person) => (person.photo ? `/pictures/${person.id}` : null),
+      ),
+    ).toEqual([
+      { id: "a", name: "Ana", picture: "/pictures/a" },
       { id: "c", name: "Sam" },
     ]);
     expect(nameKey("  José  Núñez-Example, Jr. ")).toBe("jose nunez example jr");
