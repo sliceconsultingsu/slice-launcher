@@ -250,7 +250,7 @@ export class Repository {
       values.push(options.before.at, options.before.at, options.before.position);
     }
     if (!options.includeProfileEdits)
-      where.push("json_extract(document, '$.action') != 'profile.update'");
+      where.push("json_extract(document, '$.action') NOT IN ('profile.update', 'profile.photo')");
     const result = await this.db
       .prepare(
         `SELECT rowid AS position, at, document FROM access_audit${

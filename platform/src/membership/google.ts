@@ -2,8 +2,16 @@
 // person is and starts a session; membership and permissions are still checked on every request.
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { SignedInIdentity } from "./contracts";
-import { claimsByEmail, migrateLegacyIdentity, setPhoto } from "./domain";
-import { carryPhoto, googlePhoto, PHOTO_COOKIE } from "./photo";
+import { claimsByEmail, migrateLegacyIdentity, photoUndecided, setPhoto } from "./domain";
+import {
+  carryPhoto,
+  copyGooglePhoto,
+  discardPhoto,
+  googlePhoto,
+  kvPhotos,
+  PHOTO_COOKIE,
+  type PhotoStore,
+} from "./photo";
 import { Repository } from "./repository";
 import { cookie, createSession, readCookie, secret } from "./session";
 
@@ -23,8 +31,16 @@ export type GoogleEnv = {
   LEGACY_ACCESS_ISSUER: string;
   AUTH_LIMITER: RateLimit;
   MEMBERSHIP_DB: D1Database;
+  /** Where people's pictures are kept. Without it, sign-in keeps no picture. */
+  APP_FILES?: KVNamespace;
 };
-type Deps = { fetch?: typeof fetch; keys?: JWTVerifyGetKey };
+type Deps = {
+  fetch?: typeof fetch;
+  keys?: JWTVerifyGetKey;
+  /** In place of the store in APP_FILES, and of the fetch that reads a picture from Google. */
+  photos?: PhotoStore;
+  fetchPhoto?: typeof fetch;
+};
 type Failure = "state" | "google" | "unverified" | "email" | "rate" | "unavailable";
 
 /**
@@ -134,7 +150,7 @@ export async function googleStart(request: Request, env: GoogleEnv): Promise<Res
  * Finishes Google sign-in: checks state, exchanges the code with PKCE, verifies the ID token
  * (signature, issuer, audience, expiry, nonce), requires a verified email, refuses email-based
  * claims on addresses Google does not manage, moves a member off their old Access identity if
- * needed, keeps the address of the account's picture, and starts a session.
+ * needed, gives someone with no picture the one on the account, and starts a session.
  */
 export async function googleCallback(
   request: Request,
@@ -206,6 +222,8 @@ export async function googleCallback(
     migration?.state ?? state0,
     identity.subject,
     googlePhoto(claims.picture),
+    deps.photos ?? (env.APP_FILES ? kvPhotos(env.APP_FILES) : null),
+    deps.fetchPhoto,
   );
   record("succeeded", {
     subject: identity.subject,
@@ -221,29 +239,35 @@ export async function googleCallback(
 }
 
 /**
- * Keeps the address of the picture on the Google account that just signed in, and returns the
- * cookie to send. A member has it put on their record, so a picture changed at Google shows after
- * their next sign-in. Someone with no record yet (new, or invited and not yet joined) has it held
- * in a cookie until they ask to join. Sign-in never fails over a picture: if it cannot be saved,
- * the person keeps the one they had.
+ * Gives the person the picture on the Google account that just signed in, the first time only,
+ * and returns the cookie to send. A member with no picture, who has never chosen one or taken
+ * one off, has a copy of it stored and put on their record; after that sign-in leaves their
+ * picture alone. Someone with no record yet (new, or invited and not yet joined) has the
+ * picture's address held in a cookie until they ask to join. Sign-in never fails over a picture.
  */
 async function keepPhoto(
   repository: Repository,
   state: Awaited<ReturnType<Repository["load"]>>,
   subject: string,
-  photo: string | null,
+  address: string | null,
+  photos: PhotoStore | null,
+  fetcher: typeof fetch | undefined,
 ): Promise<string> {
   const clear = cookie(PHOTO_COOKIE, "", 0);
-  if (!photo) return clear;
-  if (!state.members.some((m) => m.subject === subject))
-    return cookie(PHOTO_COOKIE, carryPhoto(photo), PHOTO_SECONDS);
-  const change = setPhoto(state, subject, photo, {
-    id: crypto.randomUUID(),
-    now: new Date().toISOString(),
-  });
-  if (!change) return clear;
+  if (!address) return clear;
+  const member = state.members.find((m) => m.subject === subject);
+  if (!member) return cookie(PHOTO_COOKIE, carryPhoto(address), PHOTO_SECONDS);
+  if (!photos || !photoUndecided(member)) return clear;
+  let key: string | null = null;
   try {
-    await repository.commit(state, change);
+    key = await copyGooglePhoto(address, photos, fetcher);
+    const change =
+      key &&
+      setPhoto(state, subject, key, { id: crypto.randomUUID(), now: new Date().toISOString() });
+    if (change) {
+      await repository.commit(state, change);
+      key = null;
+    }
   } catch (error) {
     console.error(
       JSON.stringify({
@@ -252,5 +276,7 @@ async function keepPhoto(
       }),
     );
   }
+  // A copy that did not reach the record is not left behind.
+  await discardPhoto(photos, key);
   return clear;
 }

@@ -1,6 +1,5 @@
 // Browser security headers for every response the Worker produces. Static files are served by
 // Cloudflare before the Worker runs; their headers live in public/_headers.
-import { PHOTO_HOSTS } from "../membership/photo";
 
 /**
  * The policy for Slice's own pages. The page framework writes page data into inline scripts, so
@@ -15,8 +14,7 @@ export const pagePolicy = (frames: string | null = null) =>
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    // People's pictures are loaded from Google, where their accounts keep them.
-    `img-src 'self' data: ${PHOTO_HOSTS.map((host) => `https://${host}`).join(" ")}`,
+    "img-src 'self' data:",
     ...(frames ? [`frame-src ${frames}`] : []),
     "object-src 'none'",
     "base-uri 'self'",

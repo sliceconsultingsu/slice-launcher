@@ -12,6 +12,7 @@ import type {
 import { MOST_ICONS, OwnedBy, OwnerChips } from "./owner-chips";
 import { inCardOrder, initial, ownersOf, profileUrl } from "./owners";
 import { profileFor } from "./profile";
+import { PhotoPicker } from "./photo-picker";
 import { ProfileContent, type ProfileLoad } from "./profile-view";
 
 // People as other people see them. Everyone here is invented.
@@ -512,16 +513,16 @@ describe("the profile page", () => {
   });
 });
 
-// A person's picture is the one on their Google account. The address here is invented.
+// A person's picture is answered from Slice OS's own address. The one here is invented.
 describe("a person's picture", () => {
-  const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const picture = "/api/photos/0123456789abcdef0123456789abcdef";
   const pictured: AppOwner = { ...ana, photo: picture };
 
-  it("is drawn in an owner's icon at twice its size, and tells Google nothing about the page", () => {
+  it("is drawn in an owner's icon in place of their letter", () => {
     const chips = html(createElement(OwnerChips, { owners: [pictured, max], app: "Notes" }));
     expect(chips).toContain(
       '<span class="owner-avatar" aria-hidden="true">' +
-        '<img src="https://lh3.googleusercontent.com/a/ACg8ocInvented=s64-c" alt="" width="32" height="32" decoding="async" referrerPolicy="no-referrer"/></span>',
+        `<img src="${picture}" alt="" width="32" height="32" decoding="async"/></span>`,
     );
     // Someone with no picture keeps their letter.
     expect(chips).toContain('<span class="owner-avatar" aria-hidden="true">M</span>');
@@ -559,12 +560,28 @@ describe("a person's picture", () => {
     expect(profileFor(view({ me: record({ photo: picture }) }), "me")?.photo).toBe(picture);
     expect(profileFor(view(), "max")).not.toHaveProperty("photo");
 
-    const shown = loaded(directory, "ana");
-    expect(shown).toContain(
-      '<span class="profile-avatar" aria-hidden="true"><img src="https://lh3.googleusercontent.com/a/ACg8ocInvented=s128-c"',
+    expect(loaded(directory, "ana")).toContain(
+      `<span class="profile-avatar" aria-hidden="true"><img src="${picture}"`,
     );
     expect(loaded(view(), "max")).toContain(
       '<span class="profile-avatar" aria-hidden="true">M</span>',
     );
+  });
+});
+
+describe("choosing a picture on My profile", () => {
+  const picker = (hasPhoto: boolean) =>
+    html(createElement(PhotoPicker, { hasPhoto, onChanged: () => {} }));
+
+  it("offers to add one, or to change or remove the one there is", () => {
+    expect(picker(false)).toContain(">Add a picture</button>");
+    expect(picker(false)).not.toContain(">Remove</button>");
+    expect(picker(true)).toContain(">Change picture</button>");
+    expect(picker(true)).toContain(">Remove</button>");
+  });
+
+  it("takes a JPEG, PNG or WebP, and says who sees it", () => {
+    expect(picker(true)).toContain('accept="image/jpeg,image/png,image/webp"');
+    expect(picker(true)).toContain("the people who can see your name");
   });
 });

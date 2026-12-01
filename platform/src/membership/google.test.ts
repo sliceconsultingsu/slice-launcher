@@ -4,7 +4,8 @@ import { database, migrate } from "../../tests/database";
 import { googleCallback, googleStart, safeNext, type GoogleEnv } from "./google";
 import { sessionIdentity, SESSION_COOKIE } from "./session";
 import { Repository } from "./repository";
-import { enroll } from "./domain";
+import { choosePhoto, enroll } from "./domain";
+import { memoryPhotos, type PhotoStore } from "./photo";
 import type { Member } from "./contracts";
 
 const origin = "https://slice.example";
@@ -59,7 +60,10 @@ async function idToken(claims: Record<string, unknown>) {
 }
 
 /** Runs start, then the callback with Google's token response built from `claims`. */
-async function signIn(claims: Record<string, unknown> = {}, options: { next?: string } = {}) {
+async function signIn(
+  claims: Record<string, unknown> = {},
+  options: { next?: string; photos?: PhotoStore; fetchPhoto?: typeof fetch } = {},
+) {
   const start = await googleStart(
     new Request(
       `${origin}/api/auth/google/start${options.next ? `?next=${encodeURIComponent(options.next)}` : ""}`,
@@ -78,6 +82,8 @@ async function signIn(claims: Record<string, unknown> = {}, options: { next?: st
     env(),
     {
       keys,
+      photos: options.photos,
+      fetchPhoto: options.fetchPhoto,
       fetch: async (_input, init) => {
         exchanged.push(new URLSearchParams(String(init?.body)));
         return Response.json({ id_token: await idToken({ nonce, ...claims }) });
@@ -312,83 +318,171 @@ describe("Google sign-in", () => {
     expect((await repo.load()).members[0].subject).toBe(`${legacyIssuer}|access-uuid`);
   });
 
-  // The picture on the Google account is the person's picture in Slice OS. Sign-in keeps its
-  // address: on the member's record, or in a cookie until someone new or invited joins.
+  // The first time someone signs in, the picture on their Google account becomes their picture
+  // in Slice OS: a copy is stored and named on their record. After that it is theirs to change,
+  // and sign-in leaves it alone.
   const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
   const photoCookie = (response: Response) =>
     response.headers.getSetCookie().find((c) => c.startsWith("__Host-slice_photo="));
+  /** A stand-in for Google's picture host, and where the copies go. */
+  function google(answer: () => Response | Promise<Response> = () => new Response(jpeg)) {
+    const asked: string[] = [];
+    const photos = memoryPhotos();
+    const fetchPhoto = (async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return answer();
+    }) as typeof fetch;
+    return { asked, photos, fetchPhoto };
+  }
+  const googleSubject = "https://accounts.google.com|google-sub-1";
 
-  it("holds a new person's Google picture in a cookie until they ask to join", async () => {
+  it("holds a new person's Google picture address in a cookie until they ask to join", async () => {
     const repo = new Repository(fixture.db as unknown as D1Database);
-    const { response } = await signIn({ picture });
+    const { asked, photos, fetchPhoto } = google();
+    const { response } = await signIn({ picture }, { photos, fetchPhoto });
     expect(photoCookie(response)).toBe(
       `__Host-slice_photo=${encodeURIComponent(picture)}; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax; Path=/`,
     );
+    // Nothing is fetched or stored for someone who has no record yet.
+    expect(asked).toEqual([]);
+    expect(photos.keys()).toEqual([]);
     expect((await repo.load()).members).toEqual([]);
   });
 
   it("holds an invited person's picture the same way, and leaves the invitation as it was", async () => {
     const repo = await seed(null, "ana@g.syr.edu");
     const before = await repo.load();
-    const { response } = await signIn({ picture });
+    const { photos, fetchPhoto } = google();
+    const { response } = await signIn({ picture }, { photos, fetchPhoto });
     expect(photoCookie(response)).toContain(encodeURIComponent(picture));
     expect(await repo.load()).toEqual(before);
   });
 
-  it("puts a member's Google picture on their record, and follows it when it changes", async () => {
-    const repo = await seed("https://accounts.google.com|google-sub-1", "ana@g.syr.edu", "active");
-    const first = await signIn({ picture });
-    expect((await repo.load()).members[0].photo).toBe(picture);
+  it("stores a copy of a member's Google picture the first time, and never again", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const { asked, photos, fetchPhoto } = google();
+    const first = await signIn({ picture }, { photos, fetchPhoto });
+    // Asked of Google at the size Slice OS keeps.
+    expect(asked).toEqual(["https://lh3.googleusercontent.com/a/ACg8ocInvented=s256-c"]);
+    const [key] = photos.keys();
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    expect(new Uint8Array((await photos.get(key))!.body)).toEqual(jpeg);
+    expect((await photos.get(key))!.type).toBe("image/jpeg");
+    expect((await repo.load()).members[0].photo).toBe(key);
     expect((await repo.history())[0]).toMatchObject({
       action: "member.photo",
       actorId: "m-ana@g.syr.edu",
       before: { photo: null },
-      after: { photo: picture },
+      after: { photo: key },
     });
     // Nothing is left in the browser once it is on the record.
     expect(photoCookie(first.response)).toMatch(/^__Host-slice_photo=; Max-Age=0;/);
 
-    // Signing in again with the same picture writes nothing.
+    // A later sign-in changes nothing, even with another picture at Google.
     const history = await repo.history();
-    await signIn({ picture });
+    await signIn(
+      { picture: "https://lh3.googleusercontent.com/a/ACg8ocChanged=s96-c" },
+      { photos, fetchPhoto },
+    );
+    expect(asked).toHaveLength(1);
+    expect(photos.keys()).toEqual([key]);
+    expect((await repo.load()).members[0].photo).toBe(key);
     expect(await repo.history()).toEqual(history);
+  });
 
-    const changed = "https://lh3.googleusercontent.com/a/ACg8ocChanged=s96-c";
-    await signIn({ picture: changed });
-    expect((await repo.load()).members[0].photo).toBe(changed);
-    expect((await repo.history())[0]).toMatchObject({
-      before: { photo: picture },
-      after: { photo: changed },
+  it("leaves alone someone who chose their own picture, or chose to have none", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const { asked, photos, fetchPhoto } = google();
+    for (const chosen of ["0123456789abcdef0123456789abcdef", null]) {
+      const state = await repo.load();
+      await repo.commit(
+        state,
+        choosePhoto(state, googleSubject, chosen, {
+          id: crypto.randomUUID(),
+          now: new Date().toISOString(),
+        }),
+      );
+      await signIn({ picture }, { photos, fetchPhoto });
+      expect((await repo.load()).members[0].photo).toBe(chosen);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("replaces the Google address an earlier release kept with a stored copy", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const state = await repo.load();
+    const next = structuredClone(state);
+    next.members[0].photo = picture;
+    next.revision += 1;
+    await repo.commit(state, {
+      state: next,
+      audit: {
+        id: crypto.randomUUID(),
+        at: "2026-11-30T00:00:00.000Z",
+        actorId: "system",
+        action: "member.photo",
+        targetId: next.members[0].id,
+        before: null,
+        after: null,
+      },
     });
+    const { photos, fetchPhoto } = google();
+    await signIn({ picture }, { photos, fetchPhoto });
+    expect((await repo.load()).members[0].photo).toBe(photos.keys()[0]);
   });
 
   it("gives a member moved off their old Access identity their picture in the same sign-in", async () => {
     const repo = await seed(`${legacyIssuer}|access-uuid`, "ana@g.syr.edu", "active");
-    await signIn({ picture });
+    const { photos, fetchPhoto } = google();
+    await signIn({ picture }, { photos, fetchPhoto });
     const [member] = (await repo.load()).members;
-    expect(member.subject).toBe("https://accounts.google.com|google-sub-1");
-    expect(member.photo).toBe(picture);
+    expect(member.subject).toBe(googleSubject);
+    expect(member.photo).toBe(photos.keys()[0]);
   });
 
   it("keeps no picture that is not on Google's picture hosts, or none at all", async () => {
-    const repo = await seed("https://accounts.google.com|google-sub-1", "ana@g.syr.edu", "active");
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const { asked, photos, fetchPhoto } = google();
     for (const claim of ["https://evil.example/picture.png", "javascript:alert(1)", 7, undefined]) {
-      const { response } = await signIn({ picture: claim });
+      const { response } = await signIn({ picture: claim }, { photos, fetchPhoto });
       expect(sessionCookie(response)).toBeDefined();
       expect(photoCookie(response)).toMatch(/^__Host-slice_photo=; Max-Age=0;/);
     }
+    expect(asked).toEqual([]);
     expect((await repo.load()).members[0].photo).toBeUndefined();
   });
 
-  it("a later sign-in without a picture leaves the one already kept", async () => {
-    const repo = await seed("https://accounts.google.com|google-sub-1", "ana@g.syr.edu", "active");
-    await signIn({ picture });
-    await signIn({});
-    expect((await repo.load()).members[0].photo).toBe(picture);
+  it("signs the member in without a picture when Google's answer is not one, and tries again next time", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const answers: (() => Response | Promise<Response>)[] = [
+      () => new Response("gone", { status: 404 }),
+      () => new Response("<svg xmlns='http://www.w3.org/2000/svg'/>"),
+      () => new Response(new Uint8Array(600 * 1024).fill(0xff)),
+      () => Promise.reject(new Error("network")),
+    ];
+    for (const answer of answers) {
+      const { photos, fetchPhoto } = google(answer);
+      const { response } = await signIn({ picture }, { photos, fetchPhoto });
+      expect(sessionCookie(response)).toBeDefined();
+      expect(photos.keys()).toEqual([]);
+      expect((await repo.load()).members[0].photo).toBeUndefined();
+    }
+    const { photos, fetchPhoto } = google();
+    await signIn({ picture }, { photos, fetchPhoto });
+    expect((await repo.load()).members[0].photo).toBe(photos.keys()[0]);
   });
 
-  it("still signs the member in when their picture cannot be saved", async () => {
-    const repo = await seed("https://accounts.google.com|google-sub-1", "ana@g.syr.edu", "active");
+  it("keeps no picture where there is nowhere to store one", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const { response } = await signIn({ picture });
+    expect(sessionCookie(response)).toBeDefined();
+    expect((await repo.load()).members[0].photo).toBeUndefined();
+  });
+
+  it("still signs the member in when their picture cannot be saved, and keeps no stray copy", async () => {
+    const repo = await seed(googleSubject, "ana@g.syr.edu", "active");
+    const { photos, fetchPhoto } = google();
     const commit = vi
       .spyOn(Repository.prototype, "commit")
       .mockRejectedValueOnce(new Error("D1_ERROR: storage is unavailable"));
@@ -397,10 +491,11 @@ describe("Google sign-in", () => {
       errors.push(String(line));
     });
     try {
-      const { response } = await signIn({ picture });
+      const { response } = await signIn({ picture }, { photos, fetchPhoto });
       expect(response.headers.get("location")).toBe("/account");
       expect(sessionCookie(response)).toBeDefined();
       expect((await repo.load()).members[0].photo).toBeUndefined();
+      expect(photos.keys()).toEqual([]);
       expect(errors.join("")).toContain("sign_in_photo_not_saved");
       // Neither the address nor the person is written to the log.
       expect(errors.join("")).not.toContain("googleusercontent");

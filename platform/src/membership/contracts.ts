@@ -109,10 +109,13 @@ export interface Member {
   /** Every position Slice has assigned them, newest semester first. Absent with none. */
   positions?: Position[];
   /**
-   * The address of the picture on their Google account, as Google gave it the last time they
-   * signed in (src/membership/photo.ts). Absent until they have signed in with one.
+   * The name of their picture in Slice OS's own store (src/membership/photo.ts): a copy of the
+   * one on their Google account, made the first time they signed in, or one they chose since.
+   * Null once they have taken their picture off, so sign-in does not put Google's back. Absent
+   * until the first of those. A record from before pictures were copied holds Google's address
+   * here; that counts as absent.
    */
-  photo?: string;
+  photo?: string | null;
   status: "pending" | "invited" | "active" | "suspended";
   levelId: string | null;
   allow: string[];
@@ -331,13 +334,17 @@ export interface Meta {
  * A member as the app shows them. The sign-in provider's account ID stays on the server; the
  * app only needs to know whether the person has signed in yet.
  */
-export type MemberRecord = Omit<Member, "subject"> & { signedIn: boolean };
+export type MemberRecord = Omit<Member, "subject" | "photo"> & {
+  signedIn: boolean;
+  /** Where their picture is answered from, when they have one. */
+  photo?: string;
+};
 export interface DirectoryMember {
   id: string;
   name: string;
   title: string;
   levelName: string;
-  /** Their picture's address, when they have one. Told wherever their name is. */
+  /** Where their picture is answered from, when they have one. Told wherever their name is. */
   photo?: string;
 }
 /**

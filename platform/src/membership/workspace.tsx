@@ -8,6 +8,7 @@ import { organizationRole } from "./access-summary";
 import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
 import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
+import { PhotoPicker } from "../people/photo-picker";
 import { HistoryAtSlice, Roster } from "./roster";
 import type { AppUse } from "../usage/usage";
 import { assignedRole } from "./semester";
@@ -283,6 +284,9 @@ export function MembershipWorkspace() {
                     photo={view.me.photo}
                     size={64}
                   />
+                  {view.me.status !== "suspended" && (
+                    <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
+                  )}
                   <h2>{view.me.name || "Your profile"}</h2>
                   <p>
                     {assignedRole(view.me.positions, view.firm.semester) ||

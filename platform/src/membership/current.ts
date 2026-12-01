@@ -18,5 +18,6 @@ export function googleEnv(): GoogleEnv {
     LEGACY_ACCESS_ISSUER: env.LEGACY_ACCESS_ISSUER,
     AUTH_LIMITER: env.AUTH_LIMITER,
     MEMBERSHIP_DB: env.MEMBERSHIP_DB,
+    APP_FILES: env.APP_FILES,
   };
 }
