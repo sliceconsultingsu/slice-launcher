@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyCommand, emptyState, enroll, memberView, setPhoto } from "./domain";
+import {
+  applyCommand,
+  choosePhoto,
+  emptyState,
+  enroll,
+  memberView,
+  photoUndecided,
+  setPhoto,
+} from "./domain";
 import type { State } from "./contracts";
 
 // What the browser is told about apps: enough to draw each person's launcher and app page, and
@@ -198,13 +206,11 @@ describe("what each person is told about an app", () => {
     ]);
   });
 
-  it("tells a person's picture wherever it tells their name, and nowhere else", () => {
+  it("tells where a person's picture is wherever it tells their name, and nowhere else", () => {
     const { state: initial, ids } = organization();
-    const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
-    const pictured = setPhoto(initial, "max-sub", picture, next())!.state;
-    // Recording the same picture again is not a change.
-    expect(setPhoto(pictured, "max-sub", picture, next())).toBeNull();
-    expect(setPhoto(pictured, "nobody-sub", picture, next())).toBeNull();
+    const key = "0123456789abcdef0123456789abcdef";
+    const where = `/api/photos/${key}`;
+    const pictured = setPhoto(initial, "max-sub", key, next())!.state;
     let state = act(pictured, settings({ managers: [ids.max], people: [] }));
     state = act(state, {
       type: "position.assign",
@@ -226,22 +232,61 @@ describe("what each person is told about an app", () => {
     // Ana can see the member directory: the owner, the directory and the position all carry it.
     const ana = memberView(state, "ana-sub", today);
     expect(ana.apps.find((app) => app.id === "alumni")!.owners).toEqual([
-      { id: ids.max, name: "max Example", title: "Consultant", photo: picture },
+      { id: ids.max, name: "max Example", title: "Consultant", photo: where },
     ]);
-    expect(ana.members.find((m) => m.id === ids.max)).toMatchObject({ photo: picture });
+    expect(ana.members.find((m) => m.id === ids.max)).toMatchObject({ photo: where });
     expect(ana.firm.positions).toEqual([
-      expect.objectContaining({ memberId: ids.max, photo: picture }),
+      expect.objectContaining({ memberId: ids.max, photo: where }),
     ]);
     expect(ana.firm.projects[0].team.map((person) => person.photo)).toEqual(
-      ana.firm.projects[0].team.map((person) =>
-        person.memberId === ids.max ? picture : undefined,
-      ),
+      ana.firm.projects[0].team.map((person) => (person.memberId === ids.max ? where : undefined)),
     );
     // Someone with no picture is told without the field, not with an empty one.
     expect(ana.members.find((m) => m.id === ids.ana)).not.toHaveProperty("photo");
-    expect(memberView(state, "max-sub", today).me.photo).toBe(picture);
+    expect(memberView(state, "max-sub", today).me.photo).toBe(where);
+    // Someone who manages members is sent whole records, with the address and not the name.
+    const admin = memberView(state, "owner-sub", today);
+    expect(admin.members.find((m) => m.id === ids.max)).toMatchObject({ photo: where });
     // Pat is pending and is told nobody's name, so nobody's picture either.
-    expect(JSON.stringify(memberView(state, "pat-sub", today))).not.toContain("googleusercontent");
+    expect(JSON.stringify(memberView(state, "pat-sub", today))).not.toContain("/api/photos/");
+  });
+
+  it("gives a member their Google picture once, and after that only they change it", () => {
+    const { state } = organization();
+    const first = "0123456789abcdef0123456789abcdef";
+    const second = "fedcba9876543210fedcba9876543210";
+    const max = (from: State) => from.members.find((m) => m.subject === "max-sub")!;
+    expect(photoUndecided(max(state))).toBe(true);
+    const given = setPhoto(state, "max-sub", first, next())!;
+    expect(given.audit).toMatchObject({ action: "member.photo", after: { photo: first } });
+    // Sign-in never changes it again, and gives nothing to someone it does not know.
+    expect(photoUndecided(max(given.state))).toBe(false);
+    expect(setPhoto(given.state, "max-sub", second, next())).toBeNull();
+    expect(setPhoto(given.state, "nobody-sub", second, next())).toBeNull();
+    // Their own choice replaces it and is recorded as theirs.
+    const chosen = choosePhoto(given.state, "max-sub", second, next());
+    expect(max(chosen.state).photo).toBe(second);
+    expect(chosen.audit).toMatchObject({
+      action: "profile.photo",
+      before: { photo: first },
+      after: { photo: second },
+    });
+    // Taking it off is remembered, so sign-in does not put Google's back.
+    const none = choosePhoto(chosen.state, "max-sub", null, next()).state;
+    expect(max(none).photo).toBeNull();
+    expect(setPhoto(none, "max-sub", first, next())).toBeNull();
+    expect(memberView(none, "max-sub").me).not.toHaveProperty("photo");
+    // A Google address kept by an earlier release counts as no picture yet, and is told to nobody.
+    const old = structuredClone(state);
+    max(old).photo = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+    expect(JSON.stringify(memberView(old, "ana-sub"))).not.toContain("googleusercontent");
+    expect(memberView(old, "max-sub").me).not.toHaveProperty("photo");
+    expect(setPhoto(old, "max-sub", first, next())).not.toBeNull();
+    // Nobody chooses a picture for someone else, and a suspended person's is not theirs to change.
+    expect(() => choosePhoto(state, "nobody-sub", first, next())).toThrow();
+    const suspended = structuredClone(state);
+    max(suspended).status = "suspended";
+    expect(() => choosePhoto(suspended, "max-sub", first, next())).toThrow(/suspended/);
   });
 
   it("never puts an email address or account ID in what it says about apps", () => {

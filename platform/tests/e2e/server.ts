@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 import { createLocalJWKSet, exportJWK } from "jose";
 import { verifyIdentity } from "../../src/membership/auth";
 import { errorResponse, membershipRequest } from "../../src/membership/api";
+import { memoryPhotos } from "../../src/membership/photo";
+import { photoChange, photoFile } from "../../src/membership/photo-api";
 import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
 import { iconRequest } from "../../src/member-apps/icon-route";
@@ -43,6 +45,8 @@ const skills = new Skills({
   store: memorySkillStore(),
   origin: `http://127.0.0.1:${port}`,
 });
+// People's pictures in the harness: the real endpoints over an in-memory store.
+const photos = memoryPhotos();
 await createIdentityKey();
 const pair = await keyPair();
 const keys = createLocalJWKSet({
@@ -61,6 +65,7 @@ const server = createServer(async (req, res) => {
       req.url?.startsWith("/api/membership") ||
       req.url?.startsWith("/api/member-apps/") ||
       req.url?.startsWith("/api/skills/") ||
+      req.url?.startsWith("/api/photos") ||
       req.url === "/__e2e/member-app" ||
       req.url === "/__e2e/skill"
     ) {
@@ -102,7 +107,12 @@ const server = createServer(async (req, res) => {
           /^\/api\/skills\/([a-z][a-z0-9-]{2,31})(\/file|\/files|\/download)?(?:\?.*)?$/.exec(
             req.url ?? "",
           );
-        if (skill) {
+        const photo = /^\/api\/photos(?:\/([0-9a-f]{32}))?$/.exec(req.url ?? "");
+        if (photo)
+          response = photo[1]
+            ? await photoFile(photo[1], { photos })
+            : await photoChange(request, identity, repo, { photos });
+        else if (skill) {
           const deps = { skills };
           response =
             skill[2] === "/file"
@@ -148,6 +158,7 @@ const server = createServer(async (req, res) => {
           );
         } else
           response = await membershipRequest(request, identity, repo, {
+            photos,
             appHost: APP_HOST,
             usage: (memberId) => ownUsage(fixture.db, memberId),
           });

@@ -20,6 +20,7 @@ import {
   POSITIONS,
   PROJECT_ROLES,
 } from "./contracts";
+import { photoPath, storedPhoto } from "./photo";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
   AppOwner,
@@ -76,6 +77,11 @@ export function effectivePermissions(
       );
   return [...held, ...catalog.flatMap((app) => appPermissions(state, member, app))].sort();
 }
+/** Where a person's picture is, for wherever their name is told. Nothing for someone without one. */
+function pictured(member: Pick<Member, "photo"> | undefined): { photo?: string } {
+  const key = storedPhoto(member?.photo);
+  return key ? { photo: photoPath(key) } : {};
+}
 function subjectMember(state: State, subject: string): Member {
   return state.members.find((m) => m.subject === subject) ?? fail(403, "Membership not found.");
 }
@@ -95,7 +101,7 @@ export function enroll(
   original: State,
   identity: SignedInIdentity,
   meta: Meta,
-  /** The picture on the Google account they signed in with, if sign-in was given one. */
+  /** The stored copy of the picture on the Google account they signed in with, if there is one. */
   photo: string | null = null,
 ): Mutation | { state: State; audit: null } {
   const state = structuredClone(original);
@@ -157,9 +163,15 @@ export function claimsByEmail(state: State, identity: Identity): boolean {
   );
 }
 /**
- * Records the picture on a member's Google account, as sign-in was given it. Returns null when
- * nobody holds this identity yet or the picture is the one already recorded, so signing in again
- * with the same picture writes nothing.
+ * Whether sign-in may still give this member the picture on their Google account: they have no
+ * picture and have never chosen one or taken one off. After that their picture is theirs.
+ */
+export const photoUndecided = (member: Pick<Member, "photo">) =>
+  member.photo !== null && !storedPhoto(member.photo);
+/**
+ * Gives a member the stored copy of their Google account's picture, the first time only. Returns
+ * null when nobody holds this identity yet, or when they already have a picture or have decided
+ * to have none, so a later sign-in changes nothing.
  */
 export function setPhoto(
   original: State,
@@ -168,12 +180,28 @@ export function setPhoto(
   meta: Meta,
 ): Mutation | null {
   const index = original.members.findIndex((m) => m.subject === subject);
-  if (index < 0 || original.members[index].photo === photo) return null;
+  if (index < 0 || !photoUndecided(original.members[index])) return null;
   const state = structuredClone(original);
   const member = state.members[index];
-  const before = { photo: member.photo ?? null };
   member.photo = photo;
-  return finish(state, meta, member.id, "member.photo", member.id, before, { photo });
+  return finish(state, meta, member.id, "member.photo", member.id, { photo: null }, { photo });
+}
+/**
+ * A person's own choice of picture: a stored one, or null for none. It is theirs to change
+ * whatever their status, except while suspended, as their profile is.
+ */
+export function choosePhoto(
+  original: State,
+  subject: string,
+  photo: string | null,
+  meta: Meta,
+): Mutation {
+  const state = structuredClone(original);
+  const member = subjectMember(state, subject);
+  if (member.status === "suspended") fail(403, "Your membership is suspended.");
+  const before = { photo: storedPhoto(member.photo) };
+  member.photo = photo;
+  return finish(state, meta, member.id, "profile.photo", member.id, before, { photo });
 }
 /**
  * Moves a member from their old Cloudflare Access identity to their Google identity on first
@@ -646,9 +674,12 @@ export function applyCommand(
     fail(400, "Keep at least one active Slice admin.");
   return finish(state, meta, actor.id, command.type, target.id, before, target);
 }
-/** A member without their sign-in account ID, for anything sent to a browser. */
-export function memberRecord({ subject, ...member }: Member): MemberRecord {
-  return { ...member, signedIn: subject !== null };
+/**
+ * A member without their sign-in account ID, for anything sent to a browser, and with where their
+ * picture is answered from in place of its name in the store.
+ */
+export function memberRecord({ subject, photo, ...member }: Member): MemberRecord {
+  return { ...member, ...pictured({ photo }), signedIn: subject !== null };
 }
 /**
  * The same, without what the member said about themselves (phone, studies, skills). That is for
@@ -673,9 +704,6 @@ export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
   };
   return { ...audit, before: hide(audit.before), after: hide(audit.after) };
 }
-/** A person's picture, for wherever their name is told. Nothing for someone without one. */
-const pictured = (member: Pick<Member, "photo"> | undefined) =>
-  member?.photo ? { photo: member.photo } : {};
 /**
  * Positions and project teams as one person is told them. With the member directory they are
  * told everyone's; without it, their own positions and the teams they are on. Nobody who is

@@ -3,7 +3,14 @@ import { readCommand } from "./auth";
 import { applyCommand, auditView, effectivePermissions, enroll, memberView } from "./domain";
 import { MembershipError } from "./contracts";
 import type { Mutation, SignedInIdentity, State } from "./contracts";
-import { carriedPhoto, PHOTO_COOKIE } from "./photo";
+import {
+  carriedPhoto,
+  copyGooglePhoto,
+  discardPhoto,
+  PHOTO_COOKIE,
+  storedPhoto,
+  type PhotoStore,
+} from "./photo";
 import type { HistoryCursor, Repository } from "./repository";
 import { cookie, readCookie } from "./session";
 import { describedFromRecord } from "../member-apps/live";
@@ -25,6 +32,10 @@ export type MembershipDeps = {
    * (suspended, returned to pending, or removed). Production disconnects their AI apps here.
    */
   onAccessLoss?: (subject: string) => Promise<void>;
+  /** Where people's pictures are kept. Without it, joining keeps no picture. */
+  photos?: PhotoStore;
+  /** In place of the fetch that reads a picture from Google. */
+  fetchPhoto?: typeof fetch;
   /** The host member apps live under, or null while they are switched off. */
   appHost?: string | null;
   /** Whether a member app can include server code and a database of its own. */
@@ -135,14 +146,27 @@ export async function membershipRequest(
   if (deps.allowWrite && !(await deps.allowWrite(identity.subject)))
     throw new MembershipError(429, "Too many changes at once. Wait a minute, then try again.");
   if (join.safeParse(body.data.command).success) {
-    // The picture on the Google account they signed in with, held since sign-in (google.ts).
-    const result = enroll(
-      state,
-      identity,
-      { id: crypto.randomUUID(), now: new Date().toISOString() },
-      carriedPhoto(readCookie(request, PHOTO_COOKIE)),
-    );
-    if (result.audit) await repository.commit(state, { ...result, audit: result.audit });
+    // Someone joining for the first time is given the picture on the Google account they signed
+    // in with: sign-in held its address (google.ts), and a copy is stored now.
+    const address = state.members.some((m) => m.subject === identity.subject)
+      ? null
+      : carriedPhoto(readCookie(request, PHOTO_COOKIE));
+    const photo =
+      address && deps.photos ? await copyGooglePhoto(address, deps.photos, deps.fetchPhoto) : null;
+    let result: ReturnType<typeof enroll>;
+    try {
+      result = enroll(
+        state,
+        identity,
+        { id: crypto.randomUUID(), now: new Date().toISOString() },
+        photo,
+      );
+      if (result.audit) await repository.commit(state, { ...result, audit: result.audit });
+    } catch (error) {
+      // A copy that did not reach a record is not left behind.
+      await discardPhoto(deps.photos, photo);
+      throw error;
+    }
     const joined = json(memberView(result.state, identity.subject, view));
     // It is on their record now, or they were already a member; either way it is not needed.
     joined.headers.append("Set-Cookie", cookie(PHOTO_COOKIE, "", 0));
@@ -214,6 +238,11 @@ export async function membershipRequest(
   await repository.commit(state, result);
   // A removed person's use of apps goes with them.
   if (removing) await deps.forgetUsage?.(result.audit.targetId);
+  // And so does their picture.
+  const left = removing
+    ? storedPhoto(state.members.find((m) => m.id === result.audit.targetId)?.photo)
+    : null;
+  await discardPhoto(deps.photos, left);
   // After a removal this second pass catches an app approved in the moment between the first
   // pass and the removal. The first pass just succeeded, so a failure here is only logged.
   await cleanUp(
