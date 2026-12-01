@@ -5,7 +5,10 @@ import { ownersOf } from "../people/owners";
 import { memberSections, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
-/** Member apps share one icon: they have no icon file in this repository. */
+/**
+ * The mark for "an app" where Slice OS does not know which one yet. An app itself is shown with
+ * its own icon, or with a tile made from its name.
+ */
 export const MEMBER_APP_ICON = "/brand/member-app.svg";
 
 /** A member app described like a built-in one, or null for a built-in app. */
@@ -15,14 +18,12 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
     id: view.id,
     name: view.member.name,
     description: view.member.description,
-    icon: MEMBER_APP_ICON,
+    // Its own icon, from the version that is live; without one, a tile made from its name.
+    icon: view.member.icon ?? null,
     // Its extra powers are its only permissions; only its owners and editors are told them.
     permissions: (view.member.manage?.powers ?? []).map(({ id, label }) => ({ id, label })),
   };
 }
-
-/** The mark every skill a member made is shown with. */
-export const MEMBER_SKILL_ICON = "/brand/member-skill.svg";
 
 /**
  * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
@@ -43,7 +44,8 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
         id: view.id,
         name: skill.name,
         description: skill.description,
-        icon: MEMBER_SKILL_ICON,
+        // A skill has no picture: it is shown as a tile made from its name, shaped like a page.
+        icon: null,
         permissions: [],
       },
       isPrivate: view.visibility === "private",

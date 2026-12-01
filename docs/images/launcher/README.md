@@ -20,3 +20,7 @@ Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, 
 - [Settings](settings-desktop.png): the pop-up for an app's owners, with a role beside each person.
 
 The three dots do not appear in the phone picture because the test browser reports a mouse; on a touch screen they are always shown.
+
+## App icons (December 1, 2026)
+
+[An app's own icon](own-icon-desktop.png) shows a made-up member's app with the icon it was published with. [The tabs](tabs-desktop.png) and [the tabs on a phone](tabs-mobile.png) were retaken the same day: apps with no icon of their own are shown as tiles with their initials. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people and apps.

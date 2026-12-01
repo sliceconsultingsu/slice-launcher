@@ -81,12 +81,14 @@ function Tiles({
 }) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
+      {apps.map(({ app, kind, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
         <AppCard
           key={app.id}
           name={app.name}
           description={app.description}
           icon={app.icon}
+          seed={app.id}
+          shape={kind === "skill" ? "skill" : "app"}
           href={href === undefined ? getAppUrl(app) : href}
           workInProgress={app.workInProgress}
           isPrivate={isPrivate}

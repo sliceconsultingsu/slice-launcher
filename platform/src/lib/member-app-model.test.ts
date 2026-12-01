@@ -55,7 +55,8 @@ describe("tiles for apps members made", () => {
       isPrivate: true,
       href: "https://notes.slice.example",
     });
-    expect(tiles[0].app.icon).toMatch(/^\/brand\/.+\.svg$/);
+    // An app with no icon of its own has none here: its card draws a tile from its name.
+    expect(tiles[0].app.icon).toBeNull();
   });
 
   it("shows an offline app without a way to open it", () => {
@@ -418,7 +419,7 @@ describe("skill tiles", () => {
     const [tile] = skillTiles([skill("slides"), told("notes")]);
     expect(tile).toMatchObject({
       kind: "skill",
-      app: { id: "slides", name: "slides skill", icon: "/brand/member-skill.svg", permissions: [] },
+      app: { id: "slides", name: "slides skill", icon: null, permissions: [] },
       href: "/skills/slides",
       isPrivate: true,
     });

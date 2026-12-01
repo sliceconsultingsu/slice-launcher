@@ -74,7 +74,14 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
         description: "Notes the team shares.",
         guide: "Write a note, and everyone on the app sees it.",
         powers: [{ id: "edit", label: "Edit notes" }],
-        files: [{ path: "index.html", text: "<!doctype html><title>Team notes</title>" }],
+        files: [
+          { path: "index.html", text: "<!doctype html><title>Team notes</title>" },
+          // The app's own icon, as its AI would draw it.
+          {
+            path: "icon.svg",
+            text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#7a5a12"/><rect x="18" y="14" width="28" height="36" rx="3" fill="#ffe3c4"/></svg>',
+          },
+        ],
       },
     });
     expect(published.status()).toBe(200);
@@ -86,7 +93,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
       "href",
       "/build/team-notes",
     );
+    // Its card shows the icon it was published with, served by Slice OS as a picture.
+    const ownIcon = rileys.locator('img[src="/api/member-apps/team-notes/icon?v=1"]');
+    await expect(ownIcon).toBeVisible();
+    await expect
+      .poll(() => ownIcon.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+    const served = await riley.context.request.get("/api/member-apps/team-notes/icon?v=1");
+    expect(served.headers()["content-security-policy"]).toContain("sandbox");
+    // Noor is not on the app, so its icon is not hers to fetch.
+    expect((await noor.context.request.get("/api/member-apps/team-notes/icon?v=1")).status()).toBe(
+      404,
+    );
     await accessible(riley.page);
+    await riley.page.screenshot({ path: test.info().outputPath("launcher-own-icon-desktop.png") });
     // Noor, who is not on it, is told nothing about it, and is shown how to make one of her own.
     await noor.page.goto("/");
     await expect(noor.page.getByText("Team notes")).toHaveCount(0);

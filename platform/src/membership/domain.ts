@@ -439,12 +439,14 @@ export function applyCommand(
         if (made.latest === 1) {
           made.name = command.name;
           made.description = command.description;
+          made.icon = command.icon ? { version: made.latest, kind: command.icon } : null;
         }
       } else {
         made.name = command.name;
         made.description = command.description;
         made.powers = command.powers;
         made.tools = command.tools;
+        made.icon = command.icon ? { version: made.latest, kind: command.icon } : null;
         made.live = made.latest;
         made.preview = null;
       }
@@ -462,6 +464,7 @@ export function applyCommand(
         made.description = command.as.description;
         made.powers = command.as.powers;
         made.tools = command.as.tools;
+        made.icon = command.as.icon ? { version: command.version, kind: command.as.icon } : null;
       }
     } else if (command.type === "memberapp.preview") {
       if (command.version !== null && command.version > made.latest)
@@ -774,6 +777,8 @@ export function memberView(
           : {}),
         name: made.name,
         description: made.description,
+        // The version is in the address, so a browser never shows an icon that was replaced.
+        icon: made.icon ? `/api/member-apps/${made.id}/icon?v=${made.icon.version}` : null,
         live: made.live !== null,
         ...(view.canEdit
           ? {

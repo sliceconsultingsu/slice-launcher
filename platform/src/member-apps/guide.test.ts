@@ -99,7 +99,9 @@ describe("the starter app", () => {
 
   it("loads nothing from other sites and uses no inline event handlers", () => {
     for (const file of withServer.starter) {
-      expect(file.text).not.toMatch(/https?:\/\//);
+      // An SVG picture names its kind with an address; nothing is loaded from it.
+      const text = file.text.replace('xmlns="http://www.w3.org/2000/svg"', "");
+      expect(text).not.toMatch(/https?:\/\//);
       expect(file.text).not.toMatch(/\son[a-z]+=/);
     }
   });

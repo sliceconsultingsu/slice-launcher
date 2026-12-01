@@ -387,6 +387,7 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 - Only signed-in Slice members the app is shared with can open it. A page can fetch "/__slice/me" for { id, name, manager, preview, powers }; "manager" is true for the app's owners and editors. An app is never told an email address.
 - "powers" are extra abilities an owner can give to named viewers in the app's Settings; owners and editors hold them all. Name them in the publish; read them from /__slice/me${server ? " or X-Slice-Powers" : ""}.
 - Slice OS adds one script tag of its own, for "/__slice/seen.js", to the end of each page a person opens. It counts the person's own time in the app for their account, shows nothing and reads nothing from the page. Leave it alone, and never use an address under "/__slice/" for the app's own files.
+- Give the app an icon of its own: a file named "icon.svg" at the top of its files (or "icon.png", square, 64 to 1024 pixels a side, up to 150 KB). Slice OS shows it on the app's card, from 20 to 48 pixels across, so draw one bold idea that says what this app is for, not a detailed picture: a filled square background in one strong colour, and one or two simple shapes on it in colours that stand out from it. Replace the starter's icon; do not reuse it. An SVG icon is square (viewBox="0 0 64 64"), up to 32 KB, and made of shapes only: rect, circle, ellipse, line, polyline, polygon, path, g, defs, gradients, clipPath and mask, with fill and stroke set as attributes. No text, no style, no script, no image, no link, and nothing loaded from outside the file. The corners are rounded for you, so fill the whole square. An app without an icon is shown as a plain tile with its initials.
 - Put text people typed onto the page with textContent, never innerHTML.
 
 ## Limits
@@ -421,6 +422,16 @@ export interface BuilderGuide {
   starterTools?: typeof STARTER_TOOLS;
 }
 
+// A starter icon in the shape Slice OS asks for: square, a filled background, shapes only.
+const ICON_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">',
+  '  <rect width="64" height="64" fill="#1d5c63"/>',
+  '  <circle cx="32" cy="32" r="16" fill="#ffe3c4"/>',
+  '  <path d="M32 16a16 16 0 0 1 0 32z" fill="#ff8c42"/>',
+  "</svg>",
+  "",
+].join("\n");
+
 /** The guide and the starter app, for an app with or without server code. */
 export function builderGuide(options: { server: boolean }): BuilderGuide {
   return {
@@ -432,11 +443,13 @@ export function builderGuide(options: { server: boolean }): BuilderGuide {
           { path: "css/site.css", text: SITE_CSS },
           { path: "js/app.js", text: SERVER_APP_JS },
           { path: "worker.js", text: WORKER_JS },
+          { path: "icon.svg", text: ICON_SVG },
         ]
       : [
           { path: "index.html", text: INDEX_HTML },
           { path: "css/site.css", text: SITE_CSS },
           { path: "js/app.js", text: APP_JS },
+          { path: "icon.svg", text: ICON_SVG },
         ],
   };
 }

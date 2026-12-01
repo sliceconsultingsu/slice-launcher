@@ -2,6 +2,7 @@
 // tools come from the version's saved record. The membership rules are pure and cannot read records, so
 // the record is read here and handed to them, replacing anything the caller sent.
 import type { Repository } from "../membership/repository";
+import { iconAmong } from "./app-icon";
 import { toolsSummary } from "./app-tools";
 
 /** The memberapp.live command for this version, described from its saved record. */
@@ -18,6 +19,7 @@ export async function liveCommand(repository: Repository, id: string, version: n
             description: record.description,
             powers: record.powers,
             tools: toolsSummary(record),
+            icon: iconAmong(record.files),
           },
         }
       : {}),
