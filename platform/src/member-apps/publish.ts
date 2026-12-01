@@ -83,6 +83,11 @@ export interface Bundle {
   server: string | null;
   /** The tools the app offers to a member's AI. They are answered by its server code. */
   tools: AppToolDeclaration[];
+  /**
+   * For an app in the shape: what the member wrote, which `files` were built from. Missing for
+   * an app from before the shape.
+   */
+  source?: StoredFile[];
 }
 
 function refuse(message: string): never {
