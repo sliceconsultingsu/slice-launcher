@@ -8,6 +8,9 @@ import {
   standing,
   standingBadge,
   useMessage,
+  cleanName,
+  folderFor,
+  planAdd,
 } from "./page-model";
 import { groupOf, skillType } from "./rules";
 
@@ -108,5 +111,108 @@ describe("how much media a skill holds", () => {
       "1 picture and 2 documents",
     );
     expect(note("SKILL.md")).toBe("No pictures or documents");
+  });
+});
+
+describe("a file name from a person's computer", () => {
+  it("is cleaned into a name a skill can hold", () => {
+    expect(cleanName("Title Slide (final).PNG")).toBe("Title-Slide-final.png");
+    expect(cleanName("  deck   template.pptx ")).toBe("deck-template.pptx");
+    expect(cleanName("Résumé – Q3.pdf")).toBe("Resume-Q3.pdf");
+    expect(cleanName("_draft notes.md")).toBe("draft-notes.md");
+    expect(cleanName("chart_rules-v2.MD")).toBe("chart_rules-v2.md");
+  });
+
+  it("is refused when nothing usable is left or a skill cannot hold that kind", () => {
+    for (const name of ["notes", ".env", "archive.zip", "???.png", "script.py", "", "a.pptx.exe"])
+      expect(cleanName(name)).toBeNull();
+  });
+
+  it("is cut short when it is very long, keeping its ending", () => {
+    const cleaned = cleanName(`${"a".repeat(300)}.png`)!;
+    expect(cleaned).toHaveLength(84);
+    expect(cleaned.endsWith(".png")).toBe(true);
+  });
+
+  it("goes with the media unless it is text", () => {
+    expect(folderFor("a.png")).toBe("media");
+    expect(folderFor("deck.pptx")).toBe("media");
+    expect(folderFor("rules.md")).toBe("references");
+  });
+});
+
+describe("what adding some files would do", () => {
+  const existing = [f("SKILL.md"), f("media/title-slide.png"), f("references/rules.md")];
+  const chosen = (name: string, size = 1000) => ({ name, size });
+
+  it("gives each a path in its group and says when it replaces a file", () => {
+    expect(
+      planAdd([chosen("Cover Slide.PNG"), chosen("deck.pptx"), chosen("Checklist.md")], existing),
+    ).toEqual([
+      {
+        name: "Cover Slide.PNG",
+        size: 1000,
+        folder: "media",
+        path: "media/Cover-Slide.png",
+        replaces: false,
+        problem: null,
+      },
+      {
+        name: "deck.pptx",
+        size: 1000,
+        folder: "media",
+        path: "media/deck.pptx",
+        replaces: false,
+        problem: null,
+      },
+      {
+        name: "Checklist.md",
+        size: 1000,
+        folder: "references",
+        path: "references/Checklist.md",
+        replaces: false,
+        problem: null,
+      },
+    ]);
+    expect(planAdd([chosen("title-slide.png")], existing)[0]).toMatchObject({
+      path: "media/title-slide.png",
+      replaces: true,
+    });
+  });
+
+  it("takes the place of a file that differs only in capitals, under that file's own name", () => {
+    expect(planAdd([chosen("Rules.MD")], existing)[0]).toMatchObject({
+      path: "references/rules.md",
+      replaces: true,
+      problem: null,
+    });
+  });
+
+  it("puts a file in the group the person chose", () => {
+    expect(planAdd([chosen("before.png")], existing, { 0: "examples" })[0]).toMatchObject({
+      folder: "examples",
+      path: "examples/before.png",
+    });
+  });
+
+  it("says why a file cannot be added", () => {
+    const [kind, large, text, twice] = planAdd(
+      [
+        chosen("archive.zip"),
+        chosen("huge.png", 10 * 1024 * 1024 + 1),
+        chosen("long.md", 512 * 1024 + 1),
+        chosen("SKILL.md"),
+      ],
+      existing,
+      { 3: "references" },
+    );
+    expect(kind).toMatchObject({ path: null, problem: "A skill cannot hold this kind of file." });
+    expect(large).toMatchObject({ path: "media/huge.png", problem: "Larger than 10 MB." });
+    expect(text).toMatchObject({ problem: "Larger than 512 KB." });
+    // The instructions live at the top of the skill, not in a group, and are changed with Edit.
+    expect(twice.path).toBe("references/SKILL.md");
+    expect(
+      planAdd([chosen("a.png"), chosen("A.PNG")], existing).map((item) => item.problem),
+    ).toEqual([null, "Another file being added has this name."]);
   });
 });

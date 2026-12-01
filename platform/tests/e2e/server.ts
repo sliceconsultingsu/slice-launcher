@@ -65,13 +65,16 @@ const server = createServer(async (req, res) => {
     ) {
       const body =
         req.method === "POST"
-          ? await new Promise<string>((resolve, reject) => {
-              let content = "";
-              req.on("data", (chunk) => {
-                content += chunk;
-                if (content.length > 262144) req.destroy(new Error("oversized test request"));
+          ? // As bytes: files added to a skill from a browser arrive as a form, not as text.
+            await new Promise<Buffer>((resolve, reject) => {
+              const chunks: Buffer[] = [];
+              let size = 0;
+              req.on("data", (chunk: Buffer) => {
+                chunks.push(chunk);
+                size += chunk.length;
+                if (size > 4 * 1024 * 1024) req.destroy(new Error("oversized test request"));
               });
-              req.on("end", () => resolve(content));
+              req.on("end", () => resolve(Buffer.concat(chunks)));
               req.on("error", reject);
             })
           : undefined;
@@ -81,7 +84,7 @@ const server = createServer(async (req, res) => {
       const request = new Request(`http://127.0.0.1:${port}${req.url}`, {
         method: req.method,
         headers,
-        body,
+        body: body as unknown as BodyInit | undefined,
       });
       let response: Response;
       try {
@@ -108,7 +111,9 @@ const server = createServer(async (req, res) => {
         } else if (req.url === "/__e2e/skill") {
           // slice-e2e-only: stands in for a member's AI publishing to a skill, and for the
           // upload address it would send pictures to.
-          const { id, create, preview, replaces, ...changes } = JSON.parse(body ?? "{}");
+          const { id, create, preview, replaces, ...changes } = JSON.parse(
+            body?.toString() ?? "{}",
+          );
           if (create)
             await skills.create(identity, {
               id,
@@ -123,7 +128,7 @@ const server = createServer(async (req, res) => {
           response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {
           // slice-e2e-only: stands in for a member's AI creating and publishing an app.
-          const { id, preview, again, replaces, ...bundle } = JSON.parse(body ?? "{}");
+          const { id, preview, again, replaces, ...bundle } = JSON.parse(body?.toString() ?? "{}");
           // A preview, or a version sent with "again", is a further version of an app that
           // exists; anything else creates it.
           if (!preview && !again)

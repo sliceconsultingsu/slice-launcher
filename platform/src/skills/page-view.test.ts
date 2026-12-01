@@ -48,6 +48,11 @@ const actions = {
   onAdd: noop,
   onPopup: noop,
   onShowNewer: noop,
+  onPick: noop,
+  onFolder: noop,
+  onAddFiles: noop,
+  onCancelAdd: noop,
+  onRemove: noop,
   reload: noop,
 };
 const show = (load: SkillLoad, props: Record<string, unknown> = {}) =>
@@ -149,6 +154,61 @@ describe("a skill's page", () => {
     expect(chosen).toContain(">Download<");
     expect(chosen).not.toContain(">Edit<");
     expect(chosen).not.toMatch(/<img[^>]+template\.pptx/);
+  });
+
+  it("lets an owner add files from their computer and remove one, and nobody else", () => {
+    const mine = show(loaded(owner), { selected: "references/chart-rules.md", text: "# Rules" });
+    expect(mine).toContain("Add files");
+    expect(mine).toMatch(/<input[^>]+type="file"[^>]+multiple/);
+    expect(mine).toContain(">Remove<");
+    // The instructions are changed, never removed.
+    expect(show(loaded(owner))).not.toContain(">Remove<");
+    const theirs = show(loaded(), { selected: "references/chart-rules.md", text: "# Rules" });
+    expect(theirs).not.toContain("Add files");
+    expect(theirs).not.toContain('type="file"');
+    expect(theirs).not.toContain(">Remove<");
+  });
+
+  it("shows what adding the chosen files would do before anything is saved", () => {
+    const item = { size: 2048, folder: "media" as const, replaces: false, problem: null };
+    const html = show(loaded(owner), {
+      adding: [
+        { ...item, name: "Cover Slide.PNG", path: "media/Cover-Slide.png" },
+        { ...item, name: "title-slide.png", path: "media/title-slide.png", replaces: true },
+        {
+          ...item,
+          name: "archive.zip",
+          path: null,
+          problem: "A skill cannot hold this kind of file.",
+        },
+      ],
+    });
+    expect(html).toContain('<h2 id="skill-file-title">Add files</h2>');
+    expect(html).toContain("Cover Slide.PNG");
+    expect(html).toContain("<code>media/Cover-Slide.png</code>");
+    expect(html).toContain("Replaces the file there now.");
+    expect(html).toContain("Left out: A skill cannot hold this kind of file.");
+    expect(html).toMatch(/<option value="media" selected="">Media<\/option>/);
+    expect(html).toContain("Add 2 files as a preview");
+    expect(html).toContain("Cancel");
+    // While adding, the file that was open is not shown.
+    expect(html).not.toContain("One message a slide.");
+  });
+
+  it("offers nothing to add when no chosen file can be", () => {
+    const html = show(loaded(owner), {
+      adding: [
+        {
+          name: "a.zip",
+          size: 1,
+          folder: "media",
+          path: null,
+          replaces: false,
+          problem: "A skill cannot hold this kind of file.",
+        },
+      ],
+    });
+    expect(html).toMatch(/<button[^>]+disabled=""[^>]*>Add as a preview<\/button>/);
   });
 
   it("opens a text file for editing with what it holds", () => {
