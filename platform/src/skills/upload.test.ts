@@ -192,6 +192,24 @@ describe("sending a skill's files to a one-time upload address", () => {
     expect(then.status).toBe(200);
   }, 30_000);
 
+  it("reads a request that names no content type as JSON, as it always has", async () => {
+    const { deps, token } = await setup();
+    const address = await token("notes");
+    const bare = new Request(`https://slice.example/api/app-upload/${address}`, {
+      method: "POST",
+      body: new TextEncoder().encode(
+        JSON.stringify({
+          name: "Notes",
+          description: "Shared notes.",
+          guide: "# Notes",
+          files: [{ path: "index.html", text: "<p>notes</p>" }],
+        }),
+      ),
+    });
+    expect(bare.headers.get("content-type")).toBeNull();
+    expect((await uploadRequest(bare, address, deps)).status).toBe(200);
+  });
+
   it("keeps an app's address for an app: JSON as before, and no form uploads", async () => {
     const { deps, token } = await setup();
     let address = await token("notes");
