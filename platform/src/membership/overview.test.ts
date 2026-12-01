@@ -83,7 +83,7 @@ const view = (apps: AppView[] = [], me: Partial<View["me"]> = {}): View => ({
   appHost: "slice.example",
 });
 const apps = [
-  told("alumni", { role: null, visibility: "public" }),
+  told("example", { role: null, visibility: "public" }),
   made("notes", "Team notes"),
   made("shared", "Field notes", { canManage: false, canEdit: false, role: "viewer" }),
 ];
@@ -153,8 +153,8 @@ describe("a person's overview", () => {
     expect(actionLine({ action: "memberapp.publish", targetId: "notes" }, shown)).toBe(
       "Published a version of Team notes",
     );
-    expect(actionLine({ action: "app.update", targetId: "alumni" }, shown)).toBe(
-      "Changed the settings of Alumni directory",
+    expect(actionLine({ action: "app.update", targetId: "example" }, shown)).toBe(
+      "Changed the settings of Example app",
     );
     expect(actionLine({ action: "memberapp.live", targetId: "gone" }, shown)).toBe(
       "Changed what is live for an app",
@@ -252,7 +252,7 @@ describe("this semester on the overview", () => {
 describe("a person's own use of apps on the overview", () => {
   const usage = [
     { appId: "notes", opens: 3, seconds: 4800, lastDay: "2026-12-01" },
-    { appId: "alumni", opens: 1, seconds: 20, lastDay: "2026-11-30" },
+    { appId: "example", opens: 1, seconds: 20, lastDay: "2026-11-30" },
     { appId: "deleted", opens: 2, seconds: 600, lastDay: "2026-11-12" },
   ];
 
@@ -277,7 +277,7 @@ describe("a person's own use of apps on the overview", () => {
   it("names an app by what it is called now, and says so when it is gone", () => {
     const shown = view(apps);
     expect(usedAppName("notes", shown)).toBe("Team notes");
-    expect(usedAppName("alumni", shown)).toBe("Alumni directory");
+    expect(usedAppName("example", shown)).toBe("Example app");
     expect(usedAppName("deleted", shown)).toBe("An app that is gone");
   });
 

@@ -225,7 +225,7 @@ describe("what the app's page in the launcher shows", () => {
     const { repository, save } = await setup();
     expect(await status(() => appInfo(who("sam"), repository, "notes"))).toBe(404);
     expect(await status(() => appInfo(who("sam"), repository, "nowhere"))).toBe(404);
-    expect(await status(() => appInfo(who("ana"), repository, "alumni"))).toBe(404);
+    expect(await status(() => appInfo(who("ana"), repository, "example"))).toBe(404);
     await save("ana-sub", { type: "memberapp.delete", id: "notes" });
     expect(await status(() => appInfo(who("ana"), repository, "notes"))).toBe(404);
   });

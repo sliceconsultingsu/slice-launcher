@@ -113,7 +113,7 @@ describe("creating an app", () => {
   it.each([
     ["a name that breaks the rules", "My Notes", 400],
     ["a reserved name", "admin", 400],
-    ["the name of a built-in app", "alumni", 409],
+    ["the name of a built-in app", "example", 409],
   ])("refuses %s", (_why, id, expected) => {
     const { state } = organization();
     expect(status(() => act(state, create(id), "ana"))).toBe(expected);
@@ -205,7 +205,7 @@ describe("publishing", () => {
   it("refuses an app that does not exist or was deleted", () => {
     const { state } = organization();
     expect(status(() => act(state, publish("nowhere"), "ana"))).toBe(404);
-    expect(status(() => act(state, publish("alumni")))).toBe(404);
+    expect(status(() => act(state, publish("example")))).toBe(404);
     let s = act(state, create(), "ana");
     s = act(s, { type: "memberapp.delete", id: "notes" }, "ana");
     expect(status(() => act(s, publish(), "ana"))).toBe(404);
@@ -496,8 +496,8 @@ describe("sharing a member app", () => {
 
   it("does not ask for approval on a built-in app", () => {
     const { state, ids } = organization();
-    const s = act(state, settings("alumni", { visibility: "public" }));
-    expect(permissionsOf(s, ids.sam)).toContain("app.alumni.open");
+    const s = act(state, settings("example", { visibility: "public" }));
+    expect(permissionsOf(s, ids.sam)).toContain("app.example.open");
   });
 
   it("forgets a request from someone who is removed, and keeps their app", () => {
@@ -967,6 +967,6 @@ describe("what each person is told about member apps", () => {
     );
     expect(memberView(state, "ana-sub").appHost).toBeNull();
     // Built-in apps are listed as before, for everyone.
-    expect(memberView(state, "sam-sub").apps.map((item) => item.id)).toEqual(["alumni"]);
+    expect(memberView(state, "sam-sub").apps.map((item) => item.id)).toEqual(["example"]);
   });
 });

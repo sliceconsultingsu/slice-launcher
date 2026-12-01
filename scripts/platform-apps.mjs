@@ -299,7 +299,7 @@ export async function checkApps(root) {
   }
 }
 export async function createApp(root, id, name = id) {
-  if (!idPattern.test(id)) throw new Error("Use a lowercase app ID, e.g. alumni");
+  if (!idPattern.test(id)) throw new Error("Use a lowercase app ID, e.g. my-tool");
   if (typeof name !== "string" || !name.trim() || name.length > 80)
     throw new Error("Use an app name of 1–80 characters");
   const catalog = await readCatalog(root);

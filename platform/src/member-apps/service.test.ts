@@ -492,7 +492,7 @@ describe("asking about apps", () => {
     expect(await status(() => apps.status(who("owner"), "notes"))).toBeUndefined();
     expect(await status(() => apps.status(who("max"), "notes"))).toBe(403);
     expect(await status(() => apps.status(who("ana"), "nowhere"))).toBe(404);
-    expect(await status(() => apps.status(who("owner"), "alumni"))).toBe(404);
+    expect(await status(() => apps.status(who("owner"), "example"))).toBe(404);
   });
 
   it("lists the apps a person owns or edits and how many more they can create", async () => {

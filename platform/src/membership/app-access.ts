@@ -47,7 +47,7 @@ export function editsApp(state: State, member: Member, appId: string): boolean {
   return managesApp(state, member, appId) || roleOn(state, member, appId) === "editor";
 }
 
-/** The permissions of one app this member holds, as full IDs such as "app.alumni.open". */
+/** The permissions of one app this member holds, as full IDs such as "app.example.open". */
 export function appPermissions(state: State, member: Member, app: AppDescriptor): string[] {
   if (member.status !== "active") return [];
   const full = (action: string) => `app.${app.id}.${action}`;

@@ -11,7 +11,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { identityToken } from "./identity";
 
 // An app's owners on its card, and one person's profile, with invented people: a Slice admin,
-// Morgan (who owns the alumni directory) and Olive (an ordinary member it is shared with).
+// Morgan (who owns the example app) and Olive (an ordinary member it is shared with).
 // Morgan chooses a picture of her own; Olive has none.
 
 /** A drawn picture, wider than it is tall, as a PNG file. Nothing here is a real person's. */
@@ -134,7 +134,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     });
     await send(admin.context, {
       type: "app.update",
-      id: "alumni",
+      id: "example",
       visibility: "private",
       managers: [morganId],
       people: [{ memberId: oliveId, powers: [] }],
@@ -200,8 +200,8 @@ test("a member sees who owns an app on its card and opens that person's profile"
     // pointed at or focused.
     await olive.page.setViewportSize({ width: 1280, height: 720 });
     await olive.page.goto("/");
-    const card = olive.page.locator(".app-card", { hasText: "Alumni directory" });
-    const owners = card.getByRole("list", { name: "Owners of Alumni directory" });
+    const card = olive.page.locator(".app-card", { hasText: "Example app" });
+    const owners = card.getByRole("list", { name: "Owners of Example app" });
     const icon = owners.getByRole("link");
     await expect(icon).toHaveCount(1);
     await expect(icon).toHaveAttribute("href", `/people/${morganId}`);
@@ -250,9 +250,9 @@ test("a member sees who owns an app on its card and opens that person's profile"
     // It stays away until focus has left the icon and come back.
     await icon.blur();
     // The card still opens its app from its name.
-    await expect(card.getByRole("link", { name: "Alumni directory" })).toHaveAttribute(
+    await expect(card.getByRole("link", { name: "Example app" })).toHaveAttribute(
       "href",
-      "/apps/alumni",
+      "/apps/example",
     );
     // What can be pressed is at least 44px tall, though the icon is 32px.
     const target = await icon.evaluate((link) => {
@@ -290,9 +290,9 @@ test("a member sees who owns an app on its card and opens that person's profile"
     // Olive has no picture, so the link to her own account keeps her letter.
     await expect(olive.page.locator(".account-nav .account-avatar")).toHaveText("O");
     await expect(main.getByText("Project manager", { exact: true })).toBeVisible();
-    await expect(main.getByRole("link", { name: "Alumni directory" })).toHaveAttribute(
+    await expect(main.getByRole("link", { name: "Example app" })).toHaveAttribute(
       "href",
-      "/apps/alumni",
+      "/apps/example",
     );
     await expect(main).not.toContainText("555");
     await expect(main).not.toContainText("@");
@@ -358,7 +358,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
       path: test.info().outputPath("profile-admin-desktop.png"),
       fullPage: true,
     });
-    await admin.page.goto("/about/alumni");
+    await admin.page.goto("/about/example");
     await admin.page
       .locator(".about-summary")
       .getByRole("link", { name: "Morgan Example" })
@@ -370,7 +370,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await offline.context.route("**/api/photos/*", (route) => route.abort());
     await offline.page.goto("/");
     const letter = offline.page
-      .locator(".app-card", { hasText: "Alumni directory" })
+      .locator(".app-card", { hasText: "Example app" })
       .locator(".owner-avatar");
     await expect(letter).toHaveText("M");
     await expect(letter.locator("img")).toHaveCount(0);
@@ -387,7 +387,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     expect((await morgan.context.request.get(stored)).status()).toBe(404);
     await olive.page.goto("/");
     await expect(
-      olive.page.locator(".app-card", { hasText: "Alumni directory" }).locator(".owner-avatar"),
+      olive.page.locator(".app-card", { hasText: "Example app" }).locator(".owner-avatar"),
     ).toHaveText("M");
 
     // A picture is answered only to someone signed in.

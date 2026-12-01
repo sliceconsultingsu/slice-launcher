@@ -223,7 +223,7 @@ describe("carrying a signed-in person to a member app", () => {
     expect(where(await ask("max", "?app=notes"))).toBe("/about/notes");
   });
 
-  it.each(["?app=nowhere", "?app=alumni", "?app=Notes", "?app=", "?", "?app=../notes"])(
+  it.each(["?app=nowhere", "?app=example", "?app=Notes", "?app=", "?", "?app=../notes"])(
     "answers 404 for %j",
     async (query) => {
       await setup();

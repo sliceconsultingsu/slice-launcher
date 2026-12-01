@@ -60,30 +60,30 @@ async function serve(t, fixture, fault = {}) {
       if (who === "owner")
         return send(200, {
           me: { email: emails.owner, status: "active" },
-          permissions: ["app.alumni.open"],
+          permissions: ["app.example.open"],
           members: joined ? [{ email: emails.newcomer, status: "pending" }] : [],
-          apps: [{ id: "alumni", canOpen: true, canManage: true }],
+          apps: [{ id: "example", canOpen: true, canManage: true }],
         });
       if (who === "pending")
         return send(200, {
           me: { status: "pending" },
           permissions: [],
           members: [],
-          apps: [{ id: "alumni", canOpen: Boolean(fault.pendingSeesApp), canManage: false }],
+          apps: [{ id: "example", canOpen: Boolean(fault.pendingSeesApp), canManage: false }],
         });
       return joined
         ? send(200, { revision: 1, me: { email: emails.newcomer, status: "pending" } })
         : send(200, { needsEnrollment: true });
     }
     const permitted = who === "owner" || fault.pendingReadsRecords;
-    if (path === "/api/apps/alumni/records")
-      return permitted ? send(200, { alumni: [] }) : send(403, { error: "No access." });
-    if (path === "/about/alumni") return send(200, undefined, { "content-type": "text/html" });
-    if (path === "/guides/alumni")
+    if (path === "/api/apps/example/records")
+      return permitted ? send(200, { example: [] }) : send(403, { error: "No access." });
+    if (path === "/about/example") return send(200, undefined, { "content-type": "text/html" });
+    if (path === "/guides/example")
       return fault.oldGuideLinkBreaks
         ? send(404, { error: "Not found." })
-        : send(308, undefined, { location: "/about/alumni" });
-    if (path === "/apps/alumni") {
+        : send(308, undefined, { location: "/about/example" });
+    if (path === "/apps/example") {
       if (who !== "owner") return send(307, undefined, { location: "/account" });
       response.writeHead(200, {
         "content-type": "text/html",
@@ -92,8 +92,8 @@ async function serve(t, fixture, fault = {}) {
       const icon = fault.pageLosesTabIcon ? "" : '<link rel="icon" href="/favicon.ico"/>';
       return response.end(
         fault.appPageLosesBar
-          ? `${icon}<main>Alumni</main>`
-          : `${icon}<header class="build-bar app-bar"><a href="/">Applications</a></header><main>Alumni</main>`,
+          ? `${icon}<main>Example</main>`
+          : `${icon}<header class="build-bar app-bar"><a href="/">Applications</a></header><main>Example</main>`,
       );
     }
     return send(404, { error: "Not found." });

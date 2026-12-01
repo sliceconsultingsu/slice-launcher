@@ -16,7 +16,7 @@ There are no retries. Browser workers run serially against a new database each i
 
 `pnpm smoke:launcher` starts the compiled Worker with Wrangler and a disposable local D1 database in a temporary folder. It applies every migration, then adds synthetic people and sessions from `scripts/signed-in-smoke.mjs`. Only a hash of each session token is stored, as real sign-in does. The check then sends real `__Host-slice_session` cookies through the compiled routes:
 
-- An active member reaches their membership, the alumni API and the alumni page.
+- An active member reaches their membership, the example app's API and the example app's page.
 - A pending member is signed in but gets an empty permission list, a 403 from the app API and a redirect to their account from the app page.
 - Expired, unknown and missing sessions get 401.
 - A new person joins as pending. A write without the app's own origin is refused.

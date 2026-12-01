@@ -34,8 +34,8 @@ describe("what a member app can be called", () => {
   );
 
   it("refuses a name that is or was in use", () => {
-    expect(appIdProblem("alumni", ["alumni", "notes"])).toMatch(/already/);
-    expect(appIdProblem("notes", ["alumni", "notes"])).toMatch(/already/);
-    expect(appIdProblem("notes2", ["alumni", "notes"])).toBeNull();
+    expect(appIdProblem("example", ["example", "notes"])).toMatch(/already/);
+    expect(appIdProblem("notes", ["example", "notes"])).toMatch(/already/);
+    expect(appIdProblem("notes2", ["example", "notes"])).toBeNull();
   });
 });

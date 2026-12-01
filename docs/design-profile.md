@@ -245,7 +245,6 @@ Target WCAG 2.1 AA. The browser tests run axe with the `wcag2a`, `wcag2aa` and `
 ## App modules
 
 - Render inside the platform shell; do not add another header, logo, footer, theme or global stylesheet.
-- **One approved exception:** the alumni directory has its own colours, typefaces and person tiles, agreed with the maintainer. Its values live in `platform/apps/alumni/ui/alumni.css` and are explained in [its README](../platform/apps/alumni/README.md#how-it-looks). Do not copy them into another app.
 - Use the shared classes and `@slice/ui` components. App-specific styles stay in the app folder and use the tokens above.
 - Do not add UI frameworks, component libraries, icon packs or web fonts without maintainer agreement.
 - Public metadata in `app.json` (name and description) shows on the Slice OS tile. Keep the name short and the description to one plain sentence saying who it helps and how.
@@ -267,7 +266,7 @@ Copy this into the PR's Validation section for any visible change, marking each 
 These are real differences between today's code and this profile. Fix them in focused PRs; do not copy them into new work.
 
 - **Hard-coded colors.** Most values above are typed as hex in `globals.css` and `packages/ui/src/app-tile.tsx` instead of CSS variables. New code should use variables; a follow-up should add the missing ones (for example `--page`, `--surface`, `--accent-hover`).
-- **Pictures of the earlier look.** The look changed on December 1, 2026. The pictures in `docs/images/` that the browser tests take were retaken that day; about forty others (the AI connection pages, the Alumni directory, parts of the workspace) still show warm paper and a header across the top. Retake one when you next touch the screen it shows.
+- **Pictures of the earlier look.** The look changed on December 1, 2026. The pictures in `docs/images/` that the browser tests take were retaken that day; others (the AI connection pages, parts of the workspace) still show warm paper and a header across the top. Retake one when you next touch the screen it shows.
 - **Form control borders are too faint.** `#d9dae0` (`--field-line`) on white is about 1.4:1, below the 3:1 that WCAG 2.1 asks for the boundary of an input. axe does not catch this. Darken the border in a dedicated PR and recheck screenshots.
 - **App page shell is incomplete.** `platform/app/apps/[appId]/[[...path]]/page.tsx` renders a plain text header without the logo, skip link, `main` id or `AccountNav`. App modules should look like Slice OS; the platform owner should bring this shell in line.
 - **No automated design check.** CI checks accessibility rules with axe but does not check tokens or copy. Reviewers and this checklist carry that today.

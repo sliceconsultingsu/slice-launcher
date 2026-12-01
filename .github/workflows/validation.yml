@@ -125,48 +125,11 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  team:
-    name: Alumni directory browser tests
-    if: inputs.tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
-        with:
-          version: 10.17.1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @slice/launcher exec playwright install --with-deps chromium
-      - run: pnpm test:team
-      - name: Confirm tests left the checkout unchanged
-        run: |
-          changes=$(git status --porcelain)
-          if [ -n "$changes" ]; then
-            echo "::error::Tests must not change repository files. Changed: $changes"
-            exit 1
-          fi
-      - name: Synthetic browser diagnostics
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: team-browser-diagnostics
-          path: |
-            platform/playwright-report/
-            platform/test-results/
-          retention-days: 7
-          if-no-files-found: ignore
-
   # The release is built in a fresh job so files written by tests (including git-ignored ones
   # such as .env files the build reads) cannot change what ships.
   release:
     name: Release build from a clean checkout
-    needs: [quick, unit, browser, team]
+    needs: [quick, unit, browser]
     # Runs after the checks, or without them when the caller says these files already passed.
     if: ${{ !cancelled() && inputs.release && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest

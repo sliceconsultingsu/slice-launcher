@@ -2,7 +2,7 @@
 
 **Making a new app? It does not go here.** A new app on Slice is a member app, made with your own AI and published through Slice OS: start with [making an app](../../docs/building-an-app.md).
 
-This folder holds the apps built into Slice OS, one folder each. The alumni directory is the only one; the [team guide](../../docs/team/README.md) explains how to work on it. To start another built-in app, once the maintainer has agreed to it, run from the repository root:
+This folder holds the apps built into Slice OS, one folder each. None is built in today: the Alumni directory, the only one there has been, became a member app on December 1, 2026. What is here is [example](example/README.md), a small app with made-up records that Slice OS's own checks use and the live site does not serve. To start a built-in app, once the maintainer has agreed to it, run from the repository root:
 
 ```sh
 pnpm app:create my-tool "My tool"

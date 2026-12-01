@@ -20,7 +20,7 @@ import {
 } from "./app-manage-model";
 
 const saved: Draft = {
-  id: "alumni",
+  id: "example",
   visibility: "private",
   managers: ["max"],
   editors: [],
@@ -56,7 +56,7 @@ function view(overrides: Partial<View> = {}): View {
     catalog: [],
     apps: [
       {
-        id: "alumni",
+        id: "example",
         canOpen: true,
         canManage: true,
         canEdit: true,
@@ -130,7 +130,7 @@ describe("editing an app's settings", () => {
   it("sends the whole settings as one command", () => {
     expect(toCommand({ ...saved, visibility: "public" })).toEqual({
       type: "app.update",
-      id: "alumni",
+      id: "example",
       visibility: "public",
       managers: ["max"],
       editors: [],
@@ -147,8 +147,8 @@ describe("editing an app's settings", () => {
   });
 
   it("says how many people making an app public reaches", () => {
-    expect(publicConfirmation("Alumni directory", { active: 3, invited: 108 })).toBe(
-      "This opens Alumni directory to all 3 active members, and to 108 invited people as they sign in.",
+    expect(publicConfirmation("Example app", { active: 3, invited: 108 })).toBe(
+      "This opens Example app to all 3 active members, and to 108 invited people as they sign in.",
     );
     expect(publicConfirmation("Notes", { active: 1, invited: 1 })).toBe(
       "This opens Notes to 1 active member, and to 1 invited person as they sign in.",
@@ -161,13 +161,13 @@ describe("editing an app's settings", () => {
 
 describe("settings that name a power the app no longer has", () => {
   const app = {
-    id: "alumni",
-    name: "Alumni directory",
+    id: "example",
+    name: "Example app",
     description: "",
     icon: "",
     permissions: [
       { id: "records.read", label: "Browse", withAccess: true },
-      { id: "admin", label: "Manage alumni data" },
+      { id: "admin", label: "Manage example data" },
     ],
   };
   it("starts the form without it, so the next save is not refused", () => {
@@ -238,16 +238,16 @@ describe("who an owner can see and pick", () => {
   it("lists an app's extra powers and leaves out what comes with access", () => {
     expect(
       extraPowers({
-        id: "alumni",
-        name: "Alumni directory",
+        id: "example",
+        name: "Example app",
         description: "",
         icon: "",
         permissions: [
           { id: "records.read", label: "Browse", withAccess: true },
-          { id: "admin", label: "Manage alumni data" },
+          { id: "admin", label: "Manage example data" },
         ],
       }),
-    ).toEqual([{ id: "admin", label: "Manage alumni data" }]);
+    ).toEqual([{ id: "admin", label: "Manage example data" }]);
   });
 });
 
@@ -255,8 +255,8 @@ describe("what the app page shows", () => {
   const app = (overrides = {}) => view({ apps: [{ ...view().apps[0], ...overrides }] });
 
   it("opens for someone who can open or work on the app", () => {
-    expect(aboutState(view(), "alumni")).toEqual({ kind: "open", app: view().apps[0] });
-    expect(aboutState(app({ canOpen: false }), "alumni").kind).toBe("open");
+    expect(aboutState(view(), "example")).toEqual({ kind: "open", app: view().apps[0] });
+    expect(aboutState(app({ canOpen: false }), "example").kind).toBe("open");
   });
 
   it("says in a sentence what this person is on the app", () => {
@@ -272,19 +272,19 @@ describe("what the app page shows", () => {
 
   it("tells an active member without access that the app is private, and who to ask", () => {
     const closed = app({ canOpen: false, canManage: false, canEdit: false, settings: undefined });
-    expect(aboutState(closed, "alumni")).toEqual({ kind: "private", managers: ["Max Example"] });
+    expect(aboutState(closed, "example")).toEqual({ kind: "private", managers: ["Max Example"] });
   });
 
   it("sends someone with no profile, or not yet active, to their account", () => {
-    expect(aboutState({ needsEnrollment: true }, "alumni")).toEqual({ kind: "inactive" });
+    expect(aboutState({ needsEnrollment: true }, "example")).toEqual({ kind: "inactive" });
     const pending = view({
       me: { ...view().me, status: "pending" },
       apps: [{ ...view().apps[0], canOpen: false, canManage: false, managers: [] }],
     });
-    expect(aboutState(pending, "alumni")).toEqual({ kind: "inactive" });
+    expect(aboutState(pending, "example")).toEqual({ kind: "inactive" });
   });
 
   it("treats an app the view does not mention as private", () => {
-    expect(aboutState(view({ apps: [] }), "alumni")).toEqual({ kind: "private", managers: [] });
+    expect(aboutState(view({ apps: [] }), "example")).toEqual({ kind: "private", managers: [] });
   });
 });

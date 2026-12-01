@@ -49,15 +49,13 @@ One more, from a different source: the built Worker run locally (`wrangler dev`)
 
 ## A built-in app
 
-The same bar over a built-in app's own pages (`/apps/<id>`). Captured on November 30, 2026 from the built Worker run locally (`wrangler dev`) with the made-up Slice admin from `scripts/signed-in-smoke.mjs` and an empty database, opened in Chromium. No real member or alumni data appears.
+The same bar over a built-in app's own pages (`/apps/<id>`). The first and last pictures show the example app that Slice OS's own checks use, and were taken on December 1, 2026 by `pnpm test:e2e` (`platform/tests/e2e/settings.spec.ts`) with a made-up Slice admin. The middle one was captured on November 30, 2026 from the built Worker run locally (`wrangler dev`). No real member or alumni data appears.
 
-| View                                                                | Screenshot                                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The alumni directory under the bar, desktop (1280px)                | ![A built-in app under its bar](built-in-bar-desktop.png)                 |
-| The bar for someone who only opens a member app                     | ![A member app for someone it is shared with](app-bar-viewer-desktop.png) |
-| The three dots, as they were before History and Code became buttons | ![The bar's three dots](built-in-bar-menu.png)                            |
-| **Share**: the app's settings, opened from the bar                  | ![A built-in app's settings](built-in-bar-share.png)                      |
-| The same page, mobile (390px)                                       | ![A built-in app on a phone](built-in-bar-mobile.png)                     |
+| View                                            | Screenshot                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------------- |
+| The example app under the bar, desktop (1280px) | ![A built-in app under its bar](built-in-bar-desktop.png)                 |
+| The bar for someone who only opens a member app | ![A member app for someone it is shared with](app-bar-viewer-desktop.png) |
+| The same page as the first, mobile (390px)      | ![A built-in app on a phone](built-in-bar-mobile.png)                     |
 
 `pnpm test:e2e` (`platform/tests/e2e/settings.spec.ts`) checks the bar for a member and for a Slice admin, and `pnpm smoke:launcher` fails if a built-in app's page is served without it.
 
