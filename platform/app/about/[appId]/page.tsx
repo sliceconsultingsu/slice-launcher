@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Markdown from "react-markdown";
 import { AppIcon } from "@slice/ui";
 import { AccountNav } from "../../../src/membership/account-nav";
@@ -11,6 +11,7 @@ import { MemberAboutView } from "../../../src/lib/member-about-view";
 import { MEMBER_APP_ICON } from "../../../src/lib/member-app-model";
 import { validAppId } from "../../../src/member-apps/rules";
 import { BrandMark } from "../../../src/lib/brand-mark";
+import { movedApps } from "../../../src/platform/moved-runtime";
 
 // One page per app: its guide for everyone who can open it, and its settings for the people who
 // run it. The page shell is public catalog information, like app.json; what it shows a person
@@ -36,6 +37,9 @@ export async function generateMetadata({
 
 export default async function AboutPage({ params }: { params: Promise<{ appId: string }> }) {
   const { appId } = await params;
+  // A built-in app that has moved: its page is the page of the app that replaced it.
+  const movedTo = movedApps().get(appId);
+  if (movedTo) redirect(`/about/${movedTo}`);
   const guide = findGuide(appId);
   if (!guide && !validAppId(appId)) notFound();
   return (

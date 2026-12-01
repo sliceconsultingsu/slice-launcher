@@ -7,6 +7,7 @@ import { apps } from "../src/lib/apps";
 import { memberAppRequest, memberAppsService, skillsService } from "../src/member-apps/runtime";
 import { Repository } from "../src/membership/repository";
 import { createMcpAdapter } from "../src/platform/mcp";
+import { parseMoved, staying } from "../src/platform/moved";
 import { modules } from "../src/platform/registry.generated";
 
 export default createSliceWorker<CloudflareEnv>({
@@ -17,7 +18,8 @@ export default createSliceWorker<CloudflareEnv>({
   // a browser session. It reloads current membership on every request.
   mcp: (request, identity, env) =>
     createMcpAdapter({
-      catalog: apps,
+      // An app that has moved offers its tools from the member app that replaced it.
+      catalog: staying(apps, parseMoved(env.MOVED_APPS)),
       modules,
       verify: async () => identity,
       loadState: () => new Repository(env.MEMBERSHIP_DB).load(),
