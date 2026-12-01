@@ -47,13 +47,13 @@ const builtIn: AppView = {
 };
 
 describe("tiles for apps members made", () => {
-  it("links a live app to its own address and to its page in the launcher", () => {
+  it("opens a live app on Slice OS, under its bar", () => {
     const tiles = memberTiles([builtIn, told("notes")], "slice.example");
     expect(tiles).toHaveLength(1);
     expect(tiles[0]).toMatchObject({
       app: { id: "notes", name: "notes app", description: "About notes" },
       isPrivate: true,
-      href: "https://notes.slice.example",
+      href: "/build/notes",
     });
     expect(tiles[0].app.icon).toMatch(/^\/brand\/.+\.svg$/);
   });
@@ -79,7 +79,7 @@ describe("tiles for apps members made", () => {
       },
     });
     expect(memberTiles([draft], "slice.example")[0]).toMatchObject({
-      href: "https://notes.slice.example",
+      href: "/build/notes",
     });
     expect(memberTiles([draft], "slice.example")[0]).not.toHaveProperty("unavailable");
   });
@@ -154,7 +154,7 @@ describe("tiles for apps members made", () => {
     });
   });
 
-  it("opens every other app at its own address, even for a Slice admin who could change it", () => {
+  it("opens every other app in the same place, for a Slice admin and for someone it is shared with", () => {
     const theirs = {
       id: "notes",
       visibility: "private" as const,
@@ -173,7 +173,15 @@ describe("tiles for apps members made", () => {
       ],
       "slice.example",
     );
-    expect(tile).toMatchObject({ sections: ["shared"], href: "https://notes.slice.example" });
+    expect(tile).toMatchObject({ sections: ["shared"], href: "/build/notes" });
+    // Someone who can only open it gets the same address, and nothing while it is offline.
+    const viewer = (live: boolean) =>
+      memberTiles(
+        [told("notes", { member: { name: "Notes", description: "", live } })],
+        "slice.example",
+      )[0];
+    expect(viewer(true).href).toBe("/build/notes");
+    expect(viewer(false)).toMatchObject({ href: null, unavailable: "Offline" });
   });
 
   it("puts each app on its lists: yours, the firm's, or shared with you", () => {

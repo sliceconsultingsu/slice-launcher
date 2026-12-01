@@ -196,14 +196,14 @@ describe("one person's profile for a viewer", () => {
         {
           id: "plans",
           name: "Plans",
-          href: "https://plans.slice.example",
+          href: "/build/plans",
           note: "Public",
           made: false,
         },
         {
           id: "notes",
           name: "Team notes",
-          href: "https://notes.slice.example",
+          href: "/build/notes",
           note: "Private",
           made: true,
         },
@@ -439,7 +439,7 @@ describe("the profile page", () => {
     expect(out).toContain("<h1>Ana Example</h1><p>Project manager</p>");
     expect(out).toContain('<h2 id="profile-apps">Apps</h2>');
     expect(out).toContain(
-      '<li><a href="https://notes.slice.example">Team notes</a><span class="field-note">Started it · Private</span></li>',
+      '<li><a href="/build/notes">Team notes</a><span class="field-note">Started it · Private</span></li>',
     );
     expect(out).toContain("Only the apps you can open are listed.");
     expect(out).not.toContain("Edit profile");
