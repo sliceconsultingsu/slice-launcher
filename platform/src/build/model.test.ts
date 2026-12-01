@@ -37,6 +37,7 @@ const app = (
 const view = (apps: AppView[], me = "ana"): View => ({
   revision: 3,
   organization: "Slice Consulting",
+  firm: { semester: "Fall 2026", positions: [], projects: [] },
   me: {
     id: me,
     email: `${me}@example.test`,

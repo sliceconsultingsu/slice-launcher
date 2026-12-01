@@ -96,6 +96,19 @@ it("upgrades the frozen prior schema without losing existing members or audit hi
     }),
   ).rejects.toMatchObject({ status: 503 });
   expect(await repo.load()).toEqual(before);
+  // And for projects: none exist, and saving one is refused, until its table does.
+  expect(before.projects).toEqual([]);
+  await expect(
+    repo.commit(before, {
+      state: {
+        ...before,
+        revision: before.revision + 1,
+        projects: [{ id: "p1", client: "Northwind", semester: "Fall 2026", team: [] }],
+      },
+      audit: { ...audit[0], id: "too-early-project" },
+    }),
+  ).rejects.toMatchObject({ status: 503 });
+  expect(await repo.load()).toEqual(before);
   const files = await migrate(db);
   expect(await repo.load()).toEqual(before);
   expect(await repo.history()).toEqual(audit);
@@ -122,6 +135,27 @@ it("loads app settings and no member apps while only the member apps tables are 
     const state = await new Repository(db).load();
     expect(state.memberApps).toEqual([]);
     expect(state.apps).toEqual([{ id: "alumni", visibility: "public", managers: [], people: [] }]);
+  } finally {
+    await partial.runtime.dispose();
+  }
+});
+it("loads everything else and no projects while only the projects table is missing", async () => {
+  // The state between the release of projects and its migration: 0012 applied, 0013 not.
+  const partial = await database();
+  try {
+    const { db } = partial;
+    await migrate(db);
+    await db.batch([
+      db.prepare("DROP TABLE projects"),
+      db.prepare(
+        `INSERT INTO app_settings(id, document) VALUES ('alumni', '{"id":"alumni","visibility":"public","managers":[],"people":[]}')`,
+      ),
+    ]);
+    const repo = new Repository(db);
+    const state = await repo.load();
+    expect(state.projects).toEqual([]);
+    expect(state.apps).toEqual([{ id: "alumni", visibility: "public", managers: [], people: [] }]);
+    expect(state.levels).toMatchObject([{ id: "member" }]);
   } finally {
     await partial.runtime.dispose();
   }

@@ -170,6 +170,123 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       ),
     ).toBe(true);
 
+    // Positions and project teams. A Slice admin assigns them; every member who has the
+    // directory reads them, and each person finds their own on their overview and profile.
+    const { semester } = (await (await ownerContext.request.get("/api/membership")).json()).firm;
+    await tabs(owner).filter({ hasText: "Positions and projects" }).click();
+    await expect(owner).toHaveURL(/\/account#positions-and-projects$/);
+    await expect(owner.getByText(`Nobody has a position for ${semester} yet.`)).toBeVisible();
+    const assign = owner.locator("form", { hasText: "Assign a position" });
+    await assign.getByRole("combobox", { name: /^Person/ }).selectOption({
+      label: "Synthetic Member",
+    });
+    await assign.getByRole("combobox", { name: /^Position/ }).selectOption("council");
+    await assign.getByLabel("Office").fill("Recruitment Chair");
+    await assign.getByRole("button", { name: "Assign position" }).click();
+    await expect(owner.getByRole("status")).toHaveText("Changes saved.");
+    await expect(owner.getByRole("list", { name: "Executive Council" })).toContainText(
+      "Synthetic Member",
+    );
+    await owner.getByLabel("Client", { exact: true }).fill("Northwind Bakery");
+    await owner.getByRole("button", { name: "Add project" }).click();
+    await expect(owner.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
+    const team = owner.getByRole("form", { name: "Add to Northwind Bakery" });
+    // The first person added to a team is offered as its manager, the next as a consultant.
+    await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("pm");
+    await team.getByRole("combobox", { name: /^Person/ }).selectOption({
+      label: "Synthetic Member",
+    });
+    await team.getByRole("button", { name: "Add to team" }).click();
+    await expect(
+      owner.getByRole("button", { name: "Remove Synthetic Member from Northwind Bakery" }),
+    ).toBeVisible();
+    await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("consultant");
+    await team.getByRole("combobox", { name: /^Person/ }).selectOption({
+      label: "owner@example.test",
+    });
+    await team.getByRole("button", { name: "Add to team" }).click();
+    await expect(
+      owner.getByRole("button", { name: "Remove owner@example.test from Northwind Bakery" }),
+    ).toBeVisible();
+    await owner.getByLabel("Client", { exact: true }).fill("Tailspin Toys");
+    await owner.getByRole("button", { name: "Add project" }).click();
+    await expect(owner.getByRole("heading", { name: "Tailspin Toys" })).toBeVisible();
+    await accessible(owner);
+    await owner.screenshot({
+      path: test.info().outputPath("account-roster-admin-desktop.png"),
+      fullPage: true,
+    });
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await accessible(owner);
+    await owner.screenshot({
+      path: test.info().outputPath("account-roster-admin-mobile.png"),
+      fullPage: true,
+    });
+    await owner.setViewportSize({ width: 1280, height: 720 });
+    await member.getByRole("button", { name: "Refresh", exact: true }).click();
+    await tabs(member).filter({ hasText: "Positions and projects" }).click();
+    await expect(member.getByRole("list", { name: "Executive Council" })).toContainText(
+      "Recruitment Chair",
+    );
+    await expect(member.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
+    await expect(member.getByText("Synthetic Member (you)")).toBeVisible();
+    await expect(member.getByRole("button", { name: "Assign position" })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+    await accessible(member);
+    await member.screenshot({
+      path: test.info().outputPath("account-roster-member-desktop.png"),
+      fullPage: true,
+    });
+    const reader = await (await memberContext.request.get("/api/membership")).json();
+    for (const command of [
+      {
+        type: "position.assign",
+        memberId: reader.me.id,
+        position: "board",
+        office: "President",
+        semesters: [semester],
+      },
+      { type: "project.save", client: "Escalation", semester, team: [] },
+    ]) {
+      expect(
+        (
+          await memberContext.request.post("/api/membership", {
+            headers: { origin: new URL(member.url()).origin },
+            data: { revision: reader.revision, command },
+          })
+        ).status(),
+      ).toBe(403);
+    }
+    await tabs(member).filter({ hasText: "Overview" }).click();
+    const thisSemester = member.locator("section", {
+      has: member.getByRole("heading", { name: `${semester} at Slice` }),
+    });
+    await expect(thisSemester).toContainText("Recruitment Chair, Executive Council");
+    await expect(thisSemester.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
+    await expect(thisSemester).toContainText("Project manager");
+    await accessible(member);
+    await member.screenshot({
+      path: test.info().outputPath("account-overview-assigned-desktop.png"),
+      fullPage: true,
+    });
+    await thisSemester.getByRole("button", { name: "See all positions and projects" }).click();
+    await expect(member).toHaveURL(/\/account#positions-and-projects$/);
+    await tabs(member).filter({ hasText: "My profile" }).click();
+    // Their role is now the position Slice assigned, and is no longer theirs to type.
+    await expect(member.getByLabel("Role", { exact: true })).toHaveValue(
+      "Recruitment Chair, Executive Council",
+    );
+    await expect(member.getByLabel("Role", { exact: true })).toHaveAttribute("readonly", "");
+    const past = member.locator("section", {
+      has: member.getByRole("heading", { name: "Your history at Slice" }),
+    });
+    await expect(past).toContainText("Northwind Bakery, project manager");
+    await accessible(member);
+    await member.screenshot({
+      path: test.info().outputPath("account-profile-history-desktop.png"),
+      fullPage: true,
+    });
+
     await owner.getByRole("button", { name: "Access levels", exact: true }).click();
     await owner.getByRole("button", { name: "Create access level", exact: true }).click();
     await owner.getByLabel("Name", { exact: true }).fill("History reader");

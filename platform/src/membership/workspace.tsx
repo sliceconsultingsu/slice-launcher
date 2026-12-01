@@ -6,8 +6,10 @@ import type { Audit, Command, OwnAction, View } from "./contracts";
 import { AddMember, LevelEditor, MemberEditor, ProfileEditor } from "./editors";
 import { organizationRole } from "./access-summary";
 import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
+import { HistoryAtSlice, Roster } from "./roster";
+import { assignedRole } from "./semester";
 
-type Tab = "overview" | "profile" | "connected" | "members" | "levels" | "history";
+type Tab = "overview" | "profile" | "connected" | "roster" | "members" | "levels" | "history";
 /**
  * Each tab's place in the page's address, such as /account#connected-apps, so a link can open
  * one and a reload stays on it.
@@ -16,6 +18,7 @@ const HASH_FOR_TAB: Record<Tab, string> = {
   overview: "#overview",
   profile: "#profile",
   connected: "#connected-apps",
+  roster: "#positions-and-projects",
   members: "#members",
   levels: "#access-levels",
   history: "#activity",
@@ -146,6 +149,11 @@ export function MembershipWorkspace() {
     { id: "overview", label: "Overview", visible: true },
     { id: "profile", label: "My profile", visible: true },
     { id: "connected", label: "Connected apps", visible: view?.me.status === "active" },
+    {
+      id: "roster",
+      label: "Positions and projects",
+      visible: can("members.read") || can("members.manage") || can("projects.manage"),
+    },
     { id: "members", label: "Members", visible: can("members.read") || can("members.manage") },
     { id: "levels", label: "Access levels", visible: can("levels.manage") },
     { id: "history", label: "Activity", visible: can("audit.read") },
@@ -247,36 +255,52 @@ export function MembershipWorkspace() {
             <p className="notice">Your access has been suspended. Contact a Slice admin.</p>
           )}
           {activeTab === "overview" && (
-            <Overview view={view} activity={activity} onEdit={() => void showTab("profile")} />
+            <Overview
+              view={view}
+              activity={activity}
+              onEdit={() => void showTab("profile")}
+              onRoster={
+                tabs.find((item) => item.id === "roster")?.visible
+                  ? () => void showTab("roster")
+                  : undefined
+              }
+            />
           )}
           {activeTab === "profile" && (
             <div className="profile-grid">
-              <aside className="account-card profile-summary">
-                <span className="profile-avatar" aria-hidden="true">
-                  {(view.me.name || "Member").charAt(0).toUpperCase()}
-                </span>
-                <h2>{view.me.name || "Your profile"}</h2>
-                <p>{view.me.title || "Slice Consulting"}</p>
-                <strong aria-label="Your organization role">
-                  {organizationRole(view.me, view.permissions)}
-                </strong>
-                <span className={`status-badge status-${view.me.status}`}>
-                  {view.me.status === "pending" ? "Pending approval" : view.me.status}
-                </span>
-                <p className="field-note">
-                  {view.me.owner && view.me.status === "active"
-                    ? "As a Slice admin, you have full access, regardless of your base access level."
-                    : "Your access comes from your assigned level and any individual permissions."}
-                </p>
-                <form method="post" action="/api/auth/logout">
-                  <button type="submit" className="text-button">
-                    Sign out
-                  </button>
-                  <button type="submit" name="everywhere" value="1" className="text-button">
-                    Sign out everywhere
-                  </button>
-                </form>
-              </aside>
+              <div className="profile-side">
+                <aside className="account-card profile-summary">
+                  <span className="profile-avatar" aria-hidden="true">
+                    {(view.me.name || "Member").charAt(0).toUpperCase()}
+                  </span>
+                  <h2>{view.me.name || "Your profile"}</h2>
+                  <p>
+                    {assignedRole(view.me.positions, view.firm.semester) ||
+                      view.me.title ||
+                      "Slice Consulting"}
+                  </p>
+                  <strong aria-label="Your organization role">
+                    {organizationRole(view.me, view.permissions)}
+                  </strong>
+                  <span className={`status-badge status-${view.me.status}`}>
+                    {view.me.status === "pending" ? "Pending approval" : view.me.status}
+                  </span>
+                  <p className="field-note">
+                    {view.me.owner && view.me.status === "active"
+                      ? "As a Slice admin, you have full access, regardless of your base access level."
+                      : "Your access comes from your assigned level and any individual permissions."}
+                  </p>
+                  <form method="post" action="/api/auth/logout">
+                    <button type="submit" className="text-button">
+                      Sign out
+                    </button>
+                    <button type="submit" name="everywhere" value="1" className="text-button">
+                      Sign out everywhere
+                    </button>
+                  </form>
+                </aside>
+                <HistoryAtSlice view={view} />
+              </div>
               <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
             </div>
           )}
@@ -286,6 +310,7 @@ export function MembershipWorkspace() {
               <BuildWithAiCard />
             </div>
           )}
+          {activeTab === "roster" && <Roster view={view} save={save} busy={busy} />}
           {activeTab === "members" && (
             <>
               <div className="section-toolbar">
@@ -449,6 +474,8 @@ export function MembershipWorkspace() {
                         ·{" "}
                         {view.members.find((member) => member.id === item.targetId)?.name ??
                           view.levels.find((level) => level.id === item.targetId)?.name ??
+                          view.firm.projects.find((project) => project.id === item.targetId)
+                            ?.client ??
                           item.targetId}
                       </p>
                       <details>

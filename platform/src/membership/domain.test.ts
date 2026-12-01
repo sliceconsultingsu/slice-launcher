@@ -560,3 +560,252 @@ describe("sign-in account IDs stay on the server", () => {
     });
   });
 });
+
+describe("positions and project teams", () => {
+  const fall = "Fall 2026";
+  const today = new Date("2026-11-30T12:00:00Z");
+  /** The owner, an active member (Person) and an invited one (Invited). */
+  function firm() {
+    let s = run(setup(), {
+      type: "member.add",
+      email: "invited@example.test",
+      name: "Invited",
+      levelId: "member",
+    });
+    s = enroll(s, person, { ...meta, id: "person-member" }).state;
+    s = run(s, {
+      type: "member.update",
+      id: "person-member",
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    });
+    s = run(s, { type: "profile.update", name: "Person", title: "Analyst" }, person.subject);
+    return { s, invited: s.members.find((m) => m.email === "invited@example.test")!.id };
+  }
+  const assign = (memberId: string, position: string, extra: object = {}) => ({
+    type: "position.assign",
+    memberId,
+    position,
+    office: "",
+    semesters: [fall],
+    ...extra,
+  });
+  const project = (client: string, team: object[] = [], extra: object = {}) => ({
+    type: "project.save",
+    client,
+    semester: fall,
+    team,
+    ...extra,
+  });
+
+  it("assigns a position for each semester named, and keeps an office only where there is one", () => {
+    let { s } = firm();
+    s = run(
+      s,
+      assign("person-member", "board", {
+        office: " VP of Finance ",
+        semesters: [fall, "Spring 2027", fall],
+      }),
+    );
+    s = run(s, assign("person-member", "consultant", { office: "Ignored" }));
+    expect(s.members.find((m) => m.id === "person-member")!.positions).toEqual([
+      { semester: "Spring 2027", position: "board", office: "VP of Finance" },
+      { semester: fall, position: "board", office: "VP of Finance" },
+      { semester: fall, position: "consultant", office: "" },
+    ]);
+    // Assigning the same position again for a semester replaces its office.
+    s = run(s, assign("person-member", "board", { office: "President" }));
+    expect(
+      s.members
+        .find((m) => m.id === "person-member")!
+        .positions!.filter((p) => p.semester === fall),
+    ).toEqual([
+      { semester: fall, position: "board", office: "President" },
+      { semester: fall, position: "consultant", office: "" },
+    ]);
+  });
+
+  it("takes one position away and leaves no empty list behind", () => {
+    let { s } = firm();
+    s = run(s, assign("person-member", "pm"));
+    const gone = {
+      type: "position.remove",
+      memberId: "person-member",
+      position: "pm",
+      semester: fall,
+    };
+    expect(() => run(s, { ...gone, semester: "Spring 2027" })).toThrow("does not hold");
+    s = run(s, gone);
+    expect(s.members.find((m) => m.id === "person-member")).not.toHaveProperty("positions");
+  });
+
+  it("refuses a position that does not exist, a semester that is not one, and an unknown person", () => {
+    const { s } = firm();
+    expect(() => run(s, assign("person-member", "intern"))).toThrow();
+    expect(() => run(s, assign("person-member", "pm", { semesters: ["Autumn 2026"] }))).toThrow();
+    expect(() => run(s, assign("person-member", "pm", { semesters: [] }))).toThrow();
+    expect(() => run(s, assign("nobody", "pm"))).toThrow("Member not found.");
+  });
+
+  it("lets only someone given the permission assign positions and teams", () => {
+    let { s } = firm();
+    for (const command of [
+      assign("person-member", "board", { office: "President" }),
+      project("Northwind"),
+    ])
+      expect(() => run(s, command, person.subject)).toThrow("do not have permission");
+    s = run(s, {
+      type: "member.update",
+      id: "person-member",
+      status: "active",
+      levelId: "member",
+      allow: ["projects.manage"],
+      deny: [],
+      owner: false,
+    });
+    s = run(s, assign("person-member", "pm"), person.subject);
+    s = run(s, project("Northwind"), person.subject);
+    expect(s.projects).toHaveLength(1);
+    // A position is not access: holding one changes no permission.
+    const { s: plain } = firm();
+    const before = effectivePermissions(
+      plain,
+      plain.members.find((m) => m.id === "person-member")!,
+    );
+    const after = run(plain, assign("person-member", "board", { office: "President" }));
+    expect(
+      effectivePermissions(
+        after,
+        after.members.find((m) => m.id === "person-member")!,
+      ),
+    ).toEqual(before);
+  });
+
+  it("saves a client's project with its team, managers first, one project a client a semester", () => {
+    const made = firm();
+    const { invited } = made;
+    let { s } = made;
+    s = run(s, project(" Northwind "));
+    const id = s.projects[0].id;
+    expect(s.projects[0]).toEqual({ id, client: "Northwind", semester: fall, team: [] });
+    s = run(
+      s,
+      project(
+        "Northwind",
+        [
+          { memberId: invited, role: "consultant" },
+          { memberId: "person-member", role: "pm" },
+        ],
+        { id },
+      ),
+    );
+    expect(s.projects).toHaveLength(1);
+    expect(s.projects[0].team).toEqual([
+      { memberId: "person-member", role: "pm" },
+      { memberId: invited, role: "consultant" },
+    ]);
+    expect(() => run(s, project("northwind"))).toThrow("already has a project in Fall 2026");
+    // The same client in another semester is another project.
+    s = run(s, project("Northwind", [], { semester: "Spring 2027" }));
+    expect(s.projects).toHaveLength(2);
+    expect(() => run(s, project("Tailspin", [{ memberId: "nobody", role: "pm" }]))).toThrow(
+      "Member does not exist.",
+    );
+    expect(() =>
+      run(
+        s,
+        project("Tailspin", [
+          { memberId: invited, role: "pm" },
+          { memberId: invited, role: "consultant" },
+        ]),
+      ),
+    ).toThrow("listed twice");
+    expect(() => run(s, project("Tailspin", [{ memberId: invited, role: "owner" }]))).toThrow();
+    expect(() => run(s, project("Tailspin", [], { id: "missing" }))).toThrow("Project not found.");
+    s = run(s, { type: "project.remove", id });
+    expect(s.projects.map((p) => p.semester)).toEqual(["Spring 2027"]);
+    expect(() => run(s, { type: "project.remove", id })).toThrow("Project not found.");
+  });
+
+  it("takes a removed member off every team", () => {
+    const made = firm();
+    const { invited } = made;
+    let { s } = made;
+    s = run(
+      s,
+      project("Northwind", [
+        { memberId: invited, role: "consultant" },
+        { memberId: "person-member", role: "pm" },
+      ]),
+    );
+    s = run(s, { type: "member.remove", id: invited });
+    expect(s.projects[0].team).toEqual([{ memberId: "person-member", role: "pm" }]);
+  });
+
+  it("tells someone with the directory everyone's positions and teams, and anyone else only their own", () => {
+    const made = firm();
+    const { invited } = made;
+    let { s } = made;
+    s = run(s, assign(invited, "board", { office: "President" }));
+    s = run(s, assign("person-member", "pm"));
+    s = run(s, project("Northwind", [{ memberId: "person-member", role: "pm" }]));
+    s = run(s, project("Tailspin", [{ memberId: invited, role: "pm" }]));
+    // A member holds the directory through the Member level.
+    const seen = memberView(s, person.subject, { today }).firm;
+    expect(seen.semester).toBe(fall);
+    expect(seen.positions).toEqual([
+      {
+        semester: fall,
+        position: "board",
+        office: "President",
+        memberId: invited,
+        name: "Invited",
+      },
+      { semester: fall, position: "pm", office: "", memberId: "person-member", name: "Person" },
+    ]);
+    expect(seen.projects.map((p) => p.client)).toEqual(["Northwind", "Tailspin"]);
+    expect(seen.projects[1].team).toEqual([{ memberId: invited, name: "Invited", role: "pm" }]);
+    // In the directory their role is what Slice assigned for this semester, not what they wrote.
+    const listed = memberView(s, person.subject, { today }).members;
+    expect(listed.find((m) => m.id === "person-member")).toMatchObject({
+      title: "Project Manager",
+    });
+    expect(
+      memberView(s, person.subject, { today: new Date("2027-02-01T12:00:00Z") }).members.find(
+        (m) => m.id === "person-member",
+      ),
+    ).toMatchObject({ title: "Analyst" });
+    // Without the directory: their own positions, and the teams they are on with their teammates.
+    s = run(s, {
+      type: "member.update",
+      id: "person-member",
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny: ["members.read"],
+      owner: false,
+    });
+    const own = memberView(s, person.subject, { today }).firm;
+    expect(own.positions.map((p) => p.memberId)).toEqual(["person-member"]);
+    expect(own.projects.map((p) => p.client)).toEqual(["Northwind"]);
+    // Suspended: their own positions and no team. Nobody else is shown a suspended person.
+    s = run(s, {
+      type: "member.update",
+      id: "person-member",
+      status: "suspended",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    });
+    const out = memberView(s, person.subject, { today }).firm;
+    expect(out.positions.map((p) => p.memberId)).toEqual(["person-member"]);
+    expect(out.projects).toEqual([]);
+    const admin = memberView(s, ownerIdentity.subject, { today }).firm;
+    expect(admin.positions.map((p) => p.memberId)).toEqual([invited]);
+    expect(admin.projects.find((p) => p.client === "Northwind")!.team).toEqual([]);
+  });
+});

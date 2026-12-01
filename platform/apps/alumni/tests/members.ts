@@ -48,6 +48,7 @@ export const membership: State = {
   ownerClaimed: true,
   levels: [],
   memberApps: [],
+  projects: [],
   members: Object.entries(people).map(([id, person]) => ({
     id,
     subject: `test|${id}`,

@@ -23,6 +23,7 @@ function host(powers: string[] | null = ["records.read"], catalog: AppDescriptor
     ownerClaimed: true,
     levels: [],
     memberApps: [],
+    projects: [],
     members: [
       {
         id: "learner",
