@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @slice/launcher dev",
     "build": "pnpm check:platform && pnpm -r --if-present build",
-    "lint": "pnpm check:platform && pnpm check:workspace && node scripts/check-architecture.mjs && eslint . && pnpm -r --if-present lint",
+    "lint": "pnpm check:platform && pnpm check:workspace && pnpm kit:check && node scripts/check-architecture.mjs && eslint . && pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "node --test scripts/*.test.mjs && pnpm -r --if-present test",
     "format:check": "prettier --check .",
@@ -24,11 +24,14 @@
     "check:platform": "node scripts/platform-apps.mjs check",
     "team:workspace": "node scripts/team-workspace.mjs",
     "team:dev": "pnpm --filter @slice/launcher team:dev",
-    "test:team": "pnpm --filter @slice/launcher test:team"
+    "test:team": "pnpm --filter @slice/launcher test:team",
+    "kit:build": "node scripts/build-kit.mjs",
+    "kit:check": "node scripts/build-kit.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@slice/config": "workspace:*",
+    "esbuild": "0.28.2",
     "eslint": "^10.14.0",
     "prettier": "^3.9.10",
     "saxes": "6.0.0",

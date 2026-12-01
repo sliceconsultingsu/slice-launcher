@@ -8,18 +8,13 @@ export const SHAPE = 1;
 /** Where React and the kit are answered, at every app's own address. */
 export const KIT = "/__slice/kit/1";
 /** The files of the kit, by name, as scripts/build-kit.mjs writes them. */
-export const KIT_FILES = [
-  "react.js",
-  "jsx-runtime.js",
-  "react-dom-client.js",
-  "kit.js",
-  "kit.css",
-] as const;
+export const KIT_FILES = ["react.js", "kit.js", "kit.css"] as const;
 /** What an app's code may import besides its own files, and the kit file each one is. */
 export const LIBRARIES: Readonly<Record<string, string>> = {
+  // One file holds all of React, so an app and the kit can only ever share one copy of it.
   react: "react.js",
-  "react/jsx-runtime": "jsx-runtime.js",
-  "react-dom/client": "react-dom-client.js",
+  "react/jsx-runtime": "react.js",
+  "react-dom/client": "react.js",
   "@slice/kit": "kit.js",
 };
 /** The libraries a person writes imports of. The others are Slice OS's own plumbing. */

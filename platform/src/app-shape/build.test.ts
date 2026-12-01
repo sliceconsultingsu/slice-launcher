@@ -55,7 +55,7 @@ describe("building an app in the shape", () => {
     const page = text(buildApp(files(), most).built, "index.html")!;
     expect(page).toContain("<title>Kickoff checklist</title>");
     expect(page).toContain(
-      '<script type="importmap">{"imports":{"react":"/__slice/kit/1/react.js","react/jsx-runtime":"/__slice/kit/1/jsx-runtime.js","react-dom/client":"/__slice/kit/1/react-dom-client.js","@slice/kit":"/__slice/kit/1/kit.js"}}</script>',
+      '<script type="importmap">{"imports":{"react":"/__slice/kit/1/react.js","react/jsx-runtime":"/__slice/kit/1/react.js","react-dom/client":"/__slice/kit/1/react.js","@slice/kit":"/__slice/kit/1/kit.js"}}</script>',
     );
     expect(page).toContain('<link rel="stylesheet" href="/__slice/kit/1/kit.css" />');
     expect(page).toContain('<script type="module" src="/app.entry.js"></script>');
