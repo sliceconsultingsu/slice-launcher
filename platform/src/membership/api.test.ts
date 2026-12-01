@@ -3,6 +3,7 @@ import { database, migrate, reset } from "../../tests/database";
 import { Repository } from "./repository";
 import { membershipRequest, errorResponse, PROFILE_EDITS_PER_DAY } from "./api";
 import { applyCommand } from "./domain";
+import { memoryPhotos } from "./photo";
 import type { View, MemberRecord } from "./contracts";
 let fixture: Awaited<ReturnType<typeof database>>;
 beforeAll(async () => {
@@ -135,9 +136,16 @@ it("rejects invalid envelopes and unrecognized methods without mutating D1", asy
   expect(await repo.load()).toEqual(before);
   expect(await repo.history()).toEqual([]);
 });
-it("gives someone who joins the Google picture sign-in held for them, then lets go of it", async () => {
+it("gives someone who joins a stored copy of the Google picture sign-in held for them", async () => {
   const repo = new Repository(fixture.db);
+  const photos = memoryPhotos();
   const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  const asked: string[] = [];
+  const fetchPhoto = (async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return new Response(jpeg);
+  }) as typeof fetch;
   const join = async (subject: string, cookie?: string) => {
     const { revision } = await repo.load();
     return membershipRequest(
@@ -152,26 +160,70 @@ it("gives someone who joins the Google picture sign-in held for them, then lets 
       }),
       { subject, email: `${subject}@example.test`, emailManaged: true },
       repo,
+      { photos, fetchPhoto },
     );
   };
   // Someone new.
   const joined = await join("pat", encodeURIComponent(picture));
-  expect(((await joined.json()) as View).me.photo).toBe(picture);
+  const [key] = photos.keys();
+  expect(asked).toEqual(["https://lh3.googleusercontent.com/a/ACg8ocInvented=s256-c"]);
+  expect(((await joined.json()) as View).me.photo).toBe(`/api/photos/${key}`);
   expect(joined.headers.getSetCookie()).toEqual([
     "__Host-slice_photo=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/",
   ]);
   expect((await repo.history())[0]).toMatchObject({
     action: "member.signin",
-    after: { photo: picture },
+    after: { photo: key },
   });
-  // Joining again changes nothing, whatever the cookie says now.
+  // Joining again changes nothing and fetches nothing, whatever the cookie says now.
   const before = await repo.load();
   await join("pat", encodeURIComponent("https://lh3.googleusercontent.com/a/another"));
   expect(await repo.load()).toEqual(before);
-  // An address that is not a Google picture is not kept, and nor is a missing one.
+  expect(asked).toHaveLength(1);
+  expect(photos.keys()).toEqual([key]);
+  // An address that is not a Google picture is not fetched, and a missing one is nothing.
   const odd = await join("quinn", encodeURIComponent("https://evil.example/picture.png"));
-  expect(((await odd.json()) as View).me.photo).toBeUndefined();
-  expect(((await (await join("rae")).json()) as View).me.photo).toBeUndefined();
+  expect(((await odd.json()) as View).me).not.toHaveProperty("photo");
+  expect(((await (await join("rae")).json()) as View).me).not.toHaveProperty("photo");
+  expect(asked).toHaveLength(1);
+});
+it("leaves no stray copy when someone cannot join after all", async () => {
+  const repo = new Repository(fixture.db);
+  const photos = memoryPhotos();
+  let copies = 0;
+  const fetchPhoto = (async () => {
+    copies += 1;
+    return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]));
+  }) as unknown as typeof fetch;
+  // An address Google does not manage cannot claim the owner seat by email.
+  await fixture.db
+    .prepare("UPDATE organization SET owner_email = 'sam@example.test' WHERE id = 'slice'")
+    .run();
+  let status: number;
+  try {
+    status = (
+      await membershipRequest(
+        new Request("https://slice.example/api/membership", {
+          method: "POST",
+          headers: {
+            origin: "https://slice.example",
+            "content-type": "application/json",
+            Cookie: `__Host-slice_photo=${encodeURIComponent("https://lh3.googleusercontent.com/a/invented")}`,
+          },
+          body: JSON.stringify({ command: { type: "join" } }),
+        }),
+        { subject: "sam", email: "sam@example.test", emailManaged: false },
+        repo,
+        { photos, fetchPhoto },
+      )
+    ).status;
+  } catch (error) {
+    status = (await errorResponse(error)).status;
+  }
+  expect(status).toBe(403);
+  // The copy was made before the refusal, and taken away after it.
+  expect(copies).toBe(1);
+  expect(photos.keys()).toEqual([]);
 });
 it("keeps duplicate enrollment idempotent and protects invitations from another identity", async () => {
   const repo = new Repository(fixture.db);

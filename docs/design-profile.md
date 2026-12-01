@@ -220,7 +220,7 @@ Target WCAG 2.1 AA. The browser tests run axe with the `wcag2a`, `wcag2aa` and `
 - Do not rely on hover. Anything revealed on hover is also available on focus or tap.
 - Keep motion to simple color transitions. Anything larger must respect `prefers-reduced-motion`.
 - Decorative images and initials are `aria-hidden="true"`; meaningful images have specific `alt` text.
-- A person's icon is `Avatar` (`platform/src/people/avatar.tsx`): the picture on their Google account, round, filling the icon, or their initial on `#f0e7dc` when they have none or it does not load. It always sits beside the person's written name, so it is hidden from screen readers. Do not draw a person's icon another way.
+- A person's icon is `Avatar` (`platform/src/people/avatar.tsx`): their picture, round, filling the icon, or their initial on `#f0e7dc` when they have none or it does not load. A person changes theirs with `PhotoPicker` (`platform/src/people/photo-picker.tsx`) under the picture on **My profile**: **Add a picture** or **Change picture** as a `.secondary-button`, **Remove** as a `.text-button` at least 44px tall, a `.field-note` saying who sees it, and one line of status under it, in `#8a2c0d` when the change failed. It always sits beside the person's written name, so it is hidden from screen readers. Do not draw a person's icon another way.
 
 ## Responsive behavior
 

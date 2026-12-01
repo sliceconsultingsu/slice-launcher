@@ -109,10 +109,13 @@ export interface Member {
   /** Every position Slice has assigned them, newest semester first. Absent with none. */
   positions?: Position[];
   /**
-   * The address of the picture on their Google account, as Google gave it the last time they
-   * signed in (src/membership/photo.ts). Absent until they have signed in with one.
+   * The name of their picture in Slice OS's own store (src/membership/photo.ts): a copy of the
+   * one on their Google account, made the first time they signed in, or one they chose since.
+   * Null once they have taken their picture off, so sign-in does not put Google's back. Absent
+   * until the first of those. A record from before pictures were copied holds Google's address
+   * here; that counts as absent.
    */
-  photo?: string;
+  photo?: string | null;
   status: "pending" | "invited" | "active" | "suspended";
   levelId: string | null;
   allow: string[];
@@ -338,13 +341,17 @@ export interface Meta {
  * A member as the app shows them. The sign-in provider's account ID stays on the server; the
  * app only needs to know whether the person has signed in yet.
  */
-export type MemberRecord = Omit<Member, "subject"> & { signedIn: boolean };
+export type MemberRecord = Omit<Member, "subject" | "photo"> & {
+  signedIn: boolean;
+  /** Where their picture is answered from, when they have one. */
+  photo?: string;
+};
 export interface DirectoryMember {
   id: string;
   name: string;
   title: string;
   levelName: string;
-  /** Their picture's address, when they have one. Told wherever their name is. */
+  /** Where their picture is answered from, when they have one. Told wherever their name is. */
   photo?: string;
 }
 /**
@@ -384,6 +391,25 @@ export interface FirmView {
   semester: string;
   positions: PositionView[];
   projects: ProjectView[];
+}
+/**
+ * The firm's positions and project teams as an app's page is told them, at /__slice/organization
+ * on the app's address. It is what the person using the app is already shown on their own
+ * account, by name only: no email, phone or picture. The words for each position and team role
+ * come with it, so an app keeps working when Slice adds one.
+ */
+export interface OrganizationView {
+  /** The semester it is now, such as "Fall 2026". */
+  semester: string;
+  positionNames: Record<string, string>;
+  roleNames: Record<string, string>;
+  positions: (Position & { memberId: string; name: string })[];
+  projects: {
+    id: string;
+    client: string;
+    semester: string;
+    team: { memberId: string; name: string; role: ProjectRole }[];
+  }[];
 }
 /** What one person is told about one app: enough to draw their launcher and the app's page. */
 export interface AppView {

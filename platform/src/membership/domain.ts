@@ -17,8 +17,10 @@ import {
   MembershipError,
   OFFICE_POSITIONS,
   organizationPermissions,
+  POSITIONS,
   PROJECT_ROLES,
 } from "./contracts";
+import { photoPath, storedPhoto } from "./photo";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
   AppOwner,
@@ -32,6 +34,7 @@ import type {
   MemberRecord,
   Meta,
   Mutation,
+  OrganizationView,
   Project,
   SignedInIdentity,
   State,
@@ -74,6 +77,11 @@ export function effectivePermissions(
       );
   return [...held, ...catalog.flatMap((app) => appPermissions(state, member, app))].sort();
 }
+/** Where a person's picture is, for wherever their name is told. Nothing for someone without one. */
+function pictured(member: Pick<Member, "photo"> | undefined): { photo?: string } {
+  const key = storedPhoto(member?.photo);
+  return key ? { photo: photoPath(key) } : {};
+}
 function subjectMember(state: State, subject: string): Member {
   return state.members.find((m) => m.subject === subject) ?? fail(403, "Membership not found.");
 }
@@ -93,7 +101,7 @@ export function enroll(
   original: State,
   identity: SignedInIdentity,
   meta: Meta,
-  /** The picture on the Google account they signed in with, if sign-in was given one. */
+  /** The stored copy of the picture on the Google account they signed in with, if there is one. */
   photo: string | null = null,
 ): Mutation | { state: State; audit: null } {
   const state = structuredClone(original);
@@ -155,9 +163,15 @@ export function claimsByEmail(state: State, identity: Identity): boolean {
   );
 }
 /**
- * Records the picture on a member's Google account, as sign-in was given it. Returns null when
- * nobody holds this identity yet or the picture is the one already recorded, so signing in again
- * with the same picture writes nothing.
+ * Whether sign-in may still give this member the picture on their Google account: they have no
+ * picture and have never chosen one or taken one off. After that their picture is theirs.
+ */
+export const photoUndecided = (member: Pick<Member, "photo">) =>
+  member.photo !== null && !storedPhoto(member.photo);
+/**
+ * Gives a member the stored copy of their Google account's picture, the first time only. Returns
+ * null when nobody holds this identity yet, or when they already have a picture or have decided
+ * to have none, so a later sign-in changes nothing.
  */
 export function setPhoto(
   original: State,
@@ -166,12 +180,28 @@ export function setPhoto(
   meta: Meta,
 ): Mutation | null {
   const index = original.members.findIndex((m) => m.subject === subject);
-  if (index < 0 || original.members[index].photo === photo) return null;
+  if (index < 0 || !photoUndecided(original.members[index])) return null;
   const state = structuredClone(original);
   const member = state.members[index];
-  const before = { photo: member.photo ?? null };
   member.photo = photo;
-  return finish(state, meta, member.id, "member.photo", member.id, before, { photo });
+  return finish(state, meta, member.id, "member.photo", member.id, { photo: null }, { photo });
+}
+/**
+ * A person's own choice of picture: a stored one, or null for none. It is theirs to change
+ * whatever their status, except while suspended, as their profile is.
+ */
+export function choosePhoto(
+  original: State,
+  subject: string,
+  photo: string | null,
+  meta: Meta,
+): Mutation {
+  const state = structuredClone(original);
+  const member = subjectMember(state, subject);
+  if (member.status === "suspended") fail(403, "Your membership is suspended.");
+  const before = { photo: storedPhoto(member.photo) };
+  member.photo = photo;
+  return finish(state, meta, member.id, "profile.photo", member.id, before, { photo });
 }
 /**
  * Moves a member from their old Cloudflare Access identity to their Google identity on first
@@ -644,9 +674,12 @@ export function applyCommand(
     fail(400, "Keep at least one active Slice admin.");
   return finish(state, meta, actor.id, command.type, target.id, before, target);
 }
-/** A member without their sign-in account ID, for anything sent to a browser. */
-export function memberRecord({ subject, ...member }: Member): MemberRecord {
-  return { ...member, signedIn: subject !== null };
+/**
+ * A member without their sign-in account ID, for anything sent to a browser, and with where their
+ * picture is answered from in place of its name in the store.
+ */
+export function memberRecord({ subject, photo, ...member }: Member): MemberRecord {
+  return { ...member, ...pictured({ photo }), signedIn: subject !== null };
 }
 /**
  * The same, without what the member said about themselves (phone, studies, skills). That is for
@@ -671,9 +704,6 @@ export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
   };
   return { ...audit, before: hide(audit.before), after: hide(audit.after) };
 }
-/** A person's picture, for wherever their name is told. Nothing for someone without one. */
-const pictured = (member: Pick<Member, "photo"> | undefined) =>
-  member?.photo ? { photo: member.photo } : {};
 /**
  * Positions and project teams as one person is told them. With the member directory they are
  * told everyone's; without it, their own positions and the teams they are on. Nobody who is
@@ -715,6 +745,57 @@ function firmView(state: State, me: Member, directory: boolean, semester: string
           ),
   };
 }
+/**
+ * Whether someone with these permissions is told who the firm's people are. Someone who assigns
+ * positions and teams has to see who there is to assign.
+ */
+const seesDirectory = (permissions: readonly string[]) =>
+  permissions.includes("members.read") ||
+  permissions.includes("members.manage") ||
+  permissions.includes("projects.manage");
+/**
+ * Positions and project teams as one app's page is told them for the person using it: what
+ * their own account shows them (firmView), without anyone's picture. An app cannot load a
+ * picture from another site, and a person's picture address is not an app's to keep.
+ *
+ * The app's code is written by the people who run it, so the page is told the whole firm only
+ * when each of them is shown it too. Otherwise the person using it is told their own positions
+ * and teams, and an owner or editor learns nothing through someone else's visit.
+ */
+export function organizationView(
+  state: State,
+  me: Member,
+  appId: string,
+  today: Date = new Date(),
+): OrganizationView {
+  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
+  // has left counts as not shown the directory until they are taken off the app.
+  const sees = (member: Member) =>
+    member.status === "active" && seesDirectory(effectivePermissions(state, member));
+  const settings = settingsFor(state, appId);
+  const runners = state.members.filter(
+    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
+  );
+  const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
+  return {
+    semester: firm.semester,
+    positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),
+    roleNames: Object.fromEntries(PROJECT_ROLES.map((item) => [item.id, item.name])),
+    positions: firm.positions.map(({ memberId, name, semester, position, office }) => ({
+      memberId,
+      name,
+      semester,
+      position,
+      office,
+    })),
+    projects: firm.projects.map(({ id, client, semester, team }) => ({
+      id,
+      client,
+      semester,
+      team: team.map(({ memberId, name, role }) => ({ memberId, name, role })),
+    })),
+  };
+}
 export function memberView(
   state: State,
   subject: string,
@@ -723,9 +804,7 @@ export function memberView(
   const me = subjectMember(state, subject);
   const permissions = effectivePermissions(state, me);
   const manage = permissions.includes("members.manage");
-  // Someone who assigns positions and teams has to see who there is to assign.
-  const directory =
-    permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const directory = seesDirectory(permissions);
   const semester = semesterOf(options.today ?? new Date());
   // A person's role: what Slice assigned them this semester, where it has; what they wrote
   // otherwise.
