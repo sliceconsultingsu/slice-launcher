@@ -13,6 +13,7 @@ To reproduce, run `pnpm --filter @slice/launcher test:e2e:server`, open `http://
 Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher sorts a person's apps into tabs") with invented people and apps. They replace the older pictures above, which show the tiles with **Open** and **Details** buttons, and the pictures of the three shelves that were here from November 29, 2026.
 
 - [Tabs, desktop](tabs-desktop.png): one person with an app of her own, the firm's directory and an app shared with her. The list on the left narrows the tiles; she is on **All apps**, under the search box and the plus button.
+- Both were retaken on November 30, 2026, when the list gained a fifth tab, **Skills** ([skills](../../skills.md)), and the plus button began to ask whether to start an app or a skill.
 - [Tabs, phone](tabs-mobile.png): the same page at 390px, where the list is one row above the search box that scrolls sideways.
 - [Card menu](card-menu-desktop.png): the three dots on a card, open, reached with the keyboard.
 - [Details](details-desktop.png) and [Details, phone](details-mobile.png): the pop-up with the app's guide and what an AI needs.

@@ -1,6 +1,6 @@
 # Skills: packages of instructions, references and media for a member's AI
 
-Status: **Ivan approved this design as written on November 30, 2026. Nothing here is built.** He asked for it that day and had approved a wireframe of the skill's page and a summary of the idea first. What he said is marked _(Ivan)_. Every other choice is a recommendation and is marked _(proposed)_; the ones most worth his attention are collected under [calls to check](#calls-to-check). Facts about other products that have not been checked are marked _(unverified)_.
+Status: **Ivan approved this design as written on November 30, 2026. Stage 1 (text and pictures) is built; stage 2 is not.** What was built, and what has not been checked on the live site, is in [skills](../../skills.md). He asked for it that day and had approved a wireframe of the skill's page and a summary of the idea first. What he said is marked _(Ivan)_. Every other choice is a recommendation and is marked _(proposed)_; the ones most worth his attention are collected under [calls to check](#calls-to-check). Facts about other products that have not been checked are marked _(unverified)_.
 
 ## Why
 
