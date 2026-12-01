@@ -134,6 +134,7 @@ A skill is recorded as a member app with `kind: "skill"`, so ownership, sharing,
 
 ## Not built
 
+- Removing a deleted skill's stored files. They stay in the file store, as a deleted app's do.
 - A skill that every member's AI has without adding it.
 - Scripts in a skill, tools belonging to a skill, and skills that read Slice's data.
 - Keeping a downloaded copy up to date. **Download** gives the live version as a zip with a note of which version it is.
@@ -142,9 +143,20 @@ A skill is recorded as a member app with `kind: "skill"`, so ownership, sharing,
 
 Checked in tests, including the real Workers runtime and a real AI connection in it: creating, publishing and reading a skill, a picture returned as a picture, the page in a browser on desktop and a phone, adding and removing files from a browser, starting a skill from files with no AI, the upload address, a download address used once and refused afterwards, the zip (which the system's `unzip` opens), and who may read what.
 
+**Checked on the live site on November 30, 2026**, signed in as the maintainer, with a made-up skill (`skills-live-check`, private, release `ff3ee6e`):
+
+- The four tabs list skills under **Skills**, on **All apps** and **Your apps** for a skill its owner made.
+- An empty skill was started from three files chosen on the computer (`SKILL.md`, a reference and an SVG picture), with no AI. The page listed where each would go first, then showed version 1 as a preview with the picture loaded.
+- A document was added with **Add files** and shown as a **PPTX** tile. **Make it live** worked straight afterwards.
+- **Download** gave a zip holding the four files and `FROM-SLICE.txt`.
+- Each file came back with `nosniff` and the sandboxing policy: text as plain text and a download, the document as a download of its own type, the picture inline.
+- The SVG picture carried a script that renames the page. Opened directly at its address, the page was not renamed: the script did not run.
+- A made-up download address was refused.
+
 Not checked:
 
 - That a real PowerPoint template, fetched by an AI from a download address, is something that AI can then build a deck from.
 - That Claude, ChatGPT and Claude Code each pass a picture returned by a tool to the model. The test proves Slice sends it correctly, not that each program shows it to its AI.
 - The exact format Claude accepts for a skill today, and that a downloaded zip installs as one.
-- Any of this on the live site with a real member.
+- Anything through a real AI program on the live site: the six tools, a picture reaching the model, and a real download address being fetched. The session that built this had no AI connection to Slice.
+- Sharing a skill with a second real member, and that member adding it.
