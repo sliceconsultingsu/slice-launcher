@@ -82,6 +82,20 @@ describe("the icon among an app's files", () => {
     );
   });
 
+  it("answers at once for a file made to be slow to read", () => {
+    // Thousands of comments and no picture: stepped over one at a time, then refused.
+    const comments = "<!--x-->".repeat(3500);
+    const started = Date.now();
+    expect(() => readIcon(files(["icon.svg", text(`${comments}<p>no picture</p>`)]))).toThrow(
+      "one <svg>",
+    );
+    expect(() => readIcon(files(["icon.svg", text(`<!--${"--><!--".repeat(4000)}`)]))).toThrow(
+      "one <svg>",
+    );
+    expect(readIcon(files(["icon.svg", text(`${"<!--x-->".repeat(500)}${good}`)]))).toBe("svg");
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it("refuses a PNG icon that is not a square PNG of a sensible size", () => {
     const refused = (body: Uint8Array) => () => readIcon(files(["icon.png", body]));
     expect(refused(text("not a picture at all, just some words here"))).toThrow("not a PNG");

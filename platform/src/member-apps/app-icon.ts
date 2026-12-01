@@ -55,9 +55,22 @@ function checkSvg(body: Uint8Array) {
   }
   // A byte-order mark at the start is not part of the picture.
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  const root = /^\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg\b([^>]*)>/i.exec(text);
-  if (!root || !/<\/svg>\s*$/i.test(text))
-    refuse("icon.svg must be one <svg> element, from <svg …> to </svg>.");
+  // What may come before the picture: an XML declaration and comments. They are stepped over one
+  // at a time, never matched as a repeating pattern, so no file can make this slow.
+  const notOne = "icon.svg must be one <svg> element, from <svg …> to </svg>.";
+  let rest = text.trimStart();
+  if (rest.startsWith("<?xml")) {
+    const end = rest.indexOf("?>");
+    if (end < 0) refuse(notOne);
+    rest = rest.slice(end + 2).trimStart();
+  }
+  while (rest.startsWith("<!--")) {
+    const end = rest.indexOf("-->", 4);
+    if (end < 0) refuse(notOne);
+    rest = rest.slice(end + 3).trimStart();
+  }
+  const root = /^<svg\b([^>]*)>/i.exec(rest);
+  if (!root || !text.trimEnd().toLowerCase().endsWith("</svg>")) refuse(notOne);
   for (const [pattern, what] of SVG_REFUSED)
     if (pattern.test(text)) refuse(`icon.svg cannot contain ${what}. Use shapes only.`);
   const box = /\bviewBox\s*=\s*["']([^"']*)["']/i
