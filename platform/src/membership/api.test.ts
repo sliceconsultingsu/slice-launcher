@@ -135,6 +135,44 @@ it("rejects invalid envelopes and unrecognized methods without mutating D1", asy
   expect(await repo.load()).toEqual(before);
   expect(await repo.history()).toEqual([]);
 });
+it("gives someone who joins the Google picture sign-in held for them, then lets go of it", async () => {
+  const repo = new Repository(fixture.db);
+  const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const join = async (subject: string, cookie?: string) => {
+    const { revision } = await repo.load();
+    return membershipRequest(
+      new Request("https://slice.example/api/membership", {
+        method: "POST",
+        headers: {
+          origin: "https://slice.example",
+          "content-type": "application/json",
+          ...(cookie ? { Cookie: `__Host-slice_photo=${cookie}` } : {}),
+        },
+        body: JSON.stringify({ revision, command: { type: "join" } }),
+      }),
+      { subject, email: `${subject}@example.test`, emailManaged: true },
+      repo,
+    );
+  };
+  // Someone new.
+  const joined = await join("pat", encodeURIComponent(picture));
+  expect(((await joined.json()) as View).me.photo).toBe(picture);
+  expect(joined.headers.getSetCookie()).toEqual([
+    "__Host-slice_photo=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/",
+  ]);
+  expect((await repo.history())[0]).toMatchObject({
+    action: "member.signin",
+    after: { photo: picture },
+  });
+  // Joining again changes nothing, whatever the cookie says now.
+  const before = await repo.load();
+  await join("pat", encodeURIComponent("https://lh3.googleusercontent.com/a/another"));
+  expect(await repo.load()).toEqual(before);
+  // An address that is not a Google picture is not kept, and nor is a missing one.
+  const odd = await join("quinn", encodeURIComponent("https://evil.example/picture.png"));
+  expect(((await odd.json()) as View).me.photo).toBeUndefined();
+  expect(((await (await join("rae")).json()) as View).me.photo).toBeUndefined();
+});
 it("keeps duplicate enrollment idempotent and protects invitations from another identity", async () => {
   const repo = new Repository(fixture.db);
   const owner = { subject: "owner", email: "owner@example.test", emailManaged: true };
@@ -676,4 +714,57 @@ it("takes a member app offline and deletes it through the membership API, but do
   expect((await repo.load()).memberApps).toMatchObject([
     { id: "notes", deletedAt: expect.any(String) },
   ]);
+});
+it("sends a person their own use of apps and nobody else's, and forgets it when they are removed", async () => {
+  const { db } = fixture;
+  const repo = new Repository(db);
+  const owner = { subject: "owner", email: "owner@example.test", emailManaged: true };
+  const person = { subject: "person", email: "person@example.test", emailManaged: true };
+  const asked: string[] = [];
+  const forgotten: string[] = [];
+  const deps = {
+    usage: async (memberId: string) => {
+      asked.push(memberId);
+      return [{ appId: "notes", opens: 2, seconds: 90, lastDay: "2026-12-01" }];
+    },
+    forgetUsage: async (memberId: string) => void forgotten.push(memberId),
+  };
+  const call = async (identity: typeof owner, body?: unknown, query = "", using: object = deps) => {
+    const req = new Request(
+      `https://slice.example/api/membership${query}`,
+      body
+        ? {
+            method: "POST",
+            headers: { origin: "https://slice.example", "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+    try {
+      return await membershipRequest(req, identity, repo, using);
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
+  const admin = (await (await call(owner, { command: { type: "join" } })).json()) as View;
+  const joined = (await (await call(person, { command: { type: "join" } })).json()) as View;
+  // Each person is asked about by their own ID, whoever they are.
+  expect(await (await call(person, undefined, "?view=mine")).json()).toMatchObject({
+    usage: [{ appId: "notes", opens: 2, seconds: 90 }],
+  });
+  await call(owner, undefined, "?view=mine");
+  expect(asked).toEqual([joined.me.id, admin.me.id]);
+  // Nothing about use is in what anyone is sent about other people.
+  expect(JSON.stringify(await (await call(owner)).json())).not.toContain("seconds");
+  // Without anywhere to read it from, there is none.
+  expect(await (await call(person, undefined, "?view=mine", {})).json()).toMatchObject({
+    usage: [],
+  });
+  const latest = (await (await call(owner)).json()) as View;
+  const removed = await call(owner, {
+    revision: latest.revision,
+    command: { type: "member.remove", id: joined.me.id },
+  });
+  expect(removed.status).toBe(200);
+  expect(forgotten).toEqual([joined.me.id]);
 });

@@ -295,6 +295,17 @@ h1 {
   height: 34px;
   font-weight: 600;
 }
+/* A person's picture fills their icon in place of the letter. */
+.member-avatar img,
+.profile-avatar img,
+.account-avatar img,
+.owner-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
 .account-heading {
   display: flex;
   justify-content: space-between;

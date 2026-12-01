@@ -108,6 +108,11 @@ export interface Member {
   details?: MemberDetails;
   /** Every position Slice has assigned them, newest semester first. Absent with none. */
   positions?: Position[];
+  /**
+   * The address of the picture on their Google account, as Google gave it the last time they
+   * signed in (src/membership/photo.ts). Absent until they have signed in with one.
+   */
+  photo?: string;
   status: "pending" | "invited" | "active" | "suspended";
   levelId: string | null;
   allow: string[];
@@ -320,6 +325,8 @@ export interface DirectoryMember {
   name: string;
   title: string;
   levelName: string;
+  /** Their picture's address, when they have one. Told wherever their name is. */
+  photo?: string;
 }
 /**
  * One of an app's owners, as its card and a person's profile show them. The ID is what a profile's
@@ -332,18 +339,22 @@ export interface AppOwner {
   title: string;
   /** True when this owner is also the member who started the app. Only on an app a member made. */
   made?: true;
+  /** Their picture's address, when they have one. */
+  photo?: string;
 }
 /** A position with who holds it, as the account pages list it. */
 export interface PositionView extends Position {
   memberId: string;
   name: string;
+  /** Their picture's address, when they have one. */
+  photo?: string;
 }
 /** A project with its team's names, as the account pages list it. */
 export interface ProjectView {
   id: string;
   client: string;
   semester: string;
-  team: { memberId: string; name: string; role: ProjectRole }[];
+  team: { memberId: string; name: string; role: ProjectRole; photo?: string }[];
 }
 /**
  * Who holds which position and who is on which project. Someone who can see the member directory

@@ -511,3 +511,60 @@ describe("the profile page", () => {
     expect(loaded(view(), "max")).not.toContain("profile-at-slice");
   });
 });
+
+// A person's picture is the one on their Google account. The address here is invented.
+describe("a person's picture", () => {
+  const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const pictured: AppOwner = { ...ana, photo: picture };
+
+  it("is drawn in an owner's icon at twice its size, and tells Google nothing about the page", () => {
+    const chips = html(createElement(OwnerChips, { owners: [pictured, max], app: "Notes" }));
+    expect(chips).toContain(
+      '<span class="owner-avatar" aria-hidden="true">' +
+        '<img src="https://lh3.googleusercontent.com/a/ACg8ocInvented=s64-c" alt="" width="32" height="32" decoding="async" referrerPolicy="no-referrer"/></span>',
+    );
+    // Someone with no picture keeps their letter.
+    expect(chips).toContain('<span class="owner-avatar" aria-hidden="true">M</span>');
+    // The picture is decoration: the link is still named by the note beside it.
+    expect(chips).toContain("<strong>Ana Example</strong>");
+  });
+
+  it("is on their profile, from wherever the viewer was told it", () => {
+    const owned = [made("notes", "Notes", { owners: [pictured] })];
+    // Told with the app's owners, to someone who cannot see the member directory.
+    const shared = view({ permissions: [], members: [], apps: owned });
+    expect(profileFor(shared, "ana")?.photo).toBe(picture);
+    // Told with the member directory.
+    const directory = view({ members: [{ ...listed(ana), photo: picture }] });
+    expect(profileFor(directory, "ana")?.photo).toBe(picture);
+    // Told with a project team.
+    const team = view({
+      permissions: [],
+      members: [],
+      firm: {
+        semester: "Fall 2026",
+        positions: [],
+        projects: [
+          {
+            id: "p1",
+            client: "Invented Client",
+            semester: "Fall 2026",
+            team: [{ memberId: "ana", name: "Ana Example", role: "pm", photo: picture }],
+          },
+        ],
+      },
+    });
+    expect(profileFor(team, "ana")?.photo).toBe(picture);
+    // The viewer's own.
+    expect(profileFor(view({ me: record({ photo: picture }) }), "me")?.photo).toBe(picture);
+    expect(profileFor(view(), "max")).not.toHaveProperty("photo");
+
+    const shown = loaded(directory, "ana");
+    expect(shown).toContain(
+      '<span class="profile-avatar" aria-hidden="true"><img src="https://lh3.googleusercontent.com/a/ACg8ocInvented=s128-c"',
+    );
+    expect(loaded(view(), "max")).toContain(
+      '<span class="profile-avatar" aria-hidden="true">M</span>',
+    );
+  });
+});

@@ -9,6 +9,7 @@ import {
   memberAppsEnabled,
 } from "../../../src/member-apps/runtime";
 import { Repository } from "../../../src/membership/repository";
+import { forgetUsage, ownUsage } from "../../../src/usage/usage";
 
 export async function GET(request: Request) {
   try {
@@ -23,6 +24,8 @@ export async function GET(request: Request) {
       },
       appHost: memberAppsEnabled() ? new URL(launcherOrigin(request)).host : null,
       appServer: memberAppServerEnabled(),
+      usage: (memberId) => ownUsage(env.MEMBERSHIP_DB, memberId),
+      forgetUsage: (memberId) => forgetUsage(env.MEMBERSHIP_DB, memberId),
     });
   } catch (error) {
     return errorResponse(error);

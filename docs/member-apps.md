@@ -85,6 +85,8 @@ Each member app has a workspace at `/build/<id>`, for its owners and editors. An
 
 **What an app knows about its user.** A page can fetch `/__slice/me` and gets `{ id, name, manager, powers }` for the signed-in member, where `manager` is true for the app's owners and editors. It never gets an email address.
 
+**What the launcher adds to a page.** One thing: at the end of each page a person opens at the app's address, a script tag for `/__slice/seen.js`, which is the launcher's own. It tells the launcher every 30 seconds that the page is in use, so the person can see their own time in apps on their account ([App use](membership.md#app-use)). It shows nothing, reads nothing from the page and sends no content, and a page loaded by the app's own code or shown in the app's workspace is served exactly as published.
+
 ## Server code and a database
 
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. Slice OS still answers everything else from the app's files.

@@ -16,6 +16,11 @@ export interface PlatformDependencies {
   memberApps?: MemberApps;
   /** Skills (docs/skills.md). Left out while member apps are switched off. */
   skills?: Skills;
+  /**
+   * Counts a person opening one of a built-in app's pages (src/usage/usage.ts). It never fails.
+   * Left out, nothing is counted.
+   */
+  opened?: (memberId: string, appId: string) => Promise<void>;
 }
 
 /** Both pages and APIs enter here; app code never receives an unauthenticated request. */
@@ -32,6 +37,7 @@ export function createPlatform(dependencies: PlatformDependencies) {
   return {
     async page(request: Request, appId: string, props: Omit<AppPageProps, "context">) {
       const { module, context } = await open(request, appId);
+      await dependencies.opened?.(context.member.id, appId);
       return module.Page({ ...props, context });
     },
     async api(request: Request, appId: string, path: string[]) {

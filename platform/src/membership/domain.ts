@@ -93,6 +93,8 @@ export function enroll(
   original: State,
   identity: SignedInIdentity,
   meta: Meta,
+  /** The picture on the Google account they signed in with, if sign-in was given one. */
+  photo: string | null = null,
 ): Mutation | { state: State; audit: null } {
   const state = structuredClone(original);
   const parsed = emailSchema.safeParse(identity.email);
@@ -128,6 +130,7 @@ export function enroll(
     joinedAt: meta.now,
   };
   member.subject = identity.subject;
+  if (photo) member.photo = photo;
   if (member.status === "invited") member.status = "active";
   // Owner email is configured by an operator and consumed once, never derived from first visit.
   if (!state.ownerClaimed && state.ownerEmail && email === state.ownerEmail.toLowerCase()) {
@@ -150,6 +153,25 @@ export function claimsByEmail(state: State, identity: Identity): boolean {
   return state.members.some(
     (m) => m.email.toLowerCase() === email && m.subject !== identity.subject,
   );
+}
+/**
+ * Records the picture on a member's Google account, as sign-in was given it. Returns null when
+ * nobody holds this identity yet or the picture is the one already recorded, so signing in again
+ * with the same picture writes nothing.
+ */
+export function setPhoto(
+  original: State,
+  subject: string,
+  photo: string,
+  meta: Meta,
+): Mutation | null {
+  const index = original.members.findIndex((m) => m.subject === subject);
+  if (index < 0 || original.members[index].photo === photo) return null;
+  const state = structuredClone(original);
+  const member = state.members[index];
+  const before = { photo: member.photo ?? null };
+  member.photo = photo;
+  return finish(state, meta, member.id, "member.photo", member.id, before, { photo });
 }
 /**
  * Moves a member from their old Cloudflare Access identity to their Google identity on first
@@ -646,6 +668,9 @@ export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
   };
   return { ...audit, before: hide(audit.before), after: hide(audit.after) };
 }
+/** A person's picture, for wherever their name is told. Nothing for someone without one. */
+const pictured = (member: Pick<Member, "photo"> | undefined) =>
+  member?.photo ? { photo: member.photo } : {};
 /**
  * Positions and project teams as one person is told them. With the member directory they are
  * told everyone's; without it, their own positions and the teams they are on. Nobody who is
@@ -653,13 +678,21 @@ export function auditView(audit: Audit, viewer?: Pick<Member, "owner">): Audit {
  */
 function firmView(state: State, me: Member, directory: boolean, semester: string): FirmView {
   const listed = state.members.filter((m) => m.status !== "suspended");
-  const name = (memberId: string) => state.members.find((m) => m.id === memberId)?.name || "Member";
+  const person = (memberId: string) => {
+    const found = state.members.find((m) => m.id === memberId);
+    return { name: found?.name || "Member", ...pictured(found) };
+  };
   const active = me.status === "active";
   return {
     semester,
     positions: sortPositions(
       (active && directory ? listed : [me]).flatMap((m) =>
-        (m.positions ?? []).map((held) => ({ ...held, memberId: m.id, name: m.name || "Member" })),
+        (m.positions ?? []).map((held) => ({
+          ...held,
+          memberId: m.id,
+          name: m.name || "Member",
+          ...pictured(m),
+        })),
       ),
     ),
     projects: !active
@@ -669,8 +702,8 @@ function firmView(state: State, me: Member, directory: boolean, semester: string
           .map((item) => ({
             ...item,
             team: item.team
-              .filter((person) => listed.some((m) => m.id === person.memberId))
-              .map((person) => ({ ...person, name: name(person.memberId) })),
+              .filter((member) => listed.some((m) => m.id === member.memberId))
+              .map((member) => ({ ...member, ...person(member.memberId) })),
           }))
           .sort(
             (a, b) =>
@@ -705,7 +738,12 @@ export function memberView(
       directory || canOpen || canManage
         ? state.members
             .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-            .map((m) => ({ id: m.id, name: m.name || "Member", title: roleNow(m) }))
+            .map((m) => ({
+              id: m.id,
+              name: m.name || "Member",
+              title: roleNow(m),
+              ...pictured(m),
+            }))
         : [];
     return {
       id,
@@ -777,6 +815,7 @@ export function memberView(
               name: m.name || "Member",
               title: roleNow(m),
               levelName: state.levels.find((l) => l.id === m.levelId)?.name ?? "",
+              ...pictured(m),
             })),
     levels: manage || permissions.includes("levels.manage") ? state.levels : [],
     catalog: manage || permissions.includes("levels.manage") ? organizationPermissions : [],

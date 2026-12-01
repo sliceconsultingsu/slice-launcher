@@ -3,9 +3,12 @@ import { readCommand } from "./auth";
 import { applyCommand, auditView, effectivePermissions, enroll, memberView } from "./domain";
 import { MembershipError } from "./contracts";
 import type { Mutation, SignedInIdentity, State } from "./contracts";
+import { carriedPhoto, PHOTO_COOKIE } from "./photo";
 import type { HistoryCursor, Repository } from "./repository";
+import { cookie, readCookie } from "./session";
 import { describedFromRecord } from "../member-apps/live";
 import { CREATES_PER_DAY } from "../member-apps/rules";
+import type { AppUse } from "../usage/usage";
 
 /** Profile edits one person may save in a day. Each one adds an entry to access history. */
 export const PROFILE_EDITS_PER_DAY = 20;
@@ -26,6 +29,10 @@ export type MembershipDeps = {
   appHost?: string | null;
   /** Whether a member app can include server code and a database of its own. */
   appServer?: boolean;
+  /** One person's use of each app lately (src/usage/usage.ts). Left out, there is none to show. */
+  usage?: (memberId: string) => Promise<AppUse[]>;
+  /** Deletes what is on record about a removed person's use of apps. It never fails. */
+  forgetUsage?: (memberId: string) => Promise<void>;
 };
 
 /**
@@ -114,8 +121,12 @@ export async function membershipRequest(
       });
     }
     // A member's own recent actions, for their overview: what and when, never the records.
+    // Their use of apps is theirs alone: nobody else is ever sent it.
     if (query.get("view") === "mine")
-      return json({ activity: await repository.ownActivity(member.id) });
+      return json({
+        activity: await repository.ownActivity(member.id),
+        usage: deps.usage ? await deps.usage(member.id) : [],
+      });
     return json(memberView(state, identity.subject, view));
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
@@ -124,12 +135,18 @@ export async function membershipRequest(
   if (deps.allowWrite && !(await deps.allowWrite(identity.subject)))
     throw new MembershipError(429, "Too many changes at once. Wait a minute, then try again.");
   if (join.safeParse(body.data.command).success) {
-    const result = enroll(state, identity, {
-      id: crypto.randomUUID(),
-      now: new Date().toISOString(),
-    });
+    // The picture on the Google account they signed in with, held since sign-in (google.ts).
+    const result = enroll(
+      state,
+      identity,
+      { id: crypto.randomUUID(), now: new Date().toISOString() },
+      carriedPhoto(readCookie(request, PHOTO_COOKIE)),
+    );
     if (result.audit) await repository.commit(state, { ...result, audit: result.audit });
-    return json(memberView(result.state, identity.subject, view));
+    const joined = json(memberView(result.state, identity.subject, view));
+    // It is on their record now, or they were already a member; either way it is not needed.
+    joined.headers.append("Set-Cookie", cookie(PHOTO_COOKIE, "", 0));
+    return joined;
   }
   const member = state.members.find((m) => m.subject === identity.subject);
   if (!member || member.email !== identity.email)
@@ -195,6 +212,8 @@ export async function membershipRequest(
       "This person's AI apps could not be disconnected, so they were not removed. Try again.",
     );
   await repository.commit(state, result);
+  // A removed person's use of apps goes with them.
+  if (removing) await deps.forgetUsage?.(result.audit.targetId);
   // After a removal this second pass catches an app approved in the moment between the first
   // pass and the removal. The first pass just succeeded, so a failure here is only logged.
   await cleanUp(

@@ -4,17 +4,40 @@ import { identityToken } from "./identity";
 
 // An app's owners on its card, and one person's profile, with invented people: a Slice admin,
 // Morgan (who owns the alumni directory) and Olive (an ordinary member it is shared with).
+// Morgan has a picture on her Google account; Olive has none.
+const PICTURE = "https://lh3.googleusercontent.com/a/ACg8ocInventedMorgan=s96-c";
+/** A drawn stand-in for Morgan's picture. Nothing in these tests is loaded from Google. */
+const DRAWING =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#2f5d62"/>' +
+  '<circle cx="48" cy="38" r="17" fill="#f3d9b1"/><path d="M14 96c2-22 16-33 34-33s32 11 34 33z" fill="#f3d9b1"/></svg>';
+/** Answers every request for a Google picture with the drawing, or fails them all. */
+async function pictures(context: BrowserContext, answer: "drawing" | "fail") {
+  const asked: string[] = [];
+  await context.route("https://*.googleusercontent.com/**", (route) => {
+    asked.push(route.request().url());
+    return answer === "fail"
+      ? route.abort()
+      : route.fulfill({ contentType: "image/svg+xml", body: DRAWING });
+  });
+  return asked;
+}
+const drawn = (image: import("@playwright/test").Locator) =>
+  image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
 async function signIn(browser: Browser, email: string) {
   const context = await browser.newContext({
     extraHTTPHeaders: { "Cf-Access-Jwt-Assertion": await identityToken(email) },
   });
   return { context, page: await context.newPage() };
 }
-async function send(context: BrowserContext, command: unknown) {
+async function send(
+  context: BrowserContext,
+  command: unknown,
+  headers: Record<string, string> = {},
+) {
   const origin = new URL(test.info().project.use.baseURL!).origin;
   const current = await (await context.request.get("/api/membership")).json();
   const response = await context.request.post("/api/membership", {
-    headers: { origin },
+    headers: { origin, ...headers },
     data: { revision: current.revision, command },
   });
   expect(response.status(), JSON.stringify(command)).toBe(200);
@@ -24,9 +47,14 @@ async function send(context: BrowserContext, command: unknown) {
 async function member(
   admin: BrowserContext,
   context: BrowserContext,
-  profile: { name: string; title: string; phone?: string },
+  profile: { name: string; title: string; phone?: string; photo?: string },
 ) {
-  const joined = await send(context, { type: "join" });
+  // Sign-in holds the Google account's picture in this cookie until the person joins.
+  const joined = await send(
+    context,
+    { type: "join" },
+    profile.photo ? { Cookie: `__Host-slice_photo=${encodeURIComponent(profile.photo)}` } : {},
+  );
   await send(context, {
     type: "profile.update",
     name: profile.name,
@@ -76,6 +104,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
       name: "Morgan Example",
       title: "Project manager",
       phone: "+1 (315) 555-0142",
+      photo: PICTURE,
     });
     const oliveId = await member(admin.context, olive.context, {
       name: "Olive Example",
@@ -89,8 +118,10 @@ test("a member sees who owns an app on its card and opens that person's profile"
       people: [{ memberId: oliveId, powers: [] }],
     });
 
-    // On the card: Morgan's letter in the lower right corner, with nothing else said until it is
+    // On the card: Morgan's picture in the lower right corner, with nothing else said until it is
     // pointed at or focused.
+    const asked = await pictures(olive.context, "drawing");
+    await pictures(admin.context, "drawing");
     await olive.page.setViewportSize({ width: 1280, height: 720 });
     await olive.page.goto("/");
     const card = olive.page.locator(".app-card", { hasText: "Alumni directory" });
@@ -102,6 +133,13 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect(icon).toHaveAccessibleName(
       /^Morgan Example ?\. Project manager ?\. Owner ?\. View profile$/,
     );
+    // The picture is asked for at twice the icon's size, fills the icon, and is not read out.
+    const picture = card.locator(".owner-avatar img");
+    await expect(picture).toHaveAttribute("src", PICTURE.replace("=s96-c", "=s64-c"));
+    await expect(picture).toHaveAttribute("referrerpolicy", "no-referrer");
+    await expect.poll(() => drawn(picture)).toBe(true);
+    expect(Math.round((await picture.boundingBox())!.width)).toBe(30);
+    await expect(card.locator(".owner-avatar")).not.toContainText("M");
     const note = card.locator(".owner-note");
     const noteBox = () => note.boundingBox().then((box) => box!);
     expect((await noteBox()).width).toBeLessThan(2);
@@ -170,6 +208,12 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect(olive.page.getByRole("heading", { level: 1 })).toHaveText("Morgan Example");
     await expect(olive.page.getByRole("link", { name: "Slice OS home" })).toBeVisible();
     const main = olive.page.getByRole("main");
+    // Her picture is on her profile, larger.
+    const portrait = main.locator(".profile-avatar img");
+    await expect(portrait).toHaveAttribute("src", PICTURE.replace("=s96-c", "=s128-c"));
+    await expect.poll(() => drawn(portrait)).toBe(true);
+    // Olive has no picture, so the link to her own account keeps her letter.
+    await expect(olive.page.locator(".account-nav .account-avatar")).toHaveText("O");
     await expect(main.getByText("Project manager", { exact: true })).toBeVisible();
     await expect(main.getByRole("link", { name: "Alumni directory" })).toHaveAttribute(
       "href",
@@ -207,9 +251,14 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await main.getByRole("link", { name: "Edit profile" }).click();
     await expect(olive.page).toHaveURL(/\/account#profile$/);
     await expect(olive.page.getByLabel("Name", { exact: true })).toHaveValue("Olive Example");
-    // The member directory opens a person's profile too.
+    // The member directory opens a person's profile too, and shows the pictures there are.
     await olive.page.getByRole("button", { name: "Members", exact: true }).click();
-    await olive.page.getByRole("link", { name: /Morgan Example/ }).click();
+    const row = olive.page.getByRole("link", { name: /Morgan Example/ });
+    await expect.poll(() => drawn(row.locator(".member-avatar img"))).toBe(true);
+    await expect(
+      olive.page.getByRole("link", { name: /Olive Example/ }).locator(".member-avatar"),
+    ).toHaveText("O");
+    await row.click();
     await expect(olive.page).toHaveURL(new RegExp(`/people/${morganId}$`));
 
     // An address that is nobody she can see says who can be seen, and nothing else.
@@ -240,6 +289,24 @@ test("a member sees who owns an app on its card and opens that person's profile"
       .getByRole("link", { name: "Morgan Example" })
       .click();
     await expect(admin.page).toHaveURL(new RegExp(`/people/${morganId}$`));
+
+    // Every picture was asked of Google's picture host and nowhere else.
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((url) => url.startsWith("https://lh3.googleusercontent.com/a/"))).toBe(true);
+
+    // A picture that does not load leaves the person's letter, on the card and on the profile.
+    const offline = await signIn(browser, "olive@example.test");
+    await pictures(offline.context, "fail");
+    await offline.page.goto("/");
+    const letter = offline.page
+      .locator(".app-card", { hasText: "Alumni directory" })
+      .locator(".owner-avatar");
+    await expect(letter).toHaveText("M");
+    await expect(letter.locator("img")).toHaveCount(0);
+    await offline.page.goto(`/people/${morganId}`);
+    await expect(offline.page.locator(".profile-avatar")).toHaveText("M");
+    await accessible(offline.page);
+    await offline.context.close();
 
     // Signed out, the page offers sign-in and names nobody.
     const visitor = await browser.newContext();

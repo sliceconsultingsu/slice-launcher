@@ -12,6 +12,7 @@ import type { AppFiles } from "./files";
 import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
+import { seenScript } from "../usage/usage";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -25,7 +26,26 @@ export type FrontDoorDeps = {
    * that name. Left out while server code is switched off.
    */
   server?: (script: string) => { fetch(request: Request): Promise<Response> } | null;
+  /**
+   * Where a person's use of an app is counted (src/usage/usage.ts): an opening of one of its
+   * pages, and a page's word that it is still in use. Neither ever fails. Left out, nothing is
+   * counted and no page is changed.
+   */
+  usage?: {
+    open(memberId: string, appId: string): Promise<void>;
+    seen(memberId: string, appId: string): Promise<void>;
+  };
 };
+
+/** The address, at every app, that a page reports to while it is in use, and its script. */
+const SEEN_PATH = "/__slice/seen";
+const SEEN_SCRIPT = seenScript(SEEN_PATH);
+/**
+ * Added to the end of a page the launcher serves, so the time a person spends in an app can be
+ * counted. It is the one thing the launcher adds to an app's page: a script from the launcher's
+ * own part of the address, which shows nothing and reads nothing from the page.
+ */
+const SEEN_TAG = new TextEncoder().encode(`\n<script src="${SEEN_PATH}.js" defer></script>\n`);
 
 /** The largest body the launcher passes on to an app's server code. */
 const MAX_API_BODY_BYTES = 1024 * 1024;
@@ -249,6 +269,23 @@ export function createFrontDoor(deps: FrontDoorDeps) {
           .map((p) => p.slice(prefix.length)),
       });
     }
+    // A page saying it is still in use, and the script that says so. Both are for someone who
+    // may open the app, which is everyone who reaches this point.
+    if (url.pathname === SEEN_PATH) {
+      if (request.method !== "POST") return text(405, "Method not allowed", { Allow: "POST" });
+      await deps.usage?.seen(member.id, appId);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === `${SEEN_PATH}.js`) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      return new Response(request.method === "HEAD" ? null : SEEN_SCRIPT, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/javascript; charset=utf-8",
+          "Cache-Control": "private, max-age=3600",
+        },
+      });
+    }
     // Everything else under /__slice/ is the launcher's. An app's tools are answered there
     // (/__slice/tools/<name>), so a page can never call one: only the launcher does, for an AI.
     if (url.pathname.startsWith("/__slice/")) return text(404, "Not found");
@@ -292,11 +329,26 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     const listed = live?.files.find((file) => file.path === path);
     const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
     if (!listed || !stored) return text(404, "Not found");
-    return new Response(request.method === "HEAD" ? null : stored.body, {
+    // A page the person opened themselves is one use of the app, and is given the script that
+    // counts their time in it. A page in the workspace's frame is someone building, not using.
+    const counted =
+      deps.usage !== undefined &&
+      listed.type.startsWith("text/html") &&
+      opening(request) &&
+      !inFrame;
+    let body: ArrayBuffer = stored.body;
+    if (counted) {
+      const page = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
+      page.set(new Uint8Array(stored.body), 0);
+      page.set(SEEN_TAG, stored.body.byteLength);
+      body = page.buffer;
+      await deps.usage?.open(member.id, appId);
+    }
+    return new Response(request.method === "HEAD" ? null : body, {
       status: 200,
       headers: {
         "Content-Type": listed.type,
-        "Content-Length": String(stored.body.byteLength),
+        "Content-Length": String(body.byteLength),
         "Cache-Control": "private, no-cache",
       },
     });

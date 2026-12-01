@@ -5,6 +5,7 @@ import { Repository } from "../membership/repository";
 import { cloudflareApps, type AppCloud } from "./cloud";
 import { kvFiles, type AppFiles } from "./files";
 import { createFrontDoor } from "./front-door";
+import { recordOpen, recordSeen } from "../usage/usage";
 import type { PassDeps } from "./pass-route";
 import { MemberApps } from "./service";
 import { startUpload } from "./uploads";
@@ -120,6 +121,10 @@ export function memberAppRequest(
     version: (id, version) => repository.version(id, version),
     files,
     origin: launcherOrigin(request, source),
+    usage: {
+      open: (memberId, id) => recordOpen(source.MEMBERSHIP_DB, memberId, id),
+      seen: (memberId, id) => recordSeen(source.MEMBERSHIP_DB, memberId, id),
+    },
     // Every call an app's server code makes to anywhere else goes to the outbound Worker bound
     // to the namespace, which refuses.
     ...serverCode(source),

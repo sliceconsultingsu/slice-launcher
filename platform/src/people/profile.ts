@@ -26,6 +26,8 @@ export interface Profile {
   name: string;
   /** Their role: the position Slice assigned for this semester, or what they wrote, or "". */
   title: string;
+  /** Their picture's address, when the viewer was told one. */
+  photo?: string;
   /** Whether the viewer is looking at their own profile. */
   isMe: boolean;
   /** Set when the viewer manages members or it is their own, and the person is not active. */
@@ -70,6 +72,8 @@ export function profileFor(view: View, id: string): Profile | null {
     view.firm.projects.flatMap((project) => project.team).find((item) => item.memberId === id);
   const known = listed ?? owner ?? (named ? { name: named.name, title: "" } : undefined);
   if (!known) return null;
+  // The same picture wherever the person is named, so the first place that has one will do.
+  const photo = listed?.photo ?? owner?.photo ?? named?.photo;
   // A full record is the person's own, or what someone who manages members is sent.
   const record = listed && "email" in listed ? listed : null;
   // What a person said about themselves reaches only them and Slice admins (memberRecordFor).
@@ -106,6 +110,7 @@ export function profileFor(view: View, id: string): Profile | null {
       (record && assignedRole(record.positions, view.firm.semester)) ||
       known.title ||
       assignedRole(positions, view.firm.semester),
+    ...(photo ? { photo } : {}),
     isMe,
     ...(record && record.status !== "active" ? { status: record.status } : {}),
     rows,
