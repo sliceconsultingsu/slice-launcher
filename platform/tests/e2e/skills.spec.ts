@@ -57,7 +57,7 @@ async function tab(page: Page, name: string) {
 }
 /** The plus button, then one of the two things it offers. */
 async function startNew(page: Page, kind: "app" | "skill") {
-  await page.getByRole("button", { name: "New app or skill" }).click();
+  await page.getByRole("button", { name: "Create a New App", exact: true }).click();
   await page.getByRole("button", { name: new RegExp(`^New ${kind}\\b`) }).click();
 }
 
@@ -145,7 +145,7 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await startNew(page, "skill");
     await page.waitForURL(new RegExp(`/skills/${id}$`));
     await page.goto("/");
-    await page.getByRole("button", { name: "New app or skill" }).click();
+    await page.getByRole("button", { name: "Create a New App", exact: true }).click();
     await expect(page.getByText("Instructions and material for an AI.")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("launcher-new-menu-desktop.png") });
     await page.keyboard.press("Escape");
