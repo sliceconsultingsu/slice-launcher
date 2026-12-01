@@ -8,6 +8,8 @@ import { createFrontDoor } from "./front-door";
 import type { PassDeps } from "./pass-route";
 import { MemberApps } from "./service";
 import { startUpload } from "./uploads";
+import { Skills } from "../skills/service";
+import { kvSkillStore } from "../skills/store";
 
 type MemberAppsEnv = {
   MEMBER_APPS_ENABLED?: string;
@@ -123,6 +125,21 @@ export function memberAppRequest(
     ...serverCode(source),
   });
   return door(request, appId);
+}
+
+/**
+ * What the AI tools and the skill's page use for skills (docs/skills.md), or undefined while
+ * member apps are off. A skill's files are in the same store as app files, under keys of their own.
+ */
+export function skillsService(request: Request, source: MemberAppsEnv): Skills | undefined {
+  if (!memberAppsEnabled(source) || !source.APP_FILES) return undefined;
+  return new Skills({
+    repository: new Repository(source.MEMBERSHIP_DB),
+    store: kvSkillStore(source.APP_FILES),
+    origin: launcherOrigin(request, source),
+    startUpload: (identity, skillId, preview) =>
+      startUpload(source.MEMBERSHIP_DB, identity, skillId, preview),
+  });
 }
 
 /** What the AI tools use to create and publish apps, or undefined while member apps are off. */

@@ -100,7 +100,39 @@ const WENT_BACK_SPAN = 50;
  * The version an app's owners and editors are looking at: its preview, else what is live, else the
  * latest one while it is offline. Null before the first publish.
  */
-const current = (app: MemberApp) => shownVersion(app, true) ?? (app.latest > 0 ? app.latest : null);
+export const current = (app: MemberApp) =>
+  shownVersion(app, true) ?? (app.latest > 0 ? app.latest : null);
+
+/**
+ * Refuses a publish over something its sender has not seen. A version a person saved by hand is
+ * never published over unread: the sender says which version it has read (`replaces`). The same
+ * goes for a version someone went back to in History: an AI that last published a later one would
+ * otherwise publish over that choice without knowing it was made. A later version a person saved
+ * by hand and then put aside is no such choice.
+ */
+export async function refuseUnseen(
+  repository: Pick<Repository, "version" | "versions">,
+  app: MemberApp,
+  replaces: number | undefined,
+  words: { thing: string; read: string } = { thing: "app", read: "slice_app_files" },
+): Promise<void> {
+  const shown = current(app);
+  const last = shown === null ? null : await repository.version(app.id, shown);
+  if (last?.edit && replaces !== last.version)
+    throw new MembershipError(
+      409,
+      `Version ${last.version} of this ${words.thing} was changed by hand on Slice (${last.edit.paths.join(", ")}). Call ${words.read} to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
+    );
+  if (shown !== null && shown < app.latest && replaces !== shown) {
+    const span = app.latest - shown;
+    const later = await repository.versions(app.id, Math.min(span, WENT_BACK_SPAN));
+    if (span > WENT_BACK_SPAN || later.some((record) => !record.edit))
+      throw new MembershipError(
+        409,
+        `This ${words.thing} is showing version ${shown}, not the latest one published (version ${app.latest}): someone went back to it on Slice. Call ${words.read} to read version ${shown}, build on it, then publish again with "replaces": ${shown}.`,
+      );
+  }
+}
 
 /** A version's files as a person meets them: its screens, then its server code if it has any. */
 const listing = (record: VersionRecord) => [
@@ -248,27 +280,7 @@ export class MemberApps {
     // for anything.
     apply(null);
     const before = this.find(state, id);
-    if (!options.edit) {
-      const shown = current(before);
-      const last = shown === null ? null : await this.deps.repository.version(id, shown);
-      if (last?.edit && options.replaces !== last.version)
-        throw new MembershipError(
-          409,
-          `Version ${last.version} of this app was changed by hand on Slice (${last.edit.paths.join(", ")}). Call slice_app_files to read those files, keep the member's changes in what you publish, then publish again with "replaces": ${last.version}.`,
-        );
-      // Someone went back to an earlier version on Slice, in the app's History. An AI that
-      // published a later one would otherwise publish over that choice without knowing it was
-      // made. A later version a person saved by hand and then put aside is no such choice.
-      if (shown !== null && shown < before.latest && options.replaces !== shown) {
-        const span = before.latest - shown;
-        const later = await this.deps.repository.versions(id, Math.min(span, WENT_BACK_SPAN));
-        if (span > WENT_BACK_SPAN || later.some((record) => !record.edit))
-          throw new MembershipError(
-            409,
-            `This app is showing version ${shown}, not the latest one published (version ${before.latest}): someone went back to it on Slice. Call slice_app_files to read version ${shown}, build on it, then publish again with "replaces": ${shown}.`,
-          );
-      }
-    }
+    if (!options.edit) await refuseUnseen(this.deps.repository, before, options.replaces);
     let database = before.database;
     let server: VersionRecord["server"] = null;
     if (bundle.server !== null && this.deps.cloud) {
