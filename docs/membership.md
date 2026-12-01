@@ -26,6 +26,19 @@ The account page (`/account`) opens on **Overview** and has two more tabs for ev
 
 **Who sees what a person said.** Other members see a person's name and role, as before. Phone, studies, semesters and skills are shown to the person and to Slice admins, and to nobody else: the server takes them off the record it sends anyone who manages members without being a Slice admin, and off the entries of the **Activity** tab for anyone who is not a Slice admin. They are stored with the member's record in D1 and are never in the repository.
 
+## Profiles
+
+Every person has a profile page at `/people/<their member ID>`. It is a second way of showing what the membership view already tells the viewer: the page asks the server for nothing new, so nobody learns from a profile what they could not already see.
+
+- **What is on it.** The person's name, their role (the position Slice assigned for the semester it is now, or what they wrote), the apps they own that the viewer can also open, and their positions and client project teams as far as the viewer is told them (see [Positions and projects](#positions-and-projects)). An app the person started says so. Apps the viewer cannot open are left out, so a profile never reveals that a private app exists.
+- **What only some viewers see.** The email address and the month the person joined are shown to the person and to whoever manages members. Phone, studies, semesters and skills are shown to the person and to Slice admins, under the rule above. Someone who is pending, invited or suspended has a profile only for the people who manage members, with a label saying so.
+- **Whose profile a person can open.** Their own; anyone in the member directory, for someone who can see it (`members.read`, which the Member level has); and the owners of any app they are on, whose names they are already told. For anyone else, and for an address that is nobody, the page says **Profile not available** and does not say which it is. Signed out, the page offers sign-in and names nobody.
+- **Where it is reached from.** The owner icons on an app's card in Slice OS; the names after **Owned by** in an app's Details and on its page; a row of the **Members** tab (for someone who manages members, **View profile** above the member's settings); and a name on the **Positions and projects** tab. A person's own profile has **Edit profile**, which opens **My profile** in their account.
+
+**Owners on an app's card.** Each card shows its owners' initials in its lower right corner: up to three, then a count of the rest. Pointing at an icon or moving keyboard focus to it says who the person is, their role, and whether they started the app; the icon opens their profile. The owner who started an app a member made is listed first. A built-in app records nobody as having started it, and an app with no named owner shows no icon. Owners are told to the same people as before: someone who can see the member directory, or who is on the app. Slice OS keeps no pictures of people, so an icon is a letter.
+
+Pictures: [docs/images/people](images/people/README.md).
+
 ## Positions and projects
 
 Slice records two things about where a person stands at the firm, one semester at a time. Neither gives any access: access still comes from a person's level and each app's settings.

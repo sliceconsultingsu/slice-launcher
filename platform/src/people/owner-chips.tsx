@@ -23,7 +23,7 @@ export function OwnerChips({ owners, app }: { owners: readonly AppOwner[]; app: 
       {shown.map((owner) => (
         <li key={owner.id} className="owner-hint">
           <a className="owner-link" href={profileUrl(owner.id)}>
-            <span className="member-avatar owner-avatar" aria-hidden="true">
+            <span className="owner-avatar" aria-hidden="true">
               {initial(owner.name)}
             </span>
             <span className="owner-note">

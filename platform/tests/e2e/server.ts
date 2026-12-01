@@ -108,7 +108,8 @@ const server = createServer(async (req, res) => {
       req.url === "/connect-ai" ||
       /^\/build\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[a-z0-9-]+)*$/.test(req.url ?? "") ||
-      /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "")
+      /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "") ||
+      /^\/people\/[\w-]{1,80}$/.test(req.url ?? "")
     ) {
       const html = await vite.transformIndexHtml(
         req.url ?? "/",

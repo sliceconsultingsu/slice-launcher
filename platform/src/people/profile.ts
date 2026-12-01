@@ -3,8 +3,10 @@
 // decides who may see what.
 import { tilesFor } from "../lib/app-popup-state";
 import { getAppUrl } from "../lib/apps";
-import type { MemberRecord, View } from "../membership/contracts";
+import type { MemberRecord, Position, ProjectRole, View } from "../membership/contracts";
 import { aboutRows } from "../membership/overview";
+import { projectsOf } from "../membership/roster";
+import { assignedRole } from "../membership/semester";
 import { ownersOf } from "./owners";
 
 /** One of a person's apps, as their profile lists it for this viewer. */
@@ -22,7 +24,7 @@ export interface ProfileApp {
 export interface Profile {
   id: string;
   name: string;
-  /** Their role at the firm, or "". */
+  /** Their role: the position Slice assigned for this semester, or what they wrote, or "". */
   title: string;
   /** Whether the viewer is looking at their own profile. */
   isMe: boolean;
@@ -38,6 +40,13 @@ export interface Profile {
   hasPrivate: boolean;
   /** The apps they own that the viewer can also see, by name. */
   apps: ProfileApp[];
+  /**
+   * The positions Slice assigned them, newest semester first, as far as the viewer was told:
+   * everyone's with the member directory, and only the viewer's own without it.
+   */
+  positions: Position[];
+  /** The client project teams they have been on, newest first, under the same rule. */
+  projects: { id: string; client: string; semester: string; role: ProjectRole }[];
 }
 
 const since = (at: string) =>
@@ -84,11 +93,22 @@ export function profileFor(view: View, id: string): Profile | null {
   return {
     id,
     name: known.name || "Member",
-    title: known.title,
+    // A full record holds what the person wrote; the directory and an app's owners are already
+    // told with the position Slice assigned for this semester in its place.
+    title: (record && assignedRole(record.positions, view.firm.semester)) || known.title,
     isMe,
     ...(record && record.status !== "active" ? { status: record.status } : {}),
     rows,
     hasPrivate,
     apps: apps.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
+    positions: view.firm.positions
+      .filter((held) => held.memberId === id)
+      .map(({ semester, position, office }) => ({ semester, position, office })),
+    projects: projectsOf(view.firm, id).map(({ id: project, client, semester, role }) => ({
+      id: project,
+      client,
+      semester,
+      role,
+    })),
   };
 }

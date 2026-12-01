@@ -266,7 +266,8 @@ h1 {
 }
 .member-avatar,
 .profile-avatar,
-.account-avatar {
+.account-avatar,
+.owner-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2040,6 +2041,7 @@ button.member-row:hover,
 .owner-link:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
+  border-radius: 50%;
 }
 .owner-avatar {
   width: 32px;

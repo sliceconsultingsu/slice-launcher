@@ -128,7 +128,9 @@ describe("the positions and projects page", () => {
     expect(html).toContain('<h3 id="roster-board">Executive Board</h3>');
     expect(html).toContain('<span class="field-note">VP of Finance</span>');
     expect(html).toContain("Northwind Bakery</h2>");
-    expect(html).toContain("<span>Riley Example (you)</span>");
+    expect(html).toContain('<span><a href="/people/me">Riley Example</a> (you)</span>');
+    // A name in the list of positions opens that person's profile too.
+    expect(html).toContain('<a href="/people/pat">Pat Lee</a>');
     expect(html).toContain('<span class="field-note">Project manager</span>');
     expect(html).toContain("<p>No team yet.</p>");
     expect(html).not.toContain("Contoso Clinic");

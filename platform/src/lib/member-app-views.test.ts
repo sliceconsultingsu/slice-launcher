@@ -211,7 +211,8 @@ describe("a member app's page", () => {
     expect(html).toContain("<h1>Team notes</h1>");
     expect(html).toContain("Write a note.");
     expect(html).toContain('href="https://notes.slice.example"');
-    expect(html).toContain("Owned by Ana Example");
+    // Each owner's name opens their profile.
+    expect(html).toContain('Owned by <a href="/people/ana">Ana Example</a>');
     expect(html).not.toContain("Manage this app");
     expect(html).not.toContain("Take offline");
   });
@@ -469,8 +470,10 @@ describe("an app's pop-ups", () => {
     const html = popup("details", notes({}, null));
     expect(html).toContain("Notes the team shares.");
     expect(html).toContain('<span class="private-hint private-hint-text"');
-    expect(html).toContain("</span></span> · Owned by Ana Example · You are a viewer.");
-    expect(popup("details", notes())).toContain("Owned by Ana Example · You are an owner.");
+    expect(html).toContain(
+      '</span></span> · Owned by <a href="/people/ana">Ana Example</a> · You are a viewer.',
+    );
+    expect(popup("details", notes())).toContain("Ana Example</a> · You are an owner.");
     expect(html).toContain('<a href="https://notes.slice.example">notes.slice.example</a>');
     expect(html).toMatch(/class="primary-button" href="https:\/\/notes\.slice\.example">Open/);
     expect(html).not.toContain("Save changes");

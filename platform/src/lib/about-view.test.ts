@@ -121,7 +121,7 @@ describe("the app page", () => {
     const html = loaded({});
     // The word Private carries its note about Slice's admins, then the line goes on.
     expect(html).toContain(
-      "Slice admins can still see and open this app.</span></span> · Owned by Max Example",
+      'Slice admins can still see and open this app.</span></span> · Owned by <a href="/people/max">Max Example</a>',
     );
     expect(html).toContain("How to use the alumni directory.");
     expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Open/);
@@ -169,7 +169,7 @@ describe("the app page", () => {
   });
 
   it("says a public app is managed by Slice's admins when it has no owner", () => {
-    expect(loaded({ visibility: "public", managers: [] })).toContain(
+    expect(loaded({ visibility: "public", managers: [], owners: [] })).toContain(
       "Public · Managed by Slice&#x27;s admins",
     );
   });

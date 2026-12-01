@@ -653,6 +653,10 @@ export function memberView(
   // Someone who assigns positions and teams has to see who there is to assign.
   const directory =
     permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const semester = semesterOf(options.today ?? new Date());
+  // A person's role: what Slice assigned them this semester, where it has; what they wrote
+  // otherwise.
+  const roleNow = (m: Member) => assignedRole(m.positions, semester) || m.title;
   const describe = (id: string): AppView => {
     const settings = settingsFor(state, id);
     const canManage = managesApp(state, me, id);
@@ -664,7 +668,7 @@ export function memberView(
       directory || canOpen || canManage
         ? state.members
             .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-            .map((m) => ({ id: m.id, name: m.name || "Member", title: m.title }))
+            .map((m) => ({ id: m.id, name: m.name || "Member", title: roleNow(m) }))
         : [];
     return {
       id,
@@ -678,7 +682,6 @@ export function memberView(
       ...(canManage ? { settings } : {}),
     };
   };
-  const semester = semesterOf(options.today ?? new Date());
   const appViews: AppView[] = apps.map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {
@@ -732,8 +735,7 @@ export function memberView(
             .map((m) => ({
               id: m.id,
               name: m.name || "Member",
-              // What Slice assigned them this semester, where it has; what they wrote otherwise.
-              title: assignedRole(m.positions, semester) || m.title,
+              title: roleNow(m),
               levelName: state.levels.find((l) => l.id === m.levelId)?.name ?? "",
             })),
     levels: manage || permissions.includes("levels.manage") ? state.levels : [],

@@ -9,6 +9,8 @@ import {
   MembershipRequestError,
   type NeedsProfile,
 } from "../membership/membership-client";
+import { projectRoleName } from "../membership/roster";
+import { positionLine } from "../membership/semester";
 import { SignInCard } from "../membership/sign-in-card";
 import { initial } from "./owners";
 import { profileFor, type Profile } from "./profile";
@@ -42,9 +44,7 @@ function Apps({ profile }: { profile: Profile }) {
           {profile.apps.map((app) => (
             <li key={app.id}>
               {app.href ? <a href={app.href}>{app.name}</a> : <span>{app.name}</span>}
-              <span className="field-note">
-                {app.made ? `Started it · ${app.note}` : app.note}
-              </span>
+              <span className="field-note">{app.made ? `Started it · ${app.note}` : app.note}</span>
             </li>
           ))}
         </ul>
@@ -76,6 +76,44 @@ function About({ profile }: { profile: Profile }) {
             ? "Other members see the name, the role and the apps. Only this person and Slice admins see the rest."
             : "Other members see the name, the role and the apps. You see the email address because you manage members."}
       </p>
+    </section>
+  );
+}
+
+function AtSlice({ profile }: { profile: Profile }) {
+  if (profile.positions.length + profile.projects.length === 0) return null;
+  return (
+    <section className="account-card" aria-labelledby="profile-at-slice">
+      <h2 id="profile-at-slice">At Slice</h2>
+      {profile.positions.length > 0 && (
+        <>
+          <h3>Positions</h3>
+          <dl className="about-list">
+            {profile.positions.map((held) => (
+              <div key={`${held.semester}-${held.position}`}>
+                <dt>{held.semester}</dt>
+                <dd>{positionLine(held)}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+      {profile.projects.length > 0 && (
+        <>
+          <h3>Client projects</h3>
+          <dl className="about-list">
+            {profile.projects.map((project) => (
+              <div key={project.id}>
+                <dt>{project.semester}</dt>
+                <dd>
+                  {project.client}, {projectRoleName(project.role).toLowerCase()}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+      <p className="field-note">Slice admins assign positions and project teams.</p>
     </section>
   );
 }
@@ -140,6 +178,7 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
           </aside>
           <div className="profile-sections">
             <Apps profile={profile} />
+            <AtSlice profile={profile} />
             <About profile={profile} />
           </div>
         </div>
