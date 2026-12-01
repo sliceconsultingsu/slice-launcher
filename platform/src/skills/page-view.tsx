@@ -1,0 +1,680 @@
+"use client";
+// A skill's page (docs/skills.md): what the skill tells an AI to do and the material it brings,
+// organized so a person can read it. It fills the window under one slim bar, as an app's
+// workspace does. The server decides what anyone may see or change, on every request; this page
+// only shows it.
+//
+// Everything here was written by a member, so nothing of it is rendered as HTML: Markdown goes
+// through a renderer that leaves raw HTML out, other text is shown as characters, and only a
+// picture is ever put in an image.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import Markdown from "react-markdown";
+import { loadConnections } from "../ai-connections/connected-apps";
+import { sizeOf } from "../build/workspace-model";
+import { CopyField } from "../connect-ai/copy-field";
+import { AppCardMenu, type AppCardMenuItem } from "../lib/app-card-menu";
+import type { AppPopupKind } from "../lib/app-grid-view";
+import { useAppPopup } from "../lib/app-popup-state";
+import { BrandMark } from "../lib/brand-mark";
+import type { View } from "../membership/contracts";
+import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
+import { SignInCard } from "../membership/sign-in-card";
+import type { SkillPage } from "./contracts";
+import {
+  downloadUrl,
+  fileUrl,
+  loadSkill,
+  loadText,
+  saveSkillEdit,
+  SkillRequestError,
+} from "./page-client";
+import { groupFiles, skillBrief, standing, standingBadge, type LabelledFile } from "./page-model";
+import { INSTRUCTIONS_PATH } from "./rules";
+
+/** How often the page asks whether the skill has a new version, while it is in view. */
+const CHECK_MS = 15_000;
+
+/** What is chosen in place of a file when every picture is being browsed. */
+export const MEDIA = "*media";
+
+export type SkillLoad =
+  | { kind: "loading" }
+  | { kind: "signed-out" }
+  | { kind: "failed"; message: string }
+  /** Nothing for this person here: no such skill for them, or it is offline. */
+  | { kind: "missing"; message: string }
+  | { kind: "loaded"; page: SkillPage };
+
+type Actions = {
+  onSelect: (path: string) => void;
+  onEdit: () => void;
+  onType: (text: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onLive: () => void;
+  onAdd: (add: boolean) => void;
+  onPopup: (kind: AppPopupKind) => void;
+  /** Shows the newer version, giving up what is being typed. */
+  onShowNewer: () => void;
+  reload: () => void;
+};
+
+function Message({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="build-message">
+      <section className="account-card">
+        <h1>{title}</h1>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+/** Every picture of the skill, each opening at full size. */
+function MediaGrid({
+  skillId,
+  version,
+  pictures,
+  onSelect,
+}: {
+  skillId: string;
+  version: number;
+  pictures: readonly LabelledFile[];
+  onSelect: (path: string) => void;
+}) {
+  return (
+    <ul className="skill-media">
+      {pictures.map((file) => (
+        <li key={file.path}>
+          <button type="button" onClick={() => onSelect(file.path)}>
+            {/* A picture a member uploaded: shown as an image and nothing else. */}
+            <img src={fileUrl(skillId, file.path, version)} alt={file.label} loading="lazy" />
+            <span>{file.label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** An empty skill: the one line that hands it to its maker's AI. */
+function Blank({ skillId, connected }: { skillId: string; connected: boolean | null }) {
+  return (
+    <div className="build-blank">
+      <section className="account-card build-blank-card" aria-labelledby="skill-blank-title">
+        <h2 id="skill-blank-title">Nothing here yet</h2>
+        <p>Paste this into your AI. What it builds appears here on its own.</p>
+        {connected === false && (
+          <p className="notice">
+            Your AI is not connected to Slice yet, so it cannot build here.{" "}
+            <a href="/connect-ai">Connect your AI</a> first, then come back.
+          </p>
+        )}
+        <CopyField
+          id={`brief-${skillId}`}
+          label="Message for your AI"
+          value={skillBrief({ id: skillId })}
+          buttonLabel="Copy the message"
+          multiline
+          rows={2}
+        />
+      </section>
+    </div>
+  );
+}
+
+export function SkillContent({
+  skillId,
+  load,
+  selected = INSTRUCTIONS_PATH,
+  text = null,
+  draft = null,
+  busy = false,
+  notice = "",
+  error = "",
+  newer = null,
+  connected = null,
+  popup = null,
+  actions,
+}: {
+  skillId: string;
+  load: SkillLoad;
+  /** The file being shown, or MEDIA for every picture. */
+  selected?: string;
+  /** The text of the chosen file, or null while it is loading. */
+  text?: string | null;
+  /** What is being typed into the chosen file, or null when it is not being edited. */
+  draft?: string | null;
+  busy?: boolean;
+  notice?: string;
+  error?: string;
+  /** A version newer than the one shown, published while something was being typed. */
+  newer?: number | null;
+  /** Whether this person has an AI app connected; null while unknown or when it cannot be told. */
+  connected?: boolean | null;
+  /** The skill's Details, History or Settings, when one is open. */
+  popup?: ReactNode;
+  actions: Actions;
+}) {
+  if (load.kind === "loading")
+    return (
+      <div className="build-message">
+        <p role="status">Loading this skill…</p>
+      </div>
+    );
+  if (load.kind === "signed-out")
+    return (
+      <div className="build-message">
+        <SignInCard error={null} />
+      </div>
+    );
+  if (load.kind === "failed")
+    return (
+      <Message title="This skill could not be loaded">
+        <p className="notice error-notice" role="alert">
+          {load.message}
+        </p>
+        <button className="secondary-button" type="button" onClick={actions.reload}>
+          Try again
+        </button>
+      </Message>
+    );
+  if (load.kind === "missing")
+    return (
+      <Message title="Skill">
+        <p>{load.message}</p>
+        <a className="primary-button" href="/">
+          Go to Slice OS
+        </a>
+      </Message>
+    );
+  const { page } = load;
+  // Whoever may change the skill: its owners and editors, and Slice's admins.
+  const runs = page.role === "owner" || page.role === "editor" || page.canManage;
+  const previewing = page.previewVersion !== null && page.version === page.previewVersion;
+  // An editor puts a version live once something is; only an owner does while nothing is.
+  const canGoLive = runs && previewing && (page.canManage || page.liveVersion !== null);
+  const groups = groupFiles(page.files);
+  const all = groups.flatMap((group) => group.files);
+  const pictures = all.filter((file) => file.kind === "picture");
+  const file = all.find((item) => item.path === selected) ?? null;
+  const more: AppCardMenuItem[] = [
+    ...(page.liveVersion !== null
+      ? [{ label: "Download", onSelect: () => window.location.assign(downloadUrl(skillId)) }]
+      : []),
+    { label: "Details", onSelect: () => actions.onPopup("details") },
+  ];
+  const editing = draft !== null && file?.kind === "text";
+  return (
+    <div className="build-stage skill-stage">
+      {/* One slim bar in place of Slice OS's header: the skill is the page. */}
+      <header className="build-bar">
+        <BrandMark compact />
+        <a className="build-back" href="/">
+          Applications
+        </a>
+        <div className="build-bar-title">
+          <h1>{page.name}</h1>
+          <span className={`status-badge ${standingBadge(page)}`}>{standing(page)}</span>
+        </div>
+        <div className="build-app-actions">
+          {runs && page.version > 0 && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => actions.onPopup("history")}
+            >
+              History
+            </button>
+          )}
+          {page.canManage && (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => actions.onPopup("settings")}
+            >
+              Share
+            </button>
+          )}
+          {canGoLive && (
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              onClick={actions.onLive}
+            >
+              Make it live
+            </button>
+          )}
+          {/* A skill's owners and editors need not add it: their AI can always read it. */}
+          {!runs &&
+            (page.added ? (
+              <>
+                <span className="status-badge status-active">Added to your AI</span>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => actions.onAdd(false)}
+                >
+                  Remove
+                </button>
+              </>
+            ) : (
+              <button
+                className="primary-button"
+                type="button"
+                disabled={busy}
+                onClick={() => actions.onAdd(true)}
+              >
+                Add to your AI
+              </button>
+            ))}
+          <AppCardMenu name={page.name} items={more} />
+        </div>
+      </header>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="notice error-notice" role="alert">
+          {error}
+        </p>
+      )}
+      {newer !== null && (
+        <div className="notice" role="status">
+          <p>Version {newer} was published while you were editing.</p>
+          <button className="secondary-button" type="button" onClick={actions.onShowNewer}>
+            Show version {newer} and lose what I typed
+          </button>
+        </div>
+      )}
+      {page.version === 0 ? (
+        <Blank skillId={skillId} connected={connected} />
+      ) : (
+        <div className="skill-body">
+          <nav className="skill-files" aria-label="What this skill holds">
+            {groups.map((group) => (
+              <div key={group.id}>
+                <h2>
+                  {group.title}
+                  {group.id !== "instructions" && (
+                    <>
+                      {" "}
+                      <span className="app-tab-count">{group.files.length}</span>
+                    </>
+                  )}
+                </h2>
+                {group.id === "media" ? (
+                  <button
+                    type="button"
+                    aria-current={
+                      selected === MEDIA || file?.group === "media" ? "true" : undefined
+                    }
+                    onClick={() => actions.onSelect(MEDIA)}
+                  >
+                    Browse all media
+                  </button>
+                ) : (
+                  group.files.map((item) => (
+                    <button
+                      key={item.path}
+                      type="button"
+                      aria-current={item.path === selected ? "true" : undefined}
+                      onClick={() => actions.onSelect(item.path)}
+                    >
+                      {item.label}
+                    </button>
+                  ))
+                )}
+              </div>
+            ))}
+          </nav>
+          <section className="skill-file" aria-labelledby="skill-file-title">
+            {selected === MEDIA || !file ? (
+              <>
+                <h2 id="skill-file-title">Media</h2>
+                <p className="field-note">
+                  {pictures.length === 1 ? "1 picture" : `${pictures.length} pictures`}, as the
+                  instructions use them.
+                </p>
+                <MediaGrid
+                  skillId={skillId}
+                  version={page.version}
+                  pictures={pictures}
+                  onSelect={actions.onSelect}
+                />
+              </>
+            ) : (
+              <>
+                <div className="skill-file-head">
+                  <div>
+                    <h2 id="skill-file-title">{file.label}</h2>
+                    <p className="field-note">
+                      {file.path} · {sizeOf(file.size)}
+                      {file.path === INSTRUCTIONS_PATH && " · What an AI reads first"}
+                    </p>
+                  </div>
+                  {runs && file.kind === "text" && !editing && (
+                    <button
+                      className="secondary-button"
+                      type="button"
+                      disabled={text === null}
+                      onClick={actions.onEdit}
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+                {file.kind === "picture" ? (
+                  <figure className="skill-picture">
+                    <img src={fileUrl(skillId, file.path, page.version)} alt={file.label} />
+                  </figure>
+                ) : editing ? (
+                  <form
+                    className="skill-editor"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      actions.onSave();
+                    }}
+                  >
+                    <label className="sr-only" htmlFor="skill-editor-text">
+                      {file.label}
+                    </label>
+                    <textarea
+                      id="skill-editor-text"
+                      value={draft ?? ""}
+                      spellCheck={false}
+                      onChange={(event) => actions.onType(event.target.value)}
+                    />
+                    <div className="manage-actions">
+                      <button className="primary-button" type="submit" disabled={busy}>
+                        Save as preview
+                      </button>
+                      <button className="secondary-button" type="button" onClick={actions.onCancel}>
+                        Cancel
+                      </button>
+                    </div>
+                    <p className="field-note">
+                      Saving makes a new version only this skill&apos;s owners and editors are
+                      shown. Everyone else, and their AI, keeps what is live.
+                    </p>
+                  </form>
+                ) : file.path === INSTRUCTIONS_PATH ? (
+                  <>
+                    <article className="guide-content">
+                      {/* Raw HTML is never rendered; react-markdown also strips unsafe link protocols. */}
+                      <Markdown skipHtml>{page.instructions}</Markdown>
+                    </article>
+                    {pictures.length > 0 && (
+                      <>
+                        <h3 className="skill-media-title">Media</h3>
+                        <MediaGrid
+                          skillId={skillId}
+                          version={page.version}
+                          pictures={pictures}
+                          onSelect={actions.onSelect}
+                        />
+                      </>
+                    )}
+                  </>
+                ) : text === null ? (
+                  <p role="status">Loading this file…</p>
+                ) : file.path.toLowerCase().endsWith(".md") ? (
+                  <article className="guide-content">
+                    <Markdown skipHtml>{text}</Markdown>
+                  </article>
+                ) : (
+                  <pre className="skill-plain">{text}</pre>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      )}
+      {popup}
+    </div>
+  );
+}
+
+const NOT_FOUND =
+  "There is no skill here that you can open. If someone sent you this link, ask them to add you to the skill.";
+
+/** Loads the signed-in person's skill and shows its page. */
+export function SkillView({ skillId }: { skillId: string }) {
+  const [load, setLoad] = useState<SkillLoad>({ kind: "loading" });
+  const [view, setView] = useState<View | null>(null);
+  const [selected, setSelected] = useState<string>(INSTRUCTIONS_PATH);
+  const [texts, setTexts] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [newer, setNewer] = useState<number | null>(null);
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const page = load.kind === "loaded" ? load.page : null;
+  // What the timer below reads, so it never works from a stale picture of the page.
+  const now = useRef({ version: null as number | null, typing: false, busy: false });
+  now.current = { version: page?.version ?? null, typing: draft !== null, busy };
+
+  const failed = (e: unknown, fallback: string) =>
+    setError(e instanceof Error && e.message ? e.message : fallback);
+
+  /** Shows the version the skill is at now, dropping the text read from the one before. */
+  const show = useCallback((next: SkillPage) => {
+    setLoad({ kind: "loaded", page: next });
+    if (next.version !== now.current.version) {
+      setTexts({});
+      setDraft(null);
+      setNewer(null);
+      setSelected((was) =>
+        was === MEDIA || next.files.some((file) => file.path === was) ? was : INSTRUCTIONS_PATH,
+      );
+    }
+  }, []);
+
+  const start = useCallback(async () => {
+    setError("");
+    try {
+      const membership = await loadView();
+      if ("needsEnrollment" in membership) {
+        setLoad({ kind: "missing", message: "Finish joining Slice first, on your account page." });
+        return;
+      }
+      setView(membership);
+      show(await loadSkill(skillId));
+    } catch (e) {
+      if (
+        (e instanceof MembershipRequestError && e.signedOut) ||
+        (e instanceof SkillRequestError && e.status === 401)
+      )
+        setLoad({ kind: "signed-out" });
+      else if (e instanceof SkillRequestError && (e.status === 404 || e.status === 409))
+        setLoad({ kind: "missing", message: e.status === 404 ? NOT_FOUND : e.message });
+      else setLoad({ kind: "failed", message: "Check your connection, then try again." });
+    }
+  }, [skillId, show]);
+
+  useEffect(() => {
+    void start();
+    let active = true;
+    void loadConnections((input, init) => fetch(input, init)).then((response) => {
+      // Told only when AI connections are switched on; otherwise the page says nothing of it.
+      if (active && response?.enabled) setConnected(response.connections.length > 0);
+    });
+    return () => {
+      active = false;
+    };
+  }, [start]);
+
+  // The text of the chosen file, read the first time it is opened.
+  const version = page?.version ?? null;
+  const chosen = page?.files.find((file) => file.path === selected) ?? null;
+  const wanted =
+    chosen && chosen.kind === "text" && version && !(chosen.path in texts) ? chosen.path : null;
+  useEffect(() => {
+    if (!wanted || !version) return;
+    let active = true;
+    loadText(skillId, wanted, version)
+      .then((text) => {
+        if (active) setTexts((before) => ({ ...before, [wanted]: text }));
+      })
+      .catch((e: unknown) => {
+        if (active) failed(e, "This file could not be loaded.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [skillId, wanted, version]);
+
+  // While the page is in view, notice a version published elsewhere: by the person's AI, or by
+  // someone else who works on the skill. It is shown at once unless something is being typed.
+  useEffect(() => {
+    const check = async () => {
+      if (document.visibilityState !== "visible" || now.current.busy) return;
+      if (now.current.version === null) return;
+      try {
+        const next = await loadSkill(skillId);
+        if (next.version === now.current.version) return;
+        if (now.current.typing) return setNewer(next.version);
+        show(next);
+        setNotice(`Version ${next.version} was published. This page now shows it.`);
+      } catch {
+        // A check that fails says nothing: the next one tries again.
+      }
+    };
+    const timer = setInterval(() => void check(), CHECK_MS);
+    return () => clearInterval(timer);
+  }, [skillId, show]);
+
+  // Leaving with something typed and not saved asks first.
+  const typing = draft !== null;
+  useEffect(() => {
+    if (!typing) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [typing]);
+
+  const refresh = async () => show(await loadSkill(skillId));
+
+  const popup = useAppPopup({
+    view,
+    onView: (next) => {
+      // A skill deleted from its settings has no page left to show.
+      if (!next.apps.some((item) => item.id === skillId)) return window.location.assign("/");
+      setView(next);
+      // A version chosen in History is what this page shows next.
+      if (!now.current.typing) void refresh().catch(() => {});
+    },
+    reload: () =>
+      void loadView()
+        .then((next) => {
+          if (!("needsEnrollment" in next)) setView(next);
+        })
+        .catch(() => {}),
+    here: true,
+  });
+
+  const working = async (work: () => Promise<void>, fallback: string) => {
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await work();
+    } catch (e) {
+      failed(e, fallback);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actions: Actions = {
+    onSelect: (path) => {
+      if (draft !== null && !window.confirm("Leave this file without saving what you typed?"))
+        return;
+      setDraft(null);
+      setSelected(path);
+    },
+    onEdit: () => setDraft(texts[selected] ?? ""),
+    onType: setDraft,
+    onCancel: () => setDraft(null),
+    onSave: () =>
+      void working(async () => {
+        if (!page || draft === null) return;
+        try {
+          const saved = await saveSkillEdit(skillId, page.version, [
+            { path: selected, text: draft },
+          ]);
+          setDraft(null);
+          await refresh();
+          setView(await loadView().then((next) => ("needsEnrollment" in next ? view : next)));
+          setNotice(
+            `Saved as version ${saved.version}, a preview only this skill's owners and editors see. Choose Make it live when it is ready.`,
+          );
+        } catch (e) {
+          // The skill moved on while this person was typing: offer its new version.
+          if (e instanceof SkillRequestError && e.status === 409) {
+            const latest = await loadSkill(skillId).catch(() => null);
+            if (latest && latest.version !== page.version) setNewer(latest.version);
+          }
+          throw e;
+        }
+      }, "Your changes could not be saved."),
+    onLive: () =>
+      void working(async () => {
+        if (!view || !page || page.previewVersion === null) return;
+        setView(
+          await saveCommand(view.revision, {
+            type: "memberapp.live",
+            id: skillId,
+            version: page.previewVersion,
+          }),
+        );
+        await refresh();
+        setNotice(
+          page.canManage
+            ? "It is live. Choose Share when you are ready for other people to open it."
+            : "It is live.",
+        );
+      }, "Unable to save changes."),
+    onAdd: (add) =>
+      void working(async () => {
+        if (!view) return;
+        setView(await saveCommand(view.revision, { type: "skill.add", id: skillId, add }));
+        await refresh();
+        setNotice(
+          add
+            ? "Added. Your AI can read this skill now. Name it when you ask for the work."
+            : "Removed. Your AI can no longer read this skill.",
+        );
+      }, "Unable to save changes."),
+    onPopup: (kind) => popup.open(kind, skillId),
+    onShowNewer: () =>
+      void working(async () => {
+        setDraft(null);
+        now.current.typing = false;
+        await refresh();
+      }, "This skill could not be loaded."),
+    reload: () => void start(),
+  };
+
+  return (
+    <SkillContent
+      skillId={skillId}
+      load={load}
+      selected={selected}
+      text={selected in texts ? texts[selected] : null}
+      draft={draft}
+      busy={busy}
+      notice={notice}
+      error={error}
+      newer={newer}
+      connected={connected}
+      popup={popup.element}
+      actions={actions}
+    />
+  );
+}

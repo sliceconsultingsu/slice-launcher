@@ -10,6 +10,9 @@ import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
 import { appInfo } from "../../src/member-apps/info";
 import { MemberApps } from "../../src/member-apps/service";
+import { downloadRequest, fileRequest, infoRequest, saveRequest } from "../../src/skills/routes";
+import { Skills } from "../../src/skills/service";
+import { memorySkillStore } from "../../src/skills/store";
 import { memoryFiles } from "../member-apps/memory-files";
 import { database, migrate, reset } from "../database";
 import { authConfig, keyPair, createIdentityKey } from "./identity";
@@ -32,6 +35,12 @@ const memberApps = new MemberApps({
   // tools. Nothing is uploaded and no server code ever runs here.
   cloud: { ensureDatabase: async () => "e2e-only", uploadServer: async () => {} },
 });
+// Skills (docs/skills.md) in the harness: the real service over an in-memory file store.
+const skills = new Skills({
+  repository: repo,
+  store: memorySkillStore(),
+  origin: `http://127.0.0.1:${port}`,
+});
 await createIdentityKey();
 const pair = await keyPair();
 const keys = createLocalJWKSet({
@@ -49,7 +58,9 @@ const server = createServer(async (req, res) => {
     if (
       req.url?.startsWith("/api/membership") ||
       req.url?.startsWith("/api/member-apps/") ||
-      req.url === "/__e2e/member-app"
+      req.url?.startsWith("/api/skills/") ||
+      req.url === "/__e2e/member-app" ||
+      req.url === "/__e2e/skill"
     ) {
       const body =
         req.method === "POST"
@@ -79,7 +90,34 @@ const server = createServer(async (req, res) => {
         const files = /^\/api\/member-apps\/([a-z][a-z0-9-]{2,31})\/files(?:\?.*)?$/.exec(
           req.url ?? "",
         );
-        if (info) response = Response.json(await appInfo(identity, repo, info[1]));
+        const skill =
+          /^\/api\/skills\/([a-z][a-z0-9-]{2,31})(\/file|\/files|\/download)?(?:\?.*)?$/.exec(
+            req.url ?? "",
+          );
+        if (skill) {
+          const deps = { skills };
+          response =
+            skill[2] === "/file"
+              ? await fileRequest(request, identity, skill[1], deps)
+              : skill[2] === "/files"
+                ? await saveRequest(request, identity, skill[1], deps)
+                : skill[2] === "/download"
+                  ? await downloadRequest(identity, skill[1], deps)
+                  : await infoRequest(identity, skill[1], deps);
+        } else if (req.url === "/__e2e/skill") {
+          // slice-e2e-only: stands in for a member's AI publishing to a skill, and for the
+          // upload address it would send pictures to.
+          const { id, create, preview, replaces, ...changes } = JSON.parse(body ?? "{}");
+          if (create)
+            await skills.create(identity, {
+              id,
+              name: "Untitled Skill 1",
+              description: "A new, empty skill.",
+            });
+          response = Response.json(
+            await skills.publish(identity, id, changes, { preview, replaces }),
+          );
+        } else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
         else if (files)
           response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {
@@ -101,12 +139,14 @@ const server = createServer(async (req, res) => {
         response = errorResponse(error);
       }
       res.writeHead(response.status, Object.fromEntries(response.headers));
-      res.end(await response.text());
+      // As bytes: a skill's pictures and its zip are not text.
+      res.end(Buffer.from(await response.arrayBuffer()));
     } else if (
       req.url === "/" ||
       req.url === "/account" ||
       req.url === "/connect-ai" ||
       /^\/build\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
+      /^\/skills\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[a-z0-9-]+)*$/.test(req.url ?? "") ||
       /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "") ||
       /^\/people\/[\w-]{1,80}$/.test(req.url ?? "")

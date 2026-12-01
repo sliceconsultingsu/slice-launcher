@@ -10,7 +10,7 @@ import { AppPopup, type MemberInfoLoad } from "./app-popup";
 import { apps } from "./apps";
 import { findGuide } from "./guides";
 import type { MemberAppInfo } from "./member-about-view";
-import { memberAppUrl, memberTiles } from "./member-app-model";
+import { memberAppUrl, memberTiles, skillTiles } from "./member-app-model";
 
 /** Every tile this person is shown, built in or made by a member. */
 export const tilesFor = (view: View) => [
@@ -41,7 +41,13 @@ export function useAppPopup({
   const [error, setError] = useState("");
 
   const told = (popup && view?.apps.find((item) => item.id === popup.id)) || null;
-  const tile = (popup && view && tilesFor(view).find((item) => item.app.id === popup.id)) || null;
+  // A skill (docs/skills.md) has the same pop-ups as an app; its tile is not among the apps'.
+  const tile =
+    (popup &&
+      view &&
+      [...tilesFor(view), ...skillTiles(view.apps)].find((item) => item.app.id === popup.id)) ||
+    null;
+  const skill = told?.member?.kind === "skill";
   const memberId = told?.member ? told.id : null;
 
   // A member app's guide and versions are not in the membership view; read them when its pop-up
@@ -95,7 +101,7 @@ export function useAppPopup({
         view={view}
         guide={findGuide(popup.id)?.markdown ?? null}
         member={memberId ? (member?.id === memberId ? member.load : { kind: "loading" }) : null}
-        address={memberId ? memberAppUrl(memberId, view.appHost) : null}
+        address={memberId && !skill ? memberAppUrl(memberId, view.appHost) : null}
         // A choice made in History is seen in the app behind it, so the pop-up gets out of the way.
         save={(command) =>
           void save(command, popup.kind === "history" ? () => setPopup(null) : undefined)

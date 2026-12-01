@@ -15,10 +15,11 @@ test("consultants can find, copy and read honest AI setup guidance on desktop an
   await page.getByRole("link", { name: "Build with AI", exact: true }).click();
   await expect(page).toHaveURL(/\/connect-ai$/);
   await expect(page.getByRole("heading", { name: "Build with AI", exact: true })).toBeVisible();
-  // Two parts in order: connect the AI, then build with it.
+  // Three parts in order: connect the AI, build with it, and use a skill someone else wrote.
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "1. Connect your AI",
     "2. Build with your AI",
+    "3. Use a skill",
     "You stay in control",
   ]);
   await expect(page.getByText("Awaiting platform setup", { exact: true })).toBeVisible();

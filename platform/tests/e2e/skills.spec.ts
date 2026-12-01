@@ -1,0 +1,298 @@
+import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { identityToken } from "./identity";
+
+// Runs after membership.spec.ts, like the settings specs: that test onboards the owner for the
+// first time. Files run in name order.
+//
+// Skills (docs/skills.md), end to end, with invented people: an owner, Devi (who makes a skill)
+// and Omar (who is shared on it). The harness stands in for Devi's AI publishing to it. The skill
+// and its pictures are made up for this test.
+
+async function signIn(browser: Browser, email: string) {
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "Cf-Access-Jwt-Assertion": await identityToken(email) },
+  });
+  return { context, page: await context.newPage() };
+}
+const origin = () => new URL(test.info().project.use.baseURL!).origin;
+async function send(context: BrowserContext, command: unknown) {
+  const current = await (await context.request.get("/api/membership")).json();
+  const response = await context.request.post("/api/membership", {
+    headers: { origin: origin() },
+    data: { revision: current.revision, command },
+  });
+  expect(response.status(), JSON.stringify(command)).toBe(200);
+  return response.json();
+}
+async function member(owner: BrowserContext, context: BrowserContext, name: string) {
+  const joined = await send(context, { type: "join" });
+  await send(context, { type: "profile.update", name, title: "Consultant" });
+  await send(owner, {
+    type: "member.update",
+    id: joined.me.id,
+    status: "active",
+    levelId: "member",
+    allow: [],
+    deny: [],
+    owner: false,
+  });
+  return joined.me.id as string;
+}
+async function accessible(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
+  ).toEqual([]);
+}
+/** Opens one of the tabs beside the launcher's apps, and answers the tiles under it. */
+async function tab(page: Page, name: string) {
+  await page
+    .getByRole("navigation", { name: "Which apps to show" })
+    .getByRole("button", { name })
+    .click();
+  return page.getByRole("region", { name, exact: true });
+}
+/** The plus button, then one of the two things it offers. */
+async function startNew(page: Page, kind: "app" | "skill") {
+  await page.getByRole("button", { name: "New app or skill" }).click();
+  await page.getByRole("button", { name: new RegExp(`^New ${kind}\\b`) }).click();
+}
+
+// A drawn stand-in for a slide: a frame, a title bar and a few blocks.
+const slide = (title: string, body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#fffefb"/><rect x="0.5" y="0.5" width="319" height="199" fill="none" stroke="#292c30"/><text x="20" y="36" font-family="sans-serif" font-size="14" font-weight="700" fill="#292c30">${title}</text><rect x="20" y="46" width="60" height="3" fill="#a4461c"/>${body}</svg>`;
+const bars = [60, 95, 130, 75]
+  .map(
+    (height, n) =>
+      `<rect x="${40 + n * 62}" y="${170 - height}" width="40" height="${height}" fill="${n === 2 ? "#a4461c" : "#d9d6cf"}"/>`,
+  )
+  .join("");
+const lines = (x: number) =>
+  [70, 90, 110, 130]
+    .map((y) => `<rect x="${x}" y="${y}" width="120" height="8" rx="2" fill="#d9d6cf"/>`)
+    .join("");
+
+const SKILL = `---
+name: Slide basics
+description: Build a clear deck, one message a slide.
+---
+
+# How to build a deck
+
+1. Write the storyline first: one sentence a slide, read top to bottom.
+2. Turn each sentence into a slide title. The title is the message.
+3. Use the layouts under **Media**. Check every chart against the chart rules.
+
+Ask the person who the deck is for before you start.
+`;
+const files = [
+  { path: "SKILL.md", text: SKILL },
+  {
+    path: "references/storyline.md",
+    text: "# Storyline\n\nA deck is an argument. Each slide makes one point, and the titles alone tell the story.",
+  },
+  {
+    path: "references/chart-rules.md",
+    text: "# Chart rules\n\n- One message a chart, said in its title.\n- Label the bars, not a legend.\n- Highlight one thing.",
+  },
+  {
+    path: "examples/recommendation-deck.md",
+    text: "# A recommendation deck\n\n1. We should open a second site.\n2. Demand has outgrown the first.\n3. The second site pays back in two years.",
+  },
+  {
+    path: "media/title-slide.svg",
+    text: slide(
+      "Open a second site",
+      `<rect x="20" y="90" width="180" height="8" rx="2" fill="#d9d6cf"/>`,
+    ),
+  },
+  { path: "media/two-columns.svg", text: slide("Two options", lines(20) + lines(180)) },
+  { path: "media/chart-slide.svg", text: slide("Demand outgrew the first site", bars) },
+];
+
+test("a member makes a skill with their AI, changes it by hand, and a colleague adds it to theirs", async ({
+  browser,
+}) => {
+  // One long walk through a skill's whole life, with accessibility checks along the way.
+  test.setTimeout(120_000);
+  const owner = await signIn(browser, "owner@example.test");
+  const devi = await signIn(browser, "devi@example.test");
+  const omar = await signIn(browser, "omar@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    const deviId = await member(owner.context, devi.context, "Devi Example");
+    const omarId = await member(owner.context, omar.context, "Omar Example");
+    const page = devi.page;
+
+    // The plus button asks which kind. A new skill opens empty, with one line for her AI.
+    await page.goto("/");
+    await startNew(page, "skill");
+    await page.waitForURL(/\/skills\/s-[a-z0-9]{6}$/);
+    const id = new URL(page.url()).pathname.split("/").at(-1)!;
+    await expect(page.getByRole("heading", { name: "Untitled Skill 1" })).toBeVisible();
+    await expect(page.getByText("Not built yet")).toBeVisible();
+    await expect(page.getByLabel("Message for your AI")).toHaveValue(
+      `Build my Slice skill. Skill ID: ${id}. Read slice_skill_guide first and follow it.`,
+    );
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("skill-blank-desktop.png") });
+
+    // Pressing plus again opens the same empty skill, and it is on the Skills tab.
+    await page.goto("/");
+    await startNew(page, "skill");
+    await page.waitForURL(new RegExp(`/skills/${id}$`));
+    await page.goto("/");
+    await page.getByRole("button", { name: "New app or skill" }).click();
+    await expect(page.getByText("Instructions and material for an AI.")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("launcher-new-menu-desktop.png") });
+    await page.keyboard.press("Escape");
+    await expect(page.getByText("Instructions and material for an AI.")).toHaveCount(0);
+    const mine = await tab(page, "Skills");
+    await expect(mine.getByRole("link", { name: "Untitled Skill 1", exact: true })).toHaveAttribute(
+      "href",
+      `/skills/${id}`,
+    );
+    await expect(mine.getByText("Not built yet")).toBeVisible();
+    // A skill is not an app: All apps does not list it.
+    const all = await tab(page, "All apps");
+    await expect(all.getByText("Untitled Skill 1")).toHaveCount(0);
+
+    // Her AI publishes a first version as a preview. The page shows it, organized.
+    const published = await devi.context.request.post("/__e2e/skill", {
+      headers: { origin: origin() },
+      data: { id, preview: true, files },
+    });
+    expect(published.status(), await published.text()).toBe(200);
+    await page.goto(`/skills/${id}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Slide basics" })).toBeVisible();
+    await expect(page.getByText("Preview, version 1")).toBeVisible();
+    const list = page.getByRole("navigation", { name: "What this skill holds" });
+    for (const group of ["Start here", "References", "Examples", "Media"])
+      await expect(list.getByRole("heading", { name: new RegExp(`^${group}`) })).toBeVisible();
+    await expect(page.getByText("Write the storyline first")).toBeVisible();
+    const pictures = page.locator(".skill-media img");
+    await expect(pictures).toHaveCount(3);
+    for (const picture of await pictures.all())
+      await expect
+        .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+
+    // A reference opens beside the list, and its owner can change it in place.
+    await list.getByRole("button", { name: "Storyline" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Storyline" })).toBeVisible();
+    await expect(page.getByText("A deck is an argument.")).toBeVisible();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page
+      .getByRole("textbox", { name: "Storyline" })
+      .fill("# Storyline\n\nA deck is an argument, and the titles alone must tell it.");
+    await page.getByRole("button", { name: "Save as preview" }).click();
+    // By its words: the file's own "Loading…" line is a status too while the page catches up.
+    await expect(page.getByText(/Saved as version 2/)).toBeVisible();
+    await expect(page.getByText("Preview, version 2")).toBeVisible();
+    await expect(page.getByText("the titles alone must tell it")).toBeVisible();
+
+    // Make it live, then share it with Omar.
+    await page.getByRole("button", { name: "Make it live" }).click();
+    await expect(page.getByText("Live, version 2")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Make it live" })).toHaveCount(0);
+    await list.getByRole("button", { name: "Instructions" }).click();
+    await accessible(page);
+    await page.screenshot({
+      path: test.info().outputPath("skill-page-owner-desktop.png"),
+      fullPage: true,
+    });
+    await send(devi.context, {
+      type: "app.update",
+      id,
+      visibility: "private",
+      managers: [deviId],
+      editors: [],
+      people: [{ memberId: omarId, powers: [] }],
+    });
+
+    // Omar finds it on his Skills tab, opens it and adds it to his AI.
+    await omar.page.goto("/");
+    const shared = await tab(omar.page, "Skills");
+    await expect(shared.getByRole("link", { name: "Slide basics", exact: true })).toHaveAttribute(
+      "href",
+      `/skills/${id}`,
+    );
+    await expect(shared.getByText("Shared with you")).toBeVisible();
+    await accessible(omar.page);
+    await omar.page.screenshot({
+      path: test.info().outputPath("launcher-skills-tab-desktop.png"),
+      fullPage: true,
+    });
+    await shared.getByRole("link", { name: "Slide basics", exact: true }).click();
+    await omar.page.waitForURL(new RegExp(`/skills/${id}$`));
+    await expect(omar.page.getByText("Live, version 2")).toBeVisible();
+    // He reads it; he cannot change it, see its history or share it.
+    for (const name of ["Edit", "History", "Share", "Make it live"])
+      await expect(omar.page.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(omar.page.locator(".skill-media img")).toHaveCount(3);
+    await accessible(omar.page);
+    await omar.page.screenshot({
+      path: test.info().outputPath("skill-page-desktop.png"),
+      fullPage: true,
+    });
+    await omar.page.getByRole("button", { name: "Add to your AI" }).click();
+    await expect(omar.page.getByText(/Your AI can read this skill now/)).toBeVisible();
+    await omar.page.reload();
+    await expect(omar.page.getByText("Added to your AI")).toBeVisible();
+    await expect(omar.page.getByRole("button", { name: "Remove" })).toBeVisible();
+
+    // One picture opens at full size; Browse all media shows them alone.
+    await omar.page.getByRole("button", { name: "Chart slide" }).click();
+    await expect(omar.page.getByRole("heading", { level: 2, name: "Chart slide" })).toBeVisible();
+    await expect(omar.page.locator(".skill-picture img")).toHaveCount(1);
+    await omar.page.getByRole("button", { name: "Browse all media" }).click();
+    await expect(omar.page.locator(".skill-media img")).toHaveCount(3);
+
+    // The copy to take away is a zip, and each file is answered so that it cannot run.
+    const zip = await omar.context.request.get(`/api/skills/${id}/download`);
+    expect(zip.status()).toBe(200);
+    expect(zip.headers()["content-type"]).toBe("application/zip");
+    expect((await zip.body()).subarray(0, 2).toString()).toBe("PK");
+    const svg = await omar.context.request.get(
+      `/api/skills/${id}/file?path=${encodeURIComponent("media/chart-slide.svg")}`,
+    );
+    expect(svg.headers()["content-security-policy"]).toBe("sandbox; default-src 'none'");
+
+    // On a phone the list is one row across the top and nothing spills sideways.
+    await omar.page.setViewportSize({ width: 390, height: 844 });
+    await omar.page.getByRole("button", { name: "Instructions" }).click();
+    await expect(omar.page.getByText("Write the storyline first")).toBeVisible();
+    expect(
+      await omar.page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    await accessible(omar.page);
+    await omar.page.screenshot({
+      path: test.info().outputPath("skill-page-mobile.png"),
+      fullPage: true,
+    });
+
+    // Removing him from the skill takes it off Slice OS for him and closes its page to him.
+    await send(devi.context, {
+      type: "app.update",
+      id,
+      visibility: "private",
+      managers: [deviId],
+      editors: [],
+      people: [],
+    });
+    await omar.page.setViewportSize({ width: 1280, height: 720 });
+    await omar.page.goto(`/skills/${id}`);
+    await expect(omar.page.getByText("There is no skill here that you can open.")).toBeVisible();
+    await omar.page.goto("/");
+    // He has nothing left to open, so Slice OS says so and shows no tabs.
+    await expect(omar.page.getByText("No apps have been shared with you yet.")).toBeVisible();
+    await expect(omar.page.getByText("Slide basics")).toHaveCount(0);
+  } finally {
+    await Promise.all([owner, devi, omar].map(({ context }) => context.close()));
+  }
+});

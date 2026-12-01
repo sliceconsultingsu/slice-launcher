@@ -97,8 +97,15 @@ describe("the tabs", () => {
       "Your apps",
       "Slice apps",
       "Shared with you",
+      "Skills",
     ]);
-    expect(browse(tiles).map((tab) => tab.id)).toEqual(["all", "yours", "firmwide", "shared"]);
+    expect(browse(tiles).map((tab) => tab.id)).toEqual([
+      "all",
+      "yours",
+      "firmwide",
+      "shared",
+      "skills",
+    ]);
   });
 
   it("list their apps alphabetically, ignoring capitals", () => {
@@ -113,7 +120,7 @@ describe("the tabs", () => {
 
   it("keep a tab that has nothing on it, so it can say so", () => {
     expect(names("shared", [tile("Zebra", ["firmwide"])])).toEqual([]);
-    expect(browse([]).map((tab) => tab.tiles.length)).toEqual([0, 0, 0, 0]);
+    expect(browse([]).map((tab) => tab.tiles.length)).toEqual([0, 0, 0, 0, 0]);
   });
 
   it("do not change the list they were given", () => {
@@ -153,7 +160,33 @@ describe("searching the tabs", () => {
   });
 
   it("narrows every tab, so each says how many of its apps match", () => {
-    expect(browse(tiles, "deal").map((tab) => tab.tiles.length)).toEqual([1, 0, 0, 1]);
+    expect(browse(tiles, "deal").map((tab) => tab.tiles.length)).toEqual([1, 0, 0, 1, 0]);
     expect(found("deal", "shared")).toEqual(["Deal tracker"]);
+  });
+});
+
+describe("skills among the tabs", () => {
+  const tiles = [
+    tile("Notes", ["yours"]),
+    tile("Slice slides", ["skills"], "Build a deck the Slice way"),
+    tile("Interview guide", ["skills"]),
+  ];
+  const names = (id: TabId, query = "") =>
+    browse(tiles, query)
+      .find((tab) => tab.id === id)!
+      .tiles.map((item) => item.app.name);
+
+  it("have a tab of their own, in alphabetical order", () => {
+    expect(names("skills")).toEqual(["Interview guide", "Slice slides"]);
+  });
+
+  it("are not among the apps: all apps holds apps only", () => {
+    expect(names("all")).toEqual(["Notes"]);
+    expect(names("yours")).toEqual(["Notes"]);
+  });
+
+  it("are found by a search, which counts them on their own tab", () => {
+    expect(names("skills", "deck")).toEqual(["Slice slides"]);
+    expect(names("all", "deck")).toEqual([]);
   });
 });
