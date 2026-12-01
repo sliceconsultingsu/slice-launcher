@@ -3,7 +3,8 @@ import type { AppDescriptor } from "../platform/contracts";
 
 /** Catalog entry plus the icon path that `pnpm apps:sync` publishes. */
 export interface LauncherApp extends AppDescriptor {
-  icon: string;
+  /** Null for an app a member made that has no icon of its own (packages/ui AppIcon). */
+  icon: string | null;
 }
 
 export const apps: readonly LauncherApp[] = catalog;

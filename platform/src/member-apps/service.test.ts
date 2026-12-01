@@ -1610,6 +1610,98 @@ describe("tools a member app offers to a member's AI", () => {
   });
 });
 
+describe("an app's own icon", () => {
+  const icon =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1d5c63"/></svg>';
+  const withIcon = (text = icon) =>
+    bundle({
+      files: [
+        { path: "index.html", text: page },
+        { path: "icon.svg", text },
+      ],
+    });
+  const told = async (repository: Repository) =>
+    (await repository.load()).memberApps.find((app) => app.id === "notes")!.icon;
+
+  it("is recorded with the version that goes live, and served to the people told about the app", async () => {
+    const { apps, repository, save } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", withIcon());
+    expect(await told(repository)).toEqual({ version: 1, kind: "svg" });
+    const served = await apps.icon(who("ana"), "notes", 1);
+    expect(served.type).toBe("image/svg+xml");
+    expect(new TextDecoder().decode(served.body)).toBe(icon);
+    // Max is not on the app, so he is not told it has an icon at all.
+    await expect(apps.icon(who("max"), "notes", 1)).rejects.toMatchObject({ status: 404 });
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      people: [{ memberId: "max-member", powers: [] }],
+    });
+    expect((await apps.icon(who("max"), "notes", 1)).type).toBe("image/svg+xml");
+    // Only the icon on record can be asked for: no other version, and no other file.
+    await expect(apps.icon(who("ana"), "notes", 2)).rejects.toMatchObject({ status: 404 });
+    await expect(apps.icon(who("pia"), "notes", 1)).rejects.toThrow();
+  });
+
+  it("follows what is live: a preview's icon waits, and a version without one takes it away", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", withIcon());
+    const changed = icon.replace("#1d5c63", "#6b3f6e");
+    await apps.publish(who("ana"), "notes", withIcon(changed), { preview: true, replaces: 1 });
+    expect(await told(repository)).toEqual({ version: 1, kind: "svg" });
+    await apps.setLive(who("ana"), "notes", 2);
+    expect(await told(repository)).toEqual({ version: 2, kind: "svg" });
+    expect(new TextDecoder().decode((await apps.icon(who("ana"), "notes", 2)).body)).toBe(changed);
+    await expect(apps.icon(who("ana"), "notes", 1)).rejects.toMatchObject({ status: 404 });
+    await apps.publish(who("ana"), "notes", bundle(), { replaces: 2 });
+    expect(await told(repository)).toBeNull();
+    // Going back to an earlier version brings its icon back with it.
+    await apps.setLive(who("ana"), "notes", 2);
+    expect(await told(repository)).toEqual({ version: 2, kind: "svg" });
+    // Taking the app offline keeps the icon its card is shown with.
+    await apps.setLive(who("ana"), "notes", null);
+    expect(await told(repository)).toEqual({ version: 2, kind: "svg" });
+  });
+
+  it("answers that there is no icon when the file on record is not among the version's files", async () => {
+    const { apps } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", withIcon());
+    // A record that names a kind of icon the version never held.
+    const row = await fixture.db
+      .prepare("SELECT document FROM member_apps WHERE id = 'notes'")
+      .first<{ document: string }>();
+    await fixture.db
+      .prepare("UPDATE member_apps SET document = ? WHERE id = 'notes'")
+      .bind(JSON.stringify({ ...JSON.parse(row!.document), icon: { version: 1, kind: "png" } }))
+      .run();
+    await expect(apps.icon(who("ana"), "notes", 1)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("names an app that has only ever had a preview by that first preview's icon", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", withIcon(), { preview: true });
+    expect(await told(repository)).toEqual({ version: 1, kind: "svg" });
+  });
+
+  it("refuses to publish an icon that will not do, in words, and stores nothing", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    await expect(
+      apps.publish(who("ana"), "notes", withIcon(icon.replace("<rect", "<script/><rect"))),
+    ).rejects.toThrow("icon.svg cannot contain scripts");
+    await expect(
+      apps.publish(who("ana"), "notes", withIcon(icon.replace("0 0 64 64", "0 0 64 40"))),
+    ).rejects.toThrow("square");
+    expect((await repository.load()).memberApps.find((app) => app.id === "notes")!.latest).toBe(0);
+  });
+});
+
 describe("building an app by hand", () => {
   const dot = "iVBORw0KGgo=";
   const said = async (work: () => Promise<unknown>) => {

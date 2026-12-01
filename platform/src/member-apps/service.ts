@@ -1,6 +1,7 @@
 // What a member's connected AI can do with member apps: create one, publish a version, and ask
 // where things stand. Every call starts from current membership, and every change goes through
 // the same commands and history as a change made in the launcher.
+import { iconPath, iconType, readIcon } from "./app-icon";
 import { editsApp, managesApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type {
@@ -284,6 +285,8 @@ export class MemberApps {
     const stamp = meta();
     const digest = await toolsDigest(bundle.tools);
     const tools = digest ? { digest, count: bundle.tools.length } : null;
+    // The app's own icon, if its files hold one: refused here, in words, when it will not do.
+    const icon = readIcon(bundle.files);
     const apply = (database: string | null) =>
       applyCommand(
         state,
@@ -297,6 +300,7 @@ export class MemberApps {
           database,
           preview,
           tools,
+          icon,
         },
         stamp,
       );
@@ -540,6 +544,29 @@ export class MemberApps {
     const version = current(app);
     const record = version === null ? null : await this.deps.repository.version(id, version);
     return { state, app, record };
+  }
+
+  /**
+   * The app's own icon as Slice OS shows it, for anyone who is told about the app: someone who
+   * can open it, or one of its owners and editors. Only the icon on record for the app is ever
+   * read (see MemberApp.icon), so no other file of an app can be asked for this way.
+   */
+  async icon(identity: Identity, id: string, version: number) {
+    const state = await this.load(identity);
+    const app = this.find(state, id);
+    const member = authorizeMember(state, identity);
+    const may =
+      editsApp(state, member, id) ||
+      effectivePermissions(state, member, [memberAppDescriptor(app)]).includes(`app.${id}.open`);
+    if (!may || !app.icon || app.icon.version !== version)
+      throw new MembershipError(404, "There is no such icon.");
+    const record = await this.deps.repository.version(id, version);
+    const path = iconPath(app.icon.kind);
+    const stored =
+      record?.files.some((file) => file.path === path) &&
+      (await this.deps.files.get(id, record.store, path));
+    if (!stored) throw new MembershipError(404, "There is no such icon.");
+    return { type: iconType(app.icon.kind), body: stored.body };
   }
 
   /** One stored file of a version, as it was published. */

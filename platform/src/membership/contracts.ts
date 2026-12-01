@@ -213,6 +213,13 @@ export interface MemberApp {
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
   brief?: AppBrief | null;
+  /**
+   * The app's own icon (src/member-apps/app-icon.ts): the version whose files hold it, and
+   * whether it is icon.svg or icon.png. It is the icon of the version that is live, or was last
+   * live, or of the first version while nothing has been. Missing or null: the app has none and
+   * is shown with a tile made from its name.
+   */
+  icon?: { version: number; kind: "svg" | "png" } | null;
 }
 /** How many tools a version offers, and a fingerprint of what an AI is told about them. */
 export interface ToolsSummary {
@@ -400,6 +407,8 @@ export interface AppView {
     added?: boolean;
     name: string;
     description: string;
+    /** Where the app's own icon is served from on Slice OS, or null when it has none. */
+    icon?: string | null;
     /** Whether a version is live. An offline app opens for nobody. */
     live: boolean;
     /** Only for someone who can edit the app. Named before editors existed. */
@@ -497,6 +506,8 @@ const toolsSummary = z
   .strictObject({ digest: toolsDigest, count: z.number().int().min(1).max(50) })
   .nullable()
   .default(null);
+/** Whether a version's files hold an icon.svg or an icon.png; null: neither. */
+const appIconKind = z.enum(["svg", "png"]).nullable().default(null);
 export const emailSchema = z
   .email()
   .max(254)
@@ -633,6 +644,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     preview: z.boolean().default(false),
     /** The tools this version offers to a member's AI, in short. */
     tools: toolsSummary,
+    /** Whether this version's files hold the app's own icon, and which kind. */
+    icon: appIconKind,
   }),
   // Which version people get. null takes the app offline and keeps everything else.
   z.strictObject({
@@ -644,7 +657,13 @@ export const commandSchema = z.discriminatedUnion("type", [
      * server from the version's saved record; anything a browser sends here is replaced.
      */
     as: z
-      .strictObject({ name, description: appDescription, powers: appPowers, tools: toolsSummary })
+      .strictObject({
+        name,
+        description: appDescription,
+        powers: appPowers,
+        tools: toolsSummary,
+        icon: appIconKind,
+      })
       .optional(),
   }),
   // Which version the app's owners and editors are shown instead of the live one. null: none.
