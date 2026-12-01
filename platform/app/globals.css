@@ -257,6 +257,22 @@ h1 {
   white-space: nowrap;
 }
 @media (max-width: 640px) {
+  .site-header:has(.connection-status) {
+    flex-wrap: wrap;
+    padding-block: 12px;
+  }
+  .site-header > .connection-status {
+    order: 1;
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  .site-header > .connection-status + a,
+  .site-header > .connection-status + .account-nav {
+    margin-left: auto;
+  }
+  .site-header > .connection-status .connection-detail {
+    display: inline;
+  }
   .connection-status {
     max-width: none;
   }
@@ -1118,6 +1134,11 @@ button.member-row:hover,
   overflow: hidden;
   font-weight: 600;
   text-overflow: ellipsis;
+}
+.connected-apps small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
 }
 .connected-apps td:last-child {
   padding-right: 0;

@@ -29,9 +29,11 @@ Slice runs its own OAuth server for AI apps with `@cloudflare/workers-oauth-prov
 - `/mcp`, which requires a Slice-issued pass and never accepts a `Cf-Access-Jwt-Assertion`;
 - discovery metadata at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`;
 - dynamic client registration at `/oauth/register` (HTTPS callbacks, or loopback for apps on the person's computer; rate-limited per address);
-- passes at `/oauth/token`: authorization code with PKCE, 7-day access passes, renewal passes that rotate and lapse after 30 days without renewal. A pass is issued or renewed only for someone who is an active member at that moment; otherwise the request is refused and the connection is revoked.
+- passes at `/oauth/token`: authorization code with PKCE, 365-day access tokens, renewal passes that rotate and lapse after 395 days without renewal. A pass is issued or renewed only for someone who is an active member at that moment; otherwise the request is refused and the connection is revoked.
 
 The approval page (`src/ai-connections/consent.ts`) uses the person's Slice session (sending them through Google sign-in first if needed), checks active membership, shows the app's self-declared name and its return address, says whether Slice recognizes that address, and records a grant whose props hold the member's subject and email. The grant's user ID is a digest of the subject, so no email or subject appears in codes or passes. Grants, passes and per-grant activity (last use, last renewal) are stored in the `OAUTH_KV` namespace.
+
+New and renewed access tokens last 365 days. Existing tokens keep their original expiry. A renewal also starts a new 395-day renewal window, allowing 30 days to renew after the access token expires. Disconnecting a client or losing membership still stops access. AI connections shows the latest token issue and expiry dates for each grant. The top bar reports successful MCP responses, including discovery. It refreshes while the page is visible, and recorded activity is updated at most once per five minutes. Earlier activity did not establish success. Device information describes the browser that approved a new connection, when recognizable.
 
 Any MCP app may register, so the name on the approval page is only what the app calls itself. The return address is the part Slice can check (`src/ai-connections/supported-apps.ts`):
 
@@ -54,7 +56,7 @@ Whatever happens here, the renewal check above also revokes a connection the nex
 
 One library behaviour to know: after a renewal pass is rotated, the previous one stays valid until the new one is first used, so that an app whose renewal response was lost can retry. A copied renewal pass is therefore not detected by reuse. It stops working when the connection is disconnected or the person loses active membership.
 
-Members list and disconnect their connected apps on the account page (`/api/membership/connections`); Slice OS's top bar shows connection status. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
+Members list and disconnect their AI connections on the account page (`/api/membership/connections`); Slice OS's top bar shows connection status. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
 
 Each protocol request loads current membership. Tool discovery includes only tools for which the active member has both `app.<id>.open` and the tool's declared action. A call reloads membership and checks both permissions again immediately before invoking app code. Pending, invited, suspended, unknown or rebound identities cannot use MCP. MCP does not enroll members: first visit the browser account page and complete the existing approval process. Revocation prevents subsequent dispatch; it cannot cancel a business operation already running.
 
