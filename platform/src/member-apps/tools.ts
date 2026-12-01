@@ -50,6 +50,7 @@ ${server ? WITH_SERVER : SCREENS_ONLY}
 - Limits: 50 files, 512 KB per file, 1 MB in total.
 - Pages can load, call and post only to the app's own address. Nothing from other sites works: no CDN scripts, web fonts, outside images or outside APIs. Put everything the app needs in its files.
 - Only signed-in Slice members the member has shared the app with can open it. A page can fetch "/__slice/me" to learn who is using it: { id, name, manager, powers }, where "manager" is true for the app's owners and editors. It never gets an email address.
+- A page can fetch "/__slice/organization" for who holds which position at Slice and who is on which client's team, by name only, as the person using the app is already shown them. slice_app_guide gives its shape.
 - "powers" are optional extra abilities an owner can give to named viewers in the app's Settings (for example { "id": "edit", "label": "Edit entries" }); they appear in /__slice/me.
 
 The member can also change the app's text files by hand on Slice, under Code, and go back to an earlier version there, under History. A publish over a version they changed by hand, or over an earlier version they went back to, is refused until you have read it with slice_app_files and sent its number as "replaces"; build on what they chose and keep their changes in what you publish.

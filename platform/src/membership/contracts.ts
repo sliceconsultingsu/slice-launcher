@@ -378,6 +378,25 @@ export interface FirmView {
   positions: PositionView[];
   projects: ProjectView[];
 }
+/**
+ * The firm's positions and project teams as an app's page is told them, at /__slice/organization
+ * on the app's address. It is what the person using the app is already shown on their own
+ * account, by name only: no email, phone or picture. The words for each position and team role
+ * come with it, so an app keeps working when Slice adds one.
+ */
+export interface OrganizationView {
+  /** The semester it is now, such as "Fall 2026". */
+  semester: string;
+  positionNames: Record<string, string>;
+  roleNames: Record<string, string>;
+  positions: (Position & { memberId: string; name: string })[];
+  projects: {
+    id: string;
+    client: string;
+    semester: string;
+    team: { memberId: string; name: string; role: ProjectRole }[];
+  }[];
+}
 /** What one person is told about one app: enough to draw their launcher and the app's page. */
 export interface AppView {
   id: string;

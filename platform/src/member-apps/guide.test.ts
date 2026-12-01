@@ -35,6 +35,14 @@ describe("the builder's guide", () => {
       expect(screens.guide).toContain(step);
   });
 
+  it("says where a page reads the firm's positions and teams, with or without server code", () => {
+    for (const server of [false, true]) {
+      const { guide } = builderGuide({ server });
+      for (const fact of ['"/__slice/organization"', "positionNames", "by name only"])
+        expect(guide).toContain(fact);
+    }
+  });
+
   it("states the launcher's real limits", () => {
     for (const fact of [
       `${MAX_FILES} files`,

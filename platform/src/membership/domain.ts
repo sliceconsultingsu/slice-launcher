@@ -17,6 +17,7 @@ import {
   MembershipError,
   OFFICE_POSITIONS,
   organizationPermissions,
+  POSITIONS,
   PROJECT_ROLES,
 } from "./contracts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
@@ -32,6 +33,7 @@ import type {
   MemberRecord,
   Meta,
   Mutation,
+  OrganizationView,
   Project,
   SignedInIdentity,
   State,
@@ -715,6 +717,57 @@ function firmView(state: State, me: Member, directory: boolean, semester: string
           ),
   };
 }
+/**
+ * Whether someone with these permissions is told who the firm's people are. Someone who assigns
+ * positions and teams has to see who there is to assign.
+ */
+const seesDirectory = (permissions: readonly string[]) =>
+  permissions.includes("members.read") ||
+  permissions.includes("members.manage") ||
+  permissions.includes("projects.manage");
+/**
+ * Positions and project teams as one app's page is told them for the person using it: what
+ * their own account shows them (firmView), without anyone's picture. An app cannot load a
+ * picture from another site, and a person's picture address is not an app's to keep.
+ *
+ * The app's code is written by the people who run it, so the page is told the whole firm only
+ * when each of them is shown it too. Otherwise the person using it is told their own positions
+ * and teams, and an owner or editor learns nothing through someone else's visit.
+ */
+export function organizationView(
+  state: State,
+  me: Member,
+  appId: string,
+  today: Date = new Date(),
+): OrganizationView {
+  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
+  // has left counts as not shown the directory until they are taken off the app.
+  const sees = (member: Member) =>
+    member.status === "active" && seesDirectory(effectivePermissions(state, member));
+  const settings = settingsFor(state, appId);
+  const runners = state.members.filter(
+    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
+  );
+  const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
+  return {
+    semester: firm.semester,
+    positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),
+    roleNames: Object.fromEntries(PROJECT_ROLES.map((item) => [item.id, item.name])),
+    positions: firm.positions.map(({ memberId, name, semester, position, office }) => ({
+      memberId,
+      name,
+      semester,
+      position,
+      office,
+    })),
+    projects: firm.projects.map(({ id, client, semester, team }) => ({
+      id,
+      client,
+      semester,
+      team: team.map(({ memberId, name, role }) => ({ memberId, name, role })),
+    })),
+  };
+}
 export function memberView(
   state: State,
   subject: string,
@@ -723,9 +776,7 @@ export function memberView(
   const me = subjectMember(state, subject);
   const permissions = effectivePermissions(state, me);
   const manage = permissions.includes("members.manage");
-  // Someone who assigns positions and teams has to see who there is to assign.
-  const directory =
-    permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const directory = seesDirectory(permissions);
   const semester = semesterOf(options.today ?? new Date());
   // A person's role: what Slice assigned them this semester, where it has; what they wrote
   // otherwise.
