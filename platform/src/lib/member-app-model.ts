@@ -66,20 +66,23 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;
 
-/** Where an app opens for its owners and editors: its workspace, the app under one slim bar. */
+/**
+ * Where an app opens, for everyone who can open it: on Slice OS, under the one slim bar every app
+ * has. The people who run it get the bar's History, Share and Code there too.
+ */
 export const workspaceUrl = (id: string) => `/build/${id}`;
 
 /** A skill's page on Slice OS (docs/skills.md). A skill has no address of its own. */
 export const skillUrl = (id: string) => `/skills/${id}`;
 
-/** Where something a member made opens: a skill at its page, an app at its own address. */
+/** Where something a member made opens: a skill at its page, an app under its bar. */
 export const openAddress = (view: AppView, appHost: string | null) =>
-  view.member?.kind === "skill" ? skillUrl(view.id) : memberAppUrl(view.id, appHost);
+  view.member?.kind === "skill" ? skillUrl(view.id) : appHost ? workspaceUrl(view.id) : null;
 
 /**
- * Tiles for the member apps this person was told about, by name, each on its lists. An app this
- * person is named as an owner or editor of opens in its workspace, built or not; every other app
- * opens at its own address, which is also what a Slice admin gets for an app they are not on.
+ * Tiles for the member apps this person was told about, by name, each on its lists. Every app
+ * opens on Slice OS under its bar. Someone named as an owner or editor can open it built or not;
+ * anyone else can once there is something for them to see.
  */
 export function memberTiles(told: readonly AppView[], appHost: string | null): VisibleApp[] {
   if (!appHost) return [];
@@ -110,7 +113,7 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
       tiles.push({
         ...shared,
         sections,
-        href: openable ? memberAppUrl(view.id, appHost) : null,
+        href: openable ? workspaceUrl(view.id) : null,
         ...(openable ? {} : { unavailable: "Offline" }),
       });
   }

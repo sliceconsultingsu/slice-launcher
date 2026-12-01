@@ -55,8 +55,8 @@ const MAX_API_BODY_BYTES = 1024 * 1024;
  * Inline script and style stay allowed, as on the launcher's own pages; the rule limits where a
  * page can reach, not what the app's own code does on its own page.
  *
- * No page may frame an app, with one exception: the launcher's own address, where an app's
- * workspace shows the app beside its code. `frameBy` is that address for an answer to a framed request.
+ * No page may frame an app, with one exception: the launcher's own address, where every app is
+ * shown under its bar. `frameBy` is that address for an answer to a framed request.
  */
 export const appPolicy = (frameBy: string | null = null) =>
   [
@@ -160,8 +160,8 @@ function opening(request: Request): boolean {
 
 /**
  * Whether the browser is loading a page into a frame on a page of this site. Browsers set these
- * headers themselves; a page cannot change them. Only an app's workspace in the launcher is ever shown
- * the result (see appPolicy), and only the app's owners and editors are answered at all.
+ * headers themselves; a page cannot change them. Only the launcher's own pages are ever shown the
+ * result (see appPolicy): another app's page that frames this one is refused by the browser.
  */
 function framed(request: Request): boolean {
   const site = request.headers.get("Sec-Fetch-Site");
@@ -196,7 +196,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Another app's page, or another site's, may link here. It may not load, call or frame
     // anything here: every app shares the launcher's site, so the browser would send this
     // person's session along.
-    // The one exception is an app's workspace in the launcher framing it for its owners and editors.
+    // The one exception is the launcher's page for the app, which shows it in a frame under its bar.
     const inFrame = framed(request);
     const site = request.headers.get("Sec-Fetch-Site");
     if (site && site !== "same-origin" && site !== "none" && !opening(request) && !inFrame)
@@ -249,14 +249,15 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // The app's owners and editors are shown its preview when there is one; everyone else gets
     // what is live. Worked out on every request, like everything else here.
     const runs = editsApp(state, member, appId);
-    // In a frame, an app is shown only to its owners and editors.
-    if (inFrame && !runs) return text(403, "Forbidden");
     const shown = shownVersion(app, runs);
     if (shown === null || !permissions.includes(`app.${appId}.open`))
       return opening(request)
         ? redirect(`${deps.origin}/about/${appId}`)
         : json(403, { error: "You do not have access to this app." });
 
+    // A frame is for showing a page. What the launcher answers for a page's own code is never
+    // loaded into one, whoever asks.
+    if (inFrame && url.pathname.startsWith("/__slice/")) return text(403, "Forbidden");
     if (url.pathname === "/__slice/me") {
       const prefix = `app.${appId}.`;
       return json(200, {
@@ -329,13 +330,12 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     const listed = live?.files.find((file) => file.path === path);
     const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
     if (!listed || !stored) return text(404, "Not found");
-    // A page the person opened themselves is one use of the app, and is given the script that
-    // counts their time in it. A page in the workspace's frame is someone building, not using.
+    // A page the person opened is one use of the app, and is given the script that counts their
+    // time in it: in the frame under the app's bar, where apps are opened, or at its own address.
     const counted =
       deps.usage !== undefined &&
       listed.type.startsWith("text/html") &&
-      opening(request) &&
-      !inFrame;
+      (opening(request) || inFrame);
     let body: ArrayBuffer = stored.body;
     if (counted) {
       const page = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
