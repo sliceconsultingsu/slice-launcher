@@ -1775,6 +1775,19 @@ button.member-row:hover,
   font-weight: 400;
   color: var(--muted);
 }
+/* A tab's skills, under its apps (docs/skills.md). */
+.app-section {
+  margin-top: 32px;
+}
+.app-section:first-child {
+  margin-top: 0;
+}
+.app-section-title {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
 .app-browser section > .grid-note {
   margin-top: 0;
 }

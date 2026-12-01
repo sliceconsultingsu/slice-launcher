@@ -5,13 +5,16 @@ import type { LauncherApp } from "./apps";
 
 /**
  * A list an app can be on. An app is on at least one, and can be on more. A skill
- * (docs/skills.md) is on "skills" and nothing else: it is not an app.
+ * (docs/skills.md) is on the same lists by the same rules, and is shown in a section of its own
+ * within each: it is not an app, and it has no tab of its own.
  */
-export type SectionId = "yours" | "firmwide" | "shared" | "skills";
+export type SectionId = "yours" | "firmwide" | "shared";
 /** What the launcher can be narrowed to: everything, or one list. */
 export type TabId = "all" | SectionId;
 
 export type VisibleApp = {
+  /** Set for a skill, which is listed under Skills within a tab. Missing: an app. */
+  kind?: "skill";
   app: LauncherApp;
   isPrivate: boolean;
   /** Whether this person may do what an owner of the app does, so is offered its settings. */
@@ -34,7 +37,6 @@ export const TABS: readonly { id: TabId; title: string }[] = [
   { id: "yours", title: "Your apps" },
   { id: "firmwide", title: "Slice apps" },
   { id: "shared", title: "Shared with you" },
-  { id: "skills", title: "Skills" },
 ];
 
 /**
@@ -61,7 +63,8 @@ const byName = (a: VisibleApp, b: VisibleApp) =>
   a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" });
 
 /**
- * Every tab with its apps in alphabetical order, including a tab with none. A search keeps the
+ * Every tab with its apps, and its skills apart from them, each in alphabetical order, including
+ * a tab with none. A search keeps the
  * apps whose name or description contains every word typed, in any order and any case.
  */
 export function browse(tiles: readonly VisibleApp[], query = "") {
@@ -71,13 +74,15 @@ export function browse(tiles: readonly VisibleApp[], query = "") {
     return words.every((word) => text.includes(word));
   };
   const found = tiles.filter(matches).sort(byName);
-  return TABS.map(({ id, title }) => ({
-    id,
-    title,
-    // All apps holds apps only. A skill is found on its own tab.
-    tiles:
-      id === "all"
-        ? found.filter((tile) => !tile.sections.includes("skills"))
-        : found.filter((tile) => tile.sections.includes(id)),
-  }));
+  return TABS.map(({ id, title }) => {
+    const here = id === "all" ? found : found.filter((tile) => tile.sections.includes(id));
+    return {
+      id,
+      title,
+      /** The tab's apps. */
+      tiles: here.filter((tile) => tile.kind !== "skill"),
+      /** The tab's skills, shown under the apps in a section of their own. */
+      skills: here.filter((tile) => tile.kind === "skill"),
+    };
+  });
 }

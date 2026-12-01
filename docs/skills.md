@@ -12,7 +12,7 @@ Design: [skills](superpowers/specs/2026-11-30-skills-design.md). Ivan asked for 
 
 **To use a skill someone else wrote**
 
-1. Open it from the **Skills** tab in Slice OS. Its page shows what it holds: the instructions first, then references, examples and media.
+1. Open it from Slice OS, where each tab lists its skills under **Skills**. Its page shows what it holds: the instructions first, then references, examples and media.
 2. Choose **Add to your AI**. Until then your AI cannot read it.
 3. Ask your AI for the work and name the skill. The skill's **Details**, behind the three dots, has a message to copy.
 
@@ -58,7 +58,7 @@ The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and t
 - **Which version.** Owners and editors are shown the preview when there is one; everyone else is shown what is live. A skill with nothing live opens only for its owners and editors.
 - **An empty skill** shows the one-line message for its maker's AI.
 
-In Slice OS, skills have a tab of their own, **Skills**, after the four that hold apps. A skill's tile says whose it is: **Yours**, **Shared with you** or **Open to everyone**. **All apps** holds apps only. Search looks through skills too and counts them on their tab.
+In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once. A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
 
 ## How an AI gets a skill
 

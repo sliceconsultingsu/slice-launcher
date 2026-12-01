@@ -8,7 +8,7 @@ Taken by `platform/tests/e2e/skills.spec.ts` on November 30, 2026, with invented
 | `skill-page-mobile.png`        | The same page at 390px, after the skill was added to the person's AI.            |
 | `skill-page-owner-desktop.png` | The page for the skill's owner, with **History**, **Share** and **Edit**.        |
 | `skill-blank-desktop.png`      | A skill nobody has built yet: the one line for its maker's AI.                   |
-| `skills-tab-desktop.png`       | The **Skills** tab in Slice OS.                                                  |
+| `skills-section-desktop.png`   | The **Skills** section inside a tab in Slice OS.                                 |
 | `new-menu-desktop.png`         | The plus button's list: **New app** or **New skill**.                            |
 
-To retake them, run `pnpm test:e2e` and copy the files of the same names from `platform/test-results/skills-*/` (the last two are written there as `launcher-skills-tab-desktop.png` and `launcher-new-menu-desktop.png`).
+To retake them, run `pnpm test:e2e` and copy the files of the same names from `platform/test-results/skills-*/` (the last two are written there as `launcher-skills-section-desktop.png` and `launcher-new-menu-desktop.png`).

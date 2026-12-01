@@ -1009,7 +1009,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     ).toHaveText(["Field notes"]);
     await expect(
       page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0", "Skills 0"]);
+    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0"]);
     await search.fill("zzz");
     await expect(page.getByText("No apps match “zzz”. Try another word.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
@@ -1092,7 +1092,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       (await tab(noor.page, name)).getByRole("heading", { level: 3 });
     await expect(
       noor.page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1", "Skills 0"]);
+    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1"]);
     await expect(await shelf("Your apps")).toHaveText(["Deal tracker"]);
     await expect(await shelf("Slice apps")).toHaveText(["Alumni directory"]);
     await expect(await shelf("Shared with you")).toHaveText(["Field notes"]);

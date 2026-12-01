@@ -54,8 +54,8 @@ export function UseASkillCard({ show }: { show: boolean }) {
       <ol className="connection-steps">
         <li>
           <p>
-            Open the skill from the <strong>Skills</strong> tab on{" "}
-            <a href="/">the Slice OS home page</a> and read what it holds.
+            Open the skill from <a href="/">the Slice OS home page</a>, where each tab lists its
+            skills under <strong>Skills</strong>, and read what it holds.
           </p>
         </li>
         <li>
