@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { people, who } from "../../tests/skills/harness";
-import { downloadRequest, fileRequest, infoRequest, saveRequest } from "./routes";
+import { memoryDownloads } from "./downloads";
+import { downloadRequest, fileRequest, infoRequest, saveRequest, ticketRequest } from "./routes";
 import { Skills } from "./service";
 import { memorySkillStore } from "./store";
 
@@ -31,7 +32,8 @@ const sam = who("sam");
 /** Ana's live skill, shared with Max as a viewer. Sam is not on it. */
 async function setup() {
   const { repository, save } = await people(fixture.db);
-  const skills = new Skills({ repository, store: memorySkillStore(), origin });
+  const store = memorySkillStore();
+  const skills = new Skills({ repository, store, origin });
   await skills.create(ana, { id, name: "Untitled Skill 1", description: "A new, empty skill." });
   await skills.publish(ana, id, {
     files: [
@@ -49,7 +51,7 @@ async function setup() {
     editors: [],
     people: [{ memberId: "max-member", powers: [] }],
   });
-  return { skills, deps: { skills } };
+  return { skills, deps: { skills }, repository, store };
 }
 
 const get = (path: string) => new Request(`${origin}${path}`);
@@ -220,6 +222,28 @@ describe("the skill page's API", () => {
       "media/title.png",
     ]);
     expect(page.removedByHand).toEqual(["references/rules.md"]);
+  });
+
+  it("answers a download address with the file as a download, once, to nobody signed in", async () => {
+    const { repository, store } = await setup();
+    const skills = new Skills({ repository, store, origin, downloads: memoryDownloads() });
+    await skills.publish(ana, id, {
+      files: [{ path: "media/template.pptx", base64: Buffer.from("PK deck").toString("base64") }],
+    });
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx"] });
+    const token = read.leftOut[0].download!.address.split("/").at(-1)!;
+    const response = await ticketRequest(token, { skills });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="template.pptx"',
+    );
+    expect(response.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.text()).toBe("PK deck");
+    const again = await ticketRequest(token, { skills });
+    expect(again.status).toBe(404);
+    expect(await error(again)).toMatch(/has been used or has expired/);
+    expect((await ticketRequest(token, {})).status).toBe(404);
   });
 
   it("hands over the live version as a zip named after the skill", async () => {

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { people, who } from "../../tests/skills/harness";
 import { Skills } from "./service";
+import { memoryDownloads } from "./downloads";
 import { memorySkillStore } from "./store";
 
 let fixture: Awaited<ReturnType<typeof database>>;
@@ -369,6 +370,85 @@ describe("a document in a skill", () => {
     await expect(
       skills.edit(ana, id, { base: 1, changes: [{ path: "media/template.pptx", text: "x" }] }),
     ).rejects.toThrow('"media/template.pptx" is not a text file in this skill.');
+  });
+});
+
+describe("an address an AI can fetch a file from", () => {
+  const DECK = Buffer.from("PK made-up deck").toString("base64");
+  /** As `setup`, with download addresses available. */
+  const withAddresses = async () => {
+    const made = await setup();
+    const skills = new Skills({
+      repository: made.repository,
+      store: made.store,
+      origin: "https://slice.example",
+      downloads: memoryDownloads(),
+    });
+    await skills.publish(ana, id, {
+      files: [
+        md("SKILL.md", SKILL),
+        { path: "media/template.pptx", base64: DECK },
+        png("media/big.png", sized(1024 * 1024 + 1)),
+      ],
+    });
+    return { ...made, skills };
+  };
+  const tokenOf = (address: string) => address.split("/").at(-1)!;
+
+  it("is given for a document and for a picture too large to send, and works once", async () => {
+    const { skills } = await withAddresses();
+    const read = await skills.read(ana, id, { paths: ["media/template.pptx", "media/big.png"] });
+    expect(read.leftOut).toEqual([
+      {
+        path: "media/template.pptx",
+        why: "A document cannot be sent in an answer. If you can run commands, fetch it from the address beside this within 10 minutes. If you cannot, ask your person to open the skill's page, download it and attach it.",
+        download: {
+          address: expect.stringMatching(
+            /^https:\/\/slice\.example\/api\/skill-download\/[\w-]{43}$/,
+          ),
+          minutes: 10,
+        },
+      },
+      {
+        path: "media/big.png",
+        why: "Larger than 1 MB. If you can run commands, fetch it from the address beside this within 10 minutes. If you cannot, ask your person to open the skill's page and attach this picture.",
+        download: { address: expect.any(String), minutes: 10 },
+      },
+    ]);
+    const token = tokenOf(read.leftOut[0].download!.address);
+    const file = await skills.download(token);
+    expect(file).toMatchObject({
+      name: "template.pptx",
+      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+    expect(Buffer.from(file.body).toString()).toBe("PK made-up deck");
+    await expect(skills.download(token)).rejects.toThrow(
+      "This download address has been used or has expired. Ask for a new one with slice_skill_read.",
+    );
+    await expect(skills.download("nonsense")).rejects.toThrow(/has been used or has expired/);
+  });
+
+  it("stops working when its member can no longer open the skill", async () => {
+    const { skills, share, unshare, add } = await withAddresses();
+    await share("max");
+    await add("max");
+    const read = await skills.read(max, id, { paths: ["media/template.pptx"] });
+    await unshare();
+    await expect(skills.download(tokenOf(read.leftOut[0].download!.address))).rejects.toThrow(
+      "There is no skill with that ID.",
+    );
+  });
+
+  it("is given for at most ten files a call", async () => {
+    const { skills } = await withAddresses();
+    const paths = Array.from({ length: 12 }, (_, n) => `media/doc-${n}.pdf`);
+    await skills.publish(ana, id, { files: paths.map((path) => ({ path, base64: DECK })) });
+    const read = await skills.read(ana, id, { paths });
+    expect(read.leftOut.filter((left) => left.download)).toHaveLength(10);
+    expect(read.leftOut[11]).toEqual({
+      path: "media/doc-11.pdf",
+      why: "A document cannot be sent in an answer. Ask for this one again to be given an address for it.",
+    });
   });
 });
 

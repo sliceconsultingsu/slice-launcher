@@ -33,6 +33,7 @@ import {
 } from "./bundle";
 import { groupOf, INSTRUCTIONS_PATH, MAX_VERSION_BYTES, SKILL_LIMIT, skillType } from "./rules";
 import type { SkillListed as Listed, SkillPage, SkillRead, SkillSummary } from "./contracts";
+import { DOWNLOAD_SECONDS, type Downloads } from "./downloads";
 import type { SkillStore } from "./store";
 
 export type { SkillPage, SkillRead, SkillSummary } from "./contracts";
@@ -42,6 +43,8 @@ export type SkillsDeps = {
   store: SkillStore;
   /** Slice OS's own address, e.g. "https://sliceos.app". */
   origin: string;
+  /** One-time download addresses for an AI at a terminal. Left out: none are given. */
+  downloads?: Downloads;
   /** Makes a one-time upload address's token (src/member-apps/uploads.ts). */
   startUpload?: (identity: Identity, skillId: string, preview: boolean) => Promise<string>;
 };
@@ -49,6 +52,11 @@ export type SkillsDeps = {
 /** The largest picture slice_skill_read hands an AI, and the most pictures one answer carries. */
 export const MAX_READ_PICTURE_BYTES = 1024 * 1024;
 export const MAX_READ_PICTURES_BYTES = 3 * 1024 * 1024;
+/** How many download addresses one slice_skill_read call hands out. */
+export const MAX_READ_DOWNLOADS = 10;
+
+const USED =
+  "This download address has been used or has expired. Ask for a new one with slice_skill_read.";
 
 const NO_SKILL = "There is no skill with that ID.";
 const WORDS = { thing: "skill", read: "slice_skill_read" };
@@ -351,27 +359,58 @@ export class Skills {
     const leftOut: SkillRead["leftOut"] = [];
     let text = 0;
     let pixels = 0;
+    let addresses = 0;
+    /**
+     * Notes a file an answer cannot carry. With download addresses available it is given one,
+     * for an AI that can run commands; `otherwise` is what to do without: first as the end of a
+     * sentence that follows the address, then as a sentence of its own.
+     */
+    const leave = async (path: string, what: string, otherwise: [string, string]) => {
+      if (!this.deps.downloads)
+        return leftOut.push({
+          path,
+          why: `${what} ${otherwise[0].charAt(0).toUpperCase()}${otherwise[0].slice(1)}.`,
+        });
+      if (addresses >= MAX_READ_DOWNLOADS)
+        return leftOut.push({ path, why: `${what} ${otherwise[1]}` });
+      addresses += 1;
+      const token = await this.deps.downloads.issue({
+        skillId: id,
+        path,
+        subject: identity.subject,
+        email: identity.email,
+      });
+      return leftOut.push({
+        path,
+        why: `${what} If you can run commands, fetch it from the address beside this within ${DOWNLOAD_SECONDS / 60} minutes. If you cannot, ${otherwise[0]}.`,
+        download: {
+          address: `${this.deps.origin}/api/skill-download/${token}`,
+          minutes: DOWNLOAD_SECONDS / 60,
+        },
+      });
+    };
     for (const path of new Set(options.paths ?? [])) {
       const file = record?.files.find((item) => item.path === path);
       if (!file)
         throw new MembershipError(404, `"${path.slice(0, 80)}" is not a file in this skill.`);
       const kind = skillType(path)?.kind;
+      const picture = kind === "picture" && file.type !== "image/svg+xml";
       if (kind === "document")
         // Kept and handed over, never read: an answer cannot carry one.
-        leftOut.push({
-          path,
-          why: "A document cannot be sent in an answer. Ask your person to open the skill's page, download it and attach it.",
-        });
-      else if (kind !== "picture" || file.type === "image/svg+xml") {
+        await leave(path, "A document cannot be sent in an answer.", [
+          "ask your person to open the skill's page, download it and attach it",
+          "Ask for this one again to be given an address for it.",
+        ]);
+      else if (!picture) {
         text += file.size;
         if (text > MAX_READ_BYTES)
           throw new MembershipError(413, "That is too much to read at once. Ask for fewer files.");
         contents.push({ path, text: new TextDecoder().decode(await this.bytes(id, file)) });
       } else if (file.size > MAX_READ_PICTURE_BYTES)
-        leftOut.push({
-          path,
-          why: `Larger than ${megabytes(MAX_READ_PICTURE_BYTES)}. Ask your person to open the skill's page and attach this picture.`,
-        });
+        await leave(path, `Larger than ${megabytes(MAX_READ_PICTURE_BYTES)}.`, [
+          "ask your person to open the skill's page and attach this picture",
+          "Ask your person to open the skill's page and attach this picture.",
+        ]);
       else if (pixels + file.size > MAX_READ_PICTURES_BYTES)
         leftOut.push({
           path,
@@ -435,6 +474,22 @@ export class Skills {
       throw new MembershipError(404, `"${path.slice(0, 80)}" is not a file in this skill.`);
     const body = await this.bytes(id, file);
     return { body: body.buffer as ArrayBuffer, type: kind.type, kind: kind.kind };
+  }
+
+  /**
+   * The file a one-time download address stands for, using the address up. It is read as the
+   * member the address was made for, through the checks `file` makes: someone who can no longer
+   * open the skill gets nothing.
+   */
+  async download(token: string) {
+    const ticket = await this.deps.downloads?.take(token);
+    if (!ticket) throw new MembershipError(404, USED);
+    const file = await this.file(
+      { subject: ticket.subject, email: ticket.email },
+      ticket.skillId,
+      ticket.path,
+    );
+    return { ...file, name: ticket.path.slice(ticket.path.lastIndexOf("/") + 1) };
   }
 
   /**

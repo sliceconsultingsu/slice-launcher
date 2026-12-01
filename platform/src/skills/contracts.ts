@@ -32,7 +32,12 @@ export type SkillRead = {
   contents: { path: string; text: string }[];
   pictures: { path: string; type: string; base64: string }[];
   /** Files asked for that this answer does not carry, each with what to do instead. */
-  leftOut: { path: string; why: string }[];
+  leftOut: {
+    path: string;
+    why: string;
+    /** Where an AI that can run commands can fetch the file, once, within the minutes given. */
+    download?: { address: string; minutes: number };
+  }[];
   /** Whether a person saved this version by hand, and the files changed by hand since an AI last published. */
   byHand: boolean;
   changedByHand: string[];

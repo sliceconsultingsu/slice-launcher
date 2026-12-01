@@ -132,6 +132,25 @@ export async function saveRequest(
   }
 }
 
+/**
+ * GET /api/skill-download/<token>: the file a one-time download address stands for. The address
+ * is the credential, so there is no session; who it was made for is checked again when it is used.
+ */
+export async function ticketRequest(token: string, deps: SkillRouteDeps): Promise<Response> {
+  try {
+    const file = await service(deps).download(token);
+    return new Response(file.body, {
+      headers: {
+        ...AS_DATA,
+        "Content-Type": file.kind === "text" ? "text/plain; charset=utf-8" : file.type,
+        "Content-Disposition": `attachment; filename="${file.name}"`,
+      },
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
 /** GET /api/skills/<id>/download: the live version as one zip file. */
 export async function downloadRequest(
   identity: Identity,
