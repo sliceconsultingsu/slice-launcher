@@ -672,14 +672,19 @@ describe("asking", () => {
     expect(told.status).toBe(200);
   });
 
-  it("ties records to active members only, and sorts semesters", () => {
+  it("ties records to active and invited members only, and sorts semesters", () => {
     expect(
       currentMembers([
         { id: "a", name: "Ana", status: "active" },
         { id: "b", name: "Max", status: "suspended" },
-        { id: "c", name: "Sam", status: "pending" },
+        { id: "c", name: "Sam", status: "invited" },
+        // Waiting for approval, under a name they typed themselves.
+        { id: "d", name: "Ana", status: "pending" },
       ]),
-    ).toEqual([{ id: "a", name: "Ana" }]);
+    ).toEqual([
+      { id: "a", name: "Ana" },
+      { id: "c", name: "Sam" },
+    ]);
     expect(nameKey("  José  Núñez-Example, Jr. ")).toBe("jose nunez example jr");
     expect(nameKey("Max O'Example")).toBe("max o example");
     expect(termOf("Spring 2026")).toBe(4052);

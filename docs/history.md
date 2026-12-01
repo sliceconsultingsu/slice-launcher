@@ -25,7 +25,7 @@ Three rules hold for every record.
 
 - **It says where it came from.** Each row carries the link to its source, and where the record gives them, the document's name and the place in it.
 - **Names and titles are kept as written.** A row keeps the name as its source wrote it. Two spellings of one person are two people: nobody is merged by guesswork. A person's ID is made from their name, so it is the same after every load and an app can keep it.
-- **A record is not an account.** A person in the records is tied to a Slice account only when exactly one active member has the same name, and that is worked out each time someone reads. A record gives nobody access to anything.
+- **A record is not an account.** A person in the records is tied to a Slice account only when exactly one active or invited member has the same name (an invited member is named by a Slice admin before they first sign in; someone waiting for approval chose their own name and is tied to nothing), and that is worked out each time someone reads. A record gives nobody access to anything.
 
 "Members" above means active members who are shown the member directory, which an ordinary member is ([membership](membership.md)).
 
@@ -82,6 +82,7 @@ How a file's columns become rows is in the script, one block per file. A roster'
 
 - **No page shows it.** The history can be read by an app, an AI and Slice OS's own address, and nothing in Slice OS draws it yet.
 - **No record can be corrected in place.** A correction is made in the files and loaded again.
+- **The tie to an account is by name, so it is a convenience, not proof.** A member can change the name on their own account. An app must not give anyone a power because a record is tied to their account.
 - **Nobody is merged.** "Sam Example" and "Samuel Example" are two people until the source files agree on one spelling.
 - **It is not who is in Slice now.** Current members, positions and project teams are the membership records ([membership](membership.md)). The history repeats the current year as its sources wrote it, and the two can disagree.
 - **Apps' server code cannot read it**, as above.
