@@ -123,12 +123,15 @@ describe("the launcher grid", () => {
       { app: app("p-7k2m9q"), isPrivate: true, canManage: true, sections: ["yours"] },
     ],
   });
-  const count = (title: string, n: number) => `${title} <span class="app-tab-count">${n}</span>`;
+  const count = (title: string, n: number) =>
+    `${title}</span> <span class="app-tab-count">${n}</span>`;
 
   it("has a list beside the apps that narrows them, saying how many each tab holds", () => {
     const html = render(mixed());
     expect(html).toContain('<nav class="app-tabs" aria-label="Which apps to show">');
-    expect(html).toContain(`aria-current="true">${count("All apps", 3)}`);
+    expect(html).toMatch(
+      /aria-current="true"><span class="app-tab-name"><svg[^]*?<\/svg>All apps<\/span> <span class="app-tab-count">3<\/span>/,
+    );
     expect(html).toContain(count("Your apps", 2));
     expect(html).toContain(count("Slice apps", 2));
     expect(html).toContain(count("Shared with you", 0));
@@ -140,7 +143,9 @@ describe("the launcher grid", () => {
   it("shows only a tab's apps when it is open", () => {
     const yours = render(mixed(), { startingTab: "yours" });
     expect(yours).toContain('<h2 id="apps-yours" class="sr-only">Your apps</h2>');
-    expect(yours).toContain(`aria-current="true">${count("Your apps", 2)}`);
+    expect(yours).toMatch(
+      /aria-current="true"><span class="app-tab-name"><svg[^]*?<\/svg>Your apps<\/span> <span class="app-tab-count">2<\/span>/,
+    );
     expect(yours).toContain("alumni app");
     expect(yours).toContain("p-7k2m9q app");
     expect(yours).not.toContain("ledger app");
@@ -257,7 +262,7 @@ describe("the launcher grid", () => {
     expect(all).toContain('href="/skills/slides"');
     // Under the tab it belongs to, and counted there. A tab with only skills says nothing is missing.
     const shared = render(state, { startingTab: "shared" });
-    expect(shared).toContain('Shared with you <span class="app-tab-count">1</span>');
+    expect(shared).toContain('Shared with you</span> <span class="app-tab-count">1</span>');
     expect(shared).toContain('<h3 id="skills-shared" class="app-section-title">Skills</h3>');
     expect(shared).toContain("Slice slides");
     expect(shared).not.toContain("No apps have been shared with you yet.");

@@ -30,7 +30,7 @@ export interface AppCardProps {
 /** Marks an app that is still being built; used on its launcher card and guide page. */
 export function WorkInProgressBadge() {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-(--accent) px-3 py-1 text-[13px] leading-4 font-semibold text-(--accent)">
+    <span className="inline-flex shrink-0 items-center rounded-full bg-[#fff1e8] px-2.5 py-[3px] text-[11.5px] leading-4 font-medium text-[#a83c08]">
       Work in progress
     </span>
   );
@@ -42,7 +42,7 @@ export function WorkInProgressBadge() {
  */
 export function PrivateBadge() {
   return (
-    <PrivateHint className="inline-flex shrink-0 items-center rounded-full border border-(--line) px-3 py-1 text-[13px] leading-4 font-semibold text-(--muted)" />
+    <PrivateHint className="inline-flex shrink-0 items-center rounded-full bg-(--selected) px-2.5 py-[3px] text-[11.5px] leading-4 font-medium text-(--muted)" />
   );
 }
 
@@ -67,20 +67,20 @@ export function AppCard({
 }: AppCardProps) {
   return (
     <article
-      className={`app-card relative flex h-full flex-col rounded-2xl border border-(--line) bg-(--surface) p-6 text-(--ink) transition-colors ${href ? "hover:bg-(--selected)" : ""}`}
+      className={`app-card relative flex h-full flex-col rounded-xl border border-(--line) bg-(--surface) p-5 text-(--ink) shadow-(--card-shadow) transition-colors ${href ? "hover:border-(--field-line) hover:bg-(--side)" : ""}`}
     >
       <div className="flex items-start gap-3">
-        <AppIcon src={icon} name={name} seed={seed} shape={shape} size={48} />
+        <AppIcon src={icon} name={name} seed={seed} shape={shape} size={44} />
         <span className="ml-auto flex flex-wrap justify-end gap-2">
           {isPrivate && <PrivateBadge />}
           {workInProgress && <WorkInProgressBadge />}
         </span>
         {menu}
       </div>
-      <h3 className="mt-5 text-lg leading-snug font-bold tracking-tight">
+      <h3 className="mt-3.5 text-[15.5px] leading-snug font-semibold tracking-[-0.01em]">
         {href ? (
           <a
-            className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-3 focus-visible:after:outline-offset-3 focus-visible:after:outline-(--accent)"
+            className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--accent)"
             href={href}
           >
             {name}
@@ -89,12 +89,12 @@ export function AppCard({
           name
         )}
       </h3>
-      <p className="mt-2 line-clamp-3 text-[15px] leading-6 text-(--muted)">{description}</p>
+      <p className="mt-1.5 line-clamp-3 text-[13.5px] leading-5 text-(--muted)">{description}</p>
       {(!href || standingLabel || owners) && (
         // The card's last line sits on its lower edge, so the owners line up across a row.
         <div className="mt-auto flex items-end gap-3 pt-4">
           {(!href || standingLabel) && (
-            <span className="inline-flex rounded-full border border-(--line) bg-(--selected) px-3 py-1 text-[13px] font-semibold text-(--muted)">
+            <span className="inline-flex rounded-full bg-(--selected) px-2.5 py-[3px] text-[11.5px] font-medium text-(--muted)">
               {href ? standingLabel : unavailableLabel}
             </span>
           )}

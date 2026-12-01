@@ -1,16 +1,12 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import Markdown from "react-markdown";
-import { AppIcon } from "@slice/ui";
-import { AccountNav } from "../../../src/membership/account-nav";
-import { ConnectionStatus } from "../../../src/ai-connections/connection-status";
 import { AboutView } from "../../../src/lib/about-view";
 import { apps } from "../../../src/lib/apps";
 import { findGuide } from "../../../src/lib/guides";
 import { MemberAboutView } from "../../../src/lib/member-about-view";
-import { MEMBER_APP_ICON } from "../../../src/lib/member-app-model";
 import { validAppId } from "../../../src/member-apps/rules";
-import { BrandMark } from "../../../src/lib/brand-mark";
+import { SiteHeader } from "../../../src/lib/site-header";
 import { movedApps } from "../../../src/platform/moved-runtime";
 
 // One page per app: its guide for everyone who can open it, and its settings for the people who
@@ -47,16 +43,7 @@ export default async function AboutPage({ params }: { params: Promise<{ appId: s
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <header className="site-header">
-        <BrandMark />
-        <div className="header-divider" aria-hidden="true" />
-        <span className="workspace-label guide-app-label">
-          <AppIcon src={guide ? guide.app.icon : MEMBER_APP_ICON} size={20} />
-          {guide ? guide.app.name : "App"}
-        </span>
-        <ConnectionStatus />
-        <AccountNav />
-      </header>
+      <SiteHeader here="other" />
       <main id="main" className="workspace-main">
         {guide ? (
           // Raw HTML is never rendered; react-markdown also strips unsafe link protocols.

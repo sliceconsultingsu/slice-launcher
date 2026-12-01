@@ -43,7 +43,7 @@ describe("AppCard", () => {
   it("stretches that link over the whole card and shows focus around the card", () => {
     const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
     expect(html).toContain("after:absolute after:inset-0");
-    expect(html).toContain("focus-visible:after:outline-3");
+    expect(html).toContain("focus-visible:after:outline-2");
   });
 
   it("puts what it is given for the three dots in the card", () => {
