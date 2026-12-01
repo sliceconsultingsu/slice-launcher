@@ -414,31 +414,41 @@ describe("skill tiles", () => {
     });
   const owned = { role: "owner" as const, canManage: true, canEdit: true };
 
-  it("open at the skill's page, on the Skills tab alone", () => {
+  it("open at the skill's page and are marked as skills", () => {
     const [tile] = skillTiles([skill("slides"), told("notes")]);
     expect(tile).toMatchObject({
+      kind: "skill",
       app: { id: "slides", name: "slides skill", icon: "/brand/member-skill.svg", permissions: [] },
       href: "/skills/slides",
-      sections: ["skills"],
       isPrivate: true,
     });
     expect(skillTiles([told("notes"), builtIn])).toEqual([]);
   });
 
-  it("say whose each one is", () => {
+  it("are on the tabs an app would be on: yours, the firm's when Public, or shared with you", () => {
+    const sections = (view: AppView) => skillTiles([view])[0].sections;
+    expect(sections(skill("a", owned, { manage: { ...manage } }))).toEqual(["yours"]);
+    expect(
+      sections(skill("a", { ...owned, visibility: "public" }, { manage: { ...manage } })),
+    ).toEqual(["yours", "firmwide"]);
+    expect(sections(skill("a"))).toEqual(["shared"]);
+    expect(sections(skill("a", { visibility: "public" }))).toEqual(["firmwide"]);
+    expect(
+      sections(skill("a", { role: "editor", canEdit: true }, { manage: { ...manage } })),
+    ).toEqual(["shared"]);
+  });
+
+  it("say where one stands only when its owner has not built it", () => {
     const standing = (view: AppView) => skillTiles([view])[0].standing;
-    expect(standing(skill("a", { ...owned, member: undefined }, {}))).toBeUndefined();
-    expect(standing(skill("a", owned, { manage: { ...manage } }))).toBe("Yours");
     expect(
       standing(
         skill("a", owned, { live: false, manage: { ...manage, latest: 0, liveVersion: null } }),
       ),
     ).toBe("Not built yet");
-    expect(standing(skill("a"))).toBe("Shared with you");
-    expect(standing(skill("a", { visibility: "public" }))).toBe("Open to everyone");
-    expect(standing(skill("a", { role: "editor", canEdit: true }, { manage: { ...manage } }))).toBe(
-      "Shared with you",
-    );
+    // Whose it is, the tab already says.
+    expect(standing(skill("a", owned, { manage: { ...manage } }))).toBeUndefined();
+    expect(standing(skill("a"))).toBeUndefined();
+    expect(standing(skill("a", { visibility: "public" }))).toBeUndefined();
   });
 
   it("cannot be opened while offline by someone who only reads them", () => {

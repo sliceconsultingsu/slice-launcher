@@ -24,7 +24,7 @@ export function gridState(load: GridLoad): AppGridState {
   const { view } = load;
   return {
     kind: "ready",
-    // Skills (docs/skills.md) are on a tab of their own, beside the apps.
+    // Skills (docs/skills.md) are listed inside each tab, in a section under its apps.
     apps: [...tilesFor(view), ...skillTiles(view.apps)],
     waiting: waitingForAdmin(view.apps, view.me.owner),
     toolsWaiting: toolsWaitingForAdmin(view.apps, view.me.owner),

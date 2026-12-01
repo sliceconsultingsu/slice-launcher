@@ -26,8 +26,8 @@ export const MEMBER_SKILL_ICON = "/brand/member-skill.svg";
 
 /**
  * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
- * page on Slice OS, for everyone who can open it, and is on the Skills tab alone. Each says whose
- * it is, since the one tab holds the person's own, the ones shared with them and the firm's.
+ * page on Slice OS, for everyone who can open it. It is on the tabs an app would be on, by the
+ * same rules, and is listed there under Skills, apart from the apps.
  */
 export function skillTiles(told: readonly AppView[]): VisibleApp[] {
   const tiles: VisibleApp[] = [];
@@ -38,6 +38,7 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
     // A skill's owners and editors can open its page whatever is live.
     const openable = skill.live || Boolean(manage);
     tiles.push({
+      kind: "skill",
       app: {
         id: view.id,
         name: skill.name,
@@ -47,23 +48,12 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
       },
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
-      sections: ["skills"],
+      sections: memberSections(view),
       href: openable ? skillUrl(view.id) : null,
       ...(openable
-        ? manage
-          ? {
-              standing:
-                manage.latest === 0
-                  ? "Not built yet"
-                  : view.role === "owner"
-                    ? "Yours"
-                    : view.visibility === "public"
-                      ? "Open to everyone"
-                      : "Shared with you",
-            }
-          : view.role === "owner"
-            ? {}
-            : { standing: view.visibility === "public" ? "Open to everyone" : "Shared with you" }
+        ? manage?.latest === 0
+          ? { standing: "Not built yet" }
+          : {}
         : { unavailable: "Offline" }),
     });
   }
@@ -94,7 +84,7 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
   const tiles: VisibleApp[] = [];
   for (const view of told) {
     const app = memberLauncherApp(view);
-    // A skill is not an app: it has no address and its own tab (docs/skills.md).
+    // A skill is not an app: it has no address, and is listed apart under Skills (docs/skills.md).
     if (!app || !view.member || view.member.kind === "skill") continue;
     if (!(view.canOpen || view.canEdit)) continue;
     const manage = view.member.manage;

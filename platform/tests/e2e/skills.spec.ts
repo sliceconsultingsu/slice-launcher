@@ -140,7 +140,7 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await accessible(page);
     await page.screenshot({ path: test.info().outputPath("skill-blank-desktop.png") });
 
-    // Pressing plus again opens the same empty skill, and it is on the Skills tab.
+    // Pressing plus again opens the same empty skill, and it is under Skills on her own tab.
     await page.goto("/");
     await startNew(page, "skill");
     await page.waitForURL(new RegExp(`/skills/${id}$`));
@@ -150,15 +150,21 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     await page.screenshot({ path: test.info().outputPath("launcher-new-menu-desktop.png") });
     await page.keyboard.press("Escape");
     await expect(page.getByText("Instructions and material for an AI.")).toHaveCount(0);
-    const mine = await tab(page, "Skills");
+    const mine = (await tab(page, "Your apps")).getByRole("region", { name: "Skills" });
     await expect(mine.getByRole("link", { name: "Untitled Skill 1", exact: true })).toHaveAttribute(
       "href",
       `/skills/${id}`,
     );
     await expect(mine.getByText("Not built yet")).toBeVisible();
-    // A skill is not an app: All apps does not list it.
+    // There is no tab for skills: each tab lists its skills under its apps.
+    await expect(
+      page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
+    ).toHaveCount(4);
     const all = await tab(page, "All apps");
-    await expect(all.getByText("Untitled Skill 1")).toHaveCount(0);
+    await expect(
+      all.getByRole("region", { name: "Skills" }).getByRole("link", { name: "Untitled Skill 1" }),
+    ).toBeVisible();
+    await expect((await tab(page, "Shared with you")).getByText("Untitled Skill 1")).toHaveCount(0);
 
     // Her AI publishes a first version as a preview. The page shows it, organized.
     const published = await devi.context.request.post("/__e2e/skill", {
@@ -213,17 +219,18 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
       people: [{ memberId: omarId, powers: [] }],
     });
 
-    // Omar finds it on his Skills tab, opens it and adds it to his AI.
+    // Omar finds it under Skills among what is shared with him, opens it and adds it to his AI.
     await omar.page.goto("/");
-    const shared = await tab(omar.page, "Skills");
+    const shared = (await tab(omar.page, "Shared with you")).getByRole("region", {
+      name: "Skills",
+    });
     await expect(shared.getByRole("link", { name: "Slide basics", exact: true })).toHaveAttribute(
       "href",
       `/skills/${id}`,
     );
-    await expect(shared.getByText("Shared with you")).toBeVisible();
     await accessible(omar.page);
     await omar.page.screenshot({
-      path: test.info().outputPath("launcher-skills-tab-desktop.png"),
+      path: test.info().outputPath("launcher-skills-section-desktop.png"),
       fullPage: true,
     });
     await shared.getByRole("link", { name: "Slide basics", exact: true }).click();
