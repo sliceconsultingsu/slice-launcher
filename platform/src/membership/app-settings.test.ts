@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyCommand, effectivePermissions, emptyState, enroll } from "./domain";
 import type { State } from "./contracts";
 
-// Saving an app's settings, against the real catalog: the alumni directory has "records.read"
+// Saving an app's settings, against the real catalog: the example app has "records.read"
 // (comes with access) and the extra powers "admin" and "refresh.run".
 const meta = { id: "event-1", now: "2026-11-18T12:00:00Z" };
 const identity = (name: string) => ({
@@ -36,7 +36,7 @@ function act(state: State, command: unknown, actor = "owner") {
 }
 const update = (overrides: Record<string, unknown> = {}) => ({
   type: "app.update",
-  id: "alumni",
+  id: "example",
   visibility: "private",
   managers: [],
   people: [],
@@ -72,7 +72,7 @@ describe("saving an app's settings", () => {
       next(),
     );
     const saved = {
-      id: "alumni",
+      id: "example",
       visibility: "private",
       managers: [ids.max],
       editors: [],
@@ -85,16 +85,16 @@ describe("saving an app's settings", () => {
     expect(result.state.revision).toBe(state.revision + 1);
     expect(result.audit).toMatchObject({
       action: "app.update",
-      targetId: "alumni",
+      targetId: "example",
       before: null,
       after: saved,
     });
     expect(permissionsOf(result.state, ids.ana)).toEqual([
-      "app.alumni.open",
-      "app.alumni.records.read",
+      "app.example.open",
+      "app.example.records.read",
       "members.read",
     ]);
-    expect(permissionsOf(result.state, ids.sam)).toContain("app.alumni.admin");
+    expect(permissionsOf(result.state, ids.sam)).toContain("app.example.admin");
   });
 
   it("records the earlier settings when an app is changed again", () => {
@@ -103,7 +103,7 @@ describe("saving an app's settings", () => {
     const second = applyCommand(first, "owner-sub", update({ visibility: "public" }), next());
     expect(second.audit.before).toEqual(first.apps[0]);
     expect(second.state.apps).toHaveLength(1);
-    expect(permissionsOf(second.state, ids.sam)).toContain("app.alumni.open");
+    expect(permissionsOf(second.state, ids.sam)).toContain("app.example.open");
   });
 
   it("lets a manager run their app: add a co-manager, then step down", () => {
@@ -191,7 +191,7 @@ describe("app access and the rest of membership", () => {
     const { state, ids } = organization();
     expect(
       status(() =>
-        act(state, { type: "level.save", name: "Alumni", permissions: ["app.alumni.open"] }),
+        act(state, { type: "level.save", name: "Example", permissions: ["app.example.open"] }),
       ),
     ).toBe(400);
     const edit = (field: "allow" | "deny") => ({
@@ -202,7 +202,7 @@ describe("app access and the rest of membership", () => {
       allow: [],
       deny: [],
       owner: false,
-      [field]: ["app.alumni.admin"],
+      [field]: ["app.example.admin"],
     });
     expect(status(() => act(state, edit("allow")))).toBe(400);
     expect(status(() => act(state, edit("deny")))).toBe(400);

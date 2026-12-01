@@ -25,7 +25,7 @@ node scripts/make-logo-words.mjs \
   out/slice-mark-edge.json platform/public/brand/slice-os-words.svg
 ```
 
-The second command prints the fit; copy its three numbers into `BRAND_WORDS_FIT` and the `.brand-words` styles if they changed. League Spartan is by The League of Moveable Type, under the SIL Open Font License 1.1; it comes with the project's dependencies (`@fontsource/league-spartan`), which the Alumni directory already uses for its headings. The maintainer chose the slice with the words on November 30, 2026.
+The second command prints the fit; copy its three numbers into `BRAND_WORDS_FIT` and the `.brand-words` styles if they changed. League Spartan is by The League of Moveable Type, under the SIL Open Font License 1.1; it comes with the project's dependencies (`@fontsource/league-spartan`). The maintainer chose the slice with the words on November 30, 2026.
 
 ## Browser tab icon
 

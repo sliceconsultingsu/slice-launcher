@@ -36,7 +36,7 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   ...overrides,
 });
 const builtIn: AppView = {
-  id: "alumni",
+  id: "example",
   canOpen: true,
   canManage: true,
   canEdit: true,

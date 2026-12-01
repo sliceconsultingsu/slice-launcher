@@ -654,8 +654,8 @@ describe("an app's pop-ups", () => {
   });
 
   it("shows a built-in app its own guide and route, and settings without versions", () => {
-    const alumni: AppView = {
-      id: "alumni",
+    const example: AppView = {
+      id: "example",
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -663,15 +663,15 @@ describe("an app's pop-ups", () => {
       visibility: "public",
       managers: [],
       owners: [],
-      settings: { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
+      settings: { id: "example", visibility: "public", managers: [], editors: [], people: [] },
     };
     const tile = {
       app: {
-        id: "alumni",
-        name: "Alumni directory",
-        description: "Find Slice alumni.",
+        id: "example",
+        name: "Example app",
+        description: "Find Slice example.",
         permissions: [],
-        icon: "/app-icons/alumni.svg",
+        icon: "/app-icons/example.svg",
       },
       isPrivate: false,
       canManage: true,
@@ -682,9 +682,9 @@ describe("an app's pop-ups", () => {
         createElement(AppPopup, {
           kind,
           tile,
-          told: alumni,
-          view: view([alumni]),
-          guide: "# Alumni directory\n\n## Find someone\n\nSearch by name.",
+          told: example,
+          view: view([example]),
+          guide: "# Example app\n\n## Find someone\n\nSearch by name.",
           member: null,
           address: null,
           save: () => {},
@@ -697,8 +697,8 @@ describe("an app's pop-ups", () => {
       "Public · Managed by Slice&#x27;s admins · You manage it as a Slice admin.",
     );
     expect(details).toContain("<h3>Find someone</h3>");
-    expect(details).not.toContain("<h3>Alumni directory</h3>");
-    expect(details).toMatch(/class="primary-button" href="\/apps\/alumni">Open/);
+    expect(details).not.toContain("<h3>Example app</h3>");
+    expect(details).toMatch(/class="primary-button" href="\/apps\/example">Open/);
     expect(details).not.toContain("Its address");
     const settings = render("settings");
     expect(settings).toContain("Save changes");

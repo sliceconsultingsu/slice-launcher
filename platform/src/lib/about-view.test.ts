@@ -6,19 +6,19 @@ import { AboutContent, type AboutLoad } from "./about-view";
 import type { LauncherApp } from "./apps";
 
 const app: LauncherApp = {
-  id: "alumni",
-  name: "Alumni directory",
-  description: "Find alumni.",
-  icon: "/app-icons/alumni.svg?v=0123456789ab",
+  id: "example",
+  name: "Example app",
+  description: "Find example.",
+  icon: "/app-icons/example.svg?v=0123456789ab",
   workInProgress: true,
   permissions: [
-    { id: "records.read", label: "Browse alumni", withAccess: true },
-    { id: "admin", label: "Manage alumni data" },
+    { id: "records.read", label: "Browse example", withAccess: true },
+    { id: "admin", label: "Manage example data" },
     { id: "refresh.run", label: "Run the refresh" },
   ],
 };
 const settings: AppSettings & { editors: string[] } = {
-  id: "alumni",
+  id: "example",
   visibility: "private",
   managers: ["max"],
   editors: [],
@@ -56,7 +56,7 @@ function view(told: Partial<AppView>, status: View["me"]["status"] = "active"): 
     catalog: [],
     apps: [
       {
-        id: "alumni",
+        id: "example",
         canOpen: true,
         canManage: false,
         canEdit: told.canManage ?? false,
@@ -74,7 +74,7 @@ const render = (load: AboutLoad) =>
   renderToStaticMarkup(
     createElement(AboutContent, {
       app,
-      guide: createElement("p", null, "How to use the alumni directory."),
+      guide: createElement("p", null, "How to use the example app."),
       load,
       save: () => {},
       reload: () => {},
@@ -88,7 +88,7 @@ describe("the app page", () => {
     const html = render({ kind: "signed-out" });
     expect(html).toContain("Sign in with Google");
     expect(html).not.toContain("How to use");
-    expect(html).not.toContain('href="/apps/alumni"');
+    expect(html).not.toContain('href="/apps/example"');
   });
 
   it.each([
@@ -109,7 +109,7 @@ describe("the app page", () => {
     expect(html).toContain("This app is private.");
     expect(html).toContain("Ask Max Example for access.");
     expect(html).not.toContain("How to use");
-    expect(html).not.toContain('href="/apps/alumni"');
+    expect(html).not.toContain('href="/apps/example"');
     expect(html).not.toContain("Manage this app");
   });
 
@@ -123,8 +123,8 @@ describe("the app page", () => {
     expect(html).toContain(
       'Slice admins can still see and open this app.</span></span> · Owned by <a href="/people/max">Max Example</a>',
     );
-    expect(html).toContain("How to use the alumni directory.");
-    expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Open/);
+    expect(html).toContain("How to use the example app.");
+    expect(html).toMatch(/href="\/apps\/example"[^>]*>Open/);
     expect(html).toContain("Work in progress");
     expect(html).not.toContain("Manage this app");
     expect(html).not.toContain("Save changes");
@@ -155,10 +155,10 @@ describe("the app page", () => {
     expect(html).toContain("<dt>Owner</dt><dd>Also changes these settings. Slice");
     // A viewer has a tick box for each extra power, and none for what comes with access; an
     // owner holds them all, so has none.
-    expect(row("Ana Example")).toContain("Manage alumni data");
+    expect(row("Ana Example")).toContain("Manage example data");
     expect(row("Ana Example")).toContain("Run the refresh");
     expect(row("Max Example")).not.toContain("checkbox");
-    expect(html).not.toContain("Browse alumni");
+    expect(html).not.toContain("Browse example");
     // Someone the owner cannot see in the member list is never shown by ID.
     expect(html).toContain("Invited member");
     expect(html).not.toContain("ivy-hidden");

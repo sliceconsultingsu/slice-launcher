@@ -62,10 +62,10 @@ const worker = spawn(
     // Keep this computer's address. Without it the local Worker is told it is at the first
     // configured route (the production address) and treats every request as plain HTTP there.
     "--infer-origin-from-routes=false",
-    // The check uses a built-in app from end to end, so here none has moved to a member app,
+    // The check uses the built-in example app from end to end, so here it is switched on,
     // whatever production says (docs/member-apps.md, "A built-in app that has moved").
     "--var",
-    "MOVED_APPS:none",
+    "HIDDEN_APPS:none",
   ],
   {
     cwd: platformDirectory,

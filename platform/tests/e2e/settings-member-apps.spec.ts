@@ -138,6 +138,7 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
     // It points at the plus button. The only message on this page is the one for connecting.
     await expect(noor.page.getByText(/Press the plus button on/)).toBeVisible();
     await expect(noor.page.getByLabel("Message for your AI")).toHaveCount(1);
+    // The page names a real app that offers tools: the Alumni directory, which a member made.
     await expect(noor.page.getByText(/such as the Alumni directory/)).toBeVisible();
     await expect(noor.page.getByText(/no business apps/)).toHaveCount(0);
     await accessible(noor.page);
@@ -997,7 +998,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     ).toBe(200);
     // The firm's own directory is open to everyone for this test, and put back at the end.
     const before = (await (await owner.context.request.get("/api/membership")).json()).apps.find(
-      (app: { id: string }) => app.id === "alumni",
+      (app: { id: string }) => app.id === "example",
     ).settings;
     await send(owner.context, { type: "app.update", ...before, visibility: "public" });
     // Riley shares one of hers with Noor.
@@ -1128,12 +1129,12 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       noor.page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
     ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1"]);
     await expect(await shelf("Your apps")).toHaveText(["Deal tracker"]);
-    await expect(await shelf("Slice apps")).toHaveText(["Alumni directory"]);
+    await expect(await shelf("Slice apps")).toHaveText(["Example app"]);
     await expect(await shelf("Shared with you")).toHaveText(["Field notes"]);
     await accessible(noor.page);
     await expect(await shelf("All apps")).toHaveText([
-      "Alumni directory",
       "Deal tracker",
+      "Example app",
       "Field notes",
     ]);
     await expect(noor.page.getByText("Budget check")).toHaveCount(0);

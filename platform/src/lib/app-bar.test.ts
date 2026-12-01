@@ -7,7 +7,7 @@ import { AppBarContent, BUILT_IN_LINE } from "./app-bar";
 import { getSourceUrls } from "./apps";
 
 const told = (overrides: Partial<AppView> = {}): AppView => ({
-  id: "alumni",
+  id: "example",
   canOpen: true,
   canManage: false,
   canEdit: false,
@@ -20,7 +20,7 @@ const told = (overrides: Partial<AppView> = {}): AppView => ({
 const bar = (view: AppView | null) =>
   renderToStaticMarkup(
     createElement(AppBarContent, {
-      app: { id: "alumni", name: "Alumni directory" },
+      app: { id: "example", name: "Example app" },
       told: view,
       onPopup: vi.fn(),
       onLink: vi.fn(),
@@ -34,11 +34,11 @@ describe("the bar over a built-in app", () => {
       '<header class="build-bar app-bar"><a class="brand brand-compact" href="/"',
     );
     expect(html).toContain('<a class="build-back" href="/">Applications</a>');
-    expect(html).toContain('<p class="build-bar-name">Alumni directory</p>');
+    expect(html).toContain('<p class="build-bar-name">Example app</p>');
     // Each of the app's own pages has the one h1; the bar must not add a second.
     expect(html).not.toContain("<h1");
     expect(html).not.toContain("Share");
-    expect(html).not.toContain("More for Alumni directory");
+    expect(html).not.toContain("More for Example app");
     expect(html).not.toContain("status-badge");
   });
 
@@ -46,7 +46,7 @@ describe("the bar over a built-in app", () => {
     const html = bar(told({ visibility: "public" }));
     expect(html).toContain('<span class="status-badge">Public</span>');
     expect(html).not.toContain(PRIVATE_NOTE);
-    expect(html).toContain("More for Alumni directory");
+    expect(html).toContain("More for Example app");
     expect(html).not.toContain(">Share<");
     expect(html).not.toContain(BUILT_IN_LINE);
   });
@@ -64,18 +64,18 @@ describe("the bar over a built-in app", () => {
       (match) => match[1],
     );
     expect(buttons).toEqual(["History", "Share", "Code"]);
-    expect(html).toContain('aria-label="History of Alumni directory, on GitHub"');
-    expect(html).toContain('aria-label="Code of Alumni directory, on GitHub"');
+    expect(html).toContain('aria-label="History of Example app, on GitHub"');
+    expect(html).toContain('aria-label="Code of Example app, on GitHub"');
     expect(html).not.toContain("Make it live");
   });
 });
 
 describe("where a built-in app's code is", () => {
   it("points at the app's folder in the launcher's repository", () => {
-    expect(getSourceUrls({ id: "alumni" })).toEqual({
-      code: "https://github.com/sliceconsultingsu/slice-launcher/tree/main/platform/apps/alumni",
+    expect(getSourceUrls({ id: "example" })).toEqual({
+      code: "https://github.com/sliceconsultingsu/slice-launcher/tree/main/platform/apps/example",
       history:
-        "https://github.com/sliceconsultingsu/slice-launcher/commits/main/platform/apps/alumni",
+        "https://github.com/sliceconsultingsu/slice-launcher/commits/main/platform/apps/example",
     });
   });
 

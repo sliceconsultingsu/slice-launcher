@@ -6,8 +6,6 @@ Slice OS is one home for Slice Consulting's internal tools. Consultants sign in 
 
 **Live app:** [sliceos.app](https://sliceos.app) — sign in with your approved Slice account.
 
-**Joining the alumni team? Start with [the beginner team guide](docs/team/README.md).** It includes your workspace, first task and review routine.
-
 **Making an app? Start with [making an app](docs/building-an-app.md).** A new app is a member app: you make it with your own AI, it gets its own address under `sliceos.app`, and it never enters this repository. The folder [platform/apps/](platform/apps/README.md) is for built-in apps the maintainer has agreed to. To teach an AI how to do a kind of work instead, make a [skill](docs/skills.md): it is made the same way and never enters this repository either.
 
 ## Start here
@@ -33,7 +31,7 @@ Your agent should explain work in clear business language and help you learn as 
 
 ## What is ready?
 
-The home page of apps, member approval, access levels, per-app settings (each app Public or Private, with its own owners, editors and viewers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **The alumni app is a read-only learning starter with fictional records.** Persistent alumni data, matching, alumni MCP tools and refresh jobs remain to be built.
+The home page of apps, member approval, access levels, per-app settings (each app Public or Private, with its own owners, editors and viewers), activity history, shared app routes, shared MCP adapter and CI/deployment pipeline are implemented. **No app is built in today.** The Alumni directory, the only one there has been, became a member app on December 1, 2026. [platform/apps/](platform/apps/README.md) holds one small example app with made-up records, which Slice OS's own checks use and the live site does not serve.
 
 **Member apps are the main way to make an app on Slice.** Members making their own apps with their AI, each at its own address under `sliceos.app`, has been **switched on since November 24, 2026**, for apps made of screens: see [member apps](docs/member-apps.md) for what it covers, what is still off (server code and a database per app) and what has not been tried with a real member yet.
 

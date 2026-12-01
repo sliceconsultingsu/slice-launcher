@@ -5,17 +5,17 @@ import { AppCard, AppIcon } from "@slice/ui";
 import { getAppUrl, getAboutUrl } from "./apps";
 
 const entry = {
-  id: "alumni",
-  name: "Alumni Database",
-  description: "Browse approved alumni records",
+  id: "example",
+  name: "Example Database",
+  description: "Browse approved example records",
 };
 
 describe("app links", () => {
   it("use the platform origin, shared app route and app page route", () => {
-    expect(getAppUrl(entry)).toBe("/apps/alumni");
-    expect(getAboutUrl(entry)).toBe("/about/alumni");
+    expect(getAppUrl(entry)).toBe("/apps/example");
+    expect(getAboutUrl(entry)).toBe("/about/example");
   });
-  it.each(["../account", "https://external.test", "alumni/other", "", "constructor?"])(
+  it.each(["../account", "https://external.test", "example/other", "", "constructor?"])(
     "rejects invalid ID %s",
     (id) => {
       expect(() => getAppUrl({ id })).toThrow("Invalid application ID");
@@ -27,21 +27,23 @@ describe("app links", () => {
 const card = {
   name: entry.name,
   description: entry.description,
-  icon: "/app-icons/alumni.svg?v=0123456789ab",
+  icon: "/app-icons/example.svg?v=0123456789ab",
 };
 
 describe("AppCard", () => {
   it("shows the icon, name and description, with the name as the one link to the app", () => {
-    const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
-    expect(html).toContain('src="/app-icons/alumni.svg?v=0123456789ab"');
+    const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/example" }));
+    expect(html).toContain('src="/app-icons/example.svg?v=0123456789ab"');
     expect(html).toMatch(/<img[^>]*alt=""/);
-    expect(html).toContain("Browse approved alumni records");
-    expect(html).toMatch(/<h3[^>]*><a [^>]*href="\/apps\/alumni"[^>]*>Alumni Database<\/a><\/h3>/);
+    expect(html).toContain("Browse approved example records");
+    expect(html).toMatch(
+      /<h3[^>]*><a [^>]*href="\/apps\/example"[^>]*>Example Database<\/a><\/h3>/,
+    );
     expect(html.match(/<a /g)).toHaveLength(1);
   });
 
   it("stretches that link over the whole card and shows focus around the card", () => {
-    const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/example" }));
     expect(html).toContain("after:absolute after:inset-0");
     expect(html).toContain("focus-visible:after:outline-2");
   });
@@ -50,7 +52,7 @@ describe("AppCard", () => {
     const html = renderToStaticMarkup(
       createElement(AppCard, {
         ...card,
-        href: "/apps/alumni",
+        href: "/apps/example",
         menu: createElement("button", { type: "button" }, "More"),
       }),
     );
@@ -61,7 +63,7 @@ describe("AppCard", () => {
     const html = renderToStaticMarkup(createElement(AppCard, { ...card, href: null }));
     expect(html).not.toContain("<a ");
     expect(html).toContain("Coming soon");
-    expect(html).toContain("Alumni Database</h3>");
+    expect(html).toContain("Example Database</h3>");
     expect(html).not.toContain("hover:bg-");
   });
 
@@ -72,15 +74,15 @@ describe("AppCard", () => {
     expect(html).toContain('href="/build/p-7k2m9q"');
     expect(html).toContain(">Not built yet</span>");
     expect(html).not.toContain("Coming soon");
-    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/example" }));
     expect(plain).not.toContain("rounded-full border border-(--line) bg-(--selected)");
   });
 
   it("says an app is private only when told it is", () => {
-    const open = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    const open = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/example" }));
     expect(open).not.toContain("Private");
     const html = renderToStaticMarkup(
-      createElement(AppCard, { ...card, href: "/apps/alumni", isPrivate: true }),
+      createElement(AppCard, { ...card, href: "/apps/example", isPrivate: true }),
     );
     expect(html).toContain("Private");
     // The label can be reached by keyboard, and carries its note.
@@ -91,13 +93,13 @@ describe("AppCard", () => {
   });
 
   it("labels work-in-progress apps without changing where the card goes", () => {
-    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/alumni" }));
+    const plain = renderToStaticMarkup(createElement(AppCard, { ...card, href: "/apps/example" }));
     expect(plain).not.toContain("Work in progress");
     const html = renderToStaticMarkup(
-      createElement(AppCard, { ...card, href: "/apps/alumni", workInProgress: true }),
+      createElement(AppCard, { ...card, href: "/apps/example", workInProgress: true }),
     );
     expect(html).toContain("Work in progress");
-    expect(html).toMatch(/href="\/apps\/alumni"[^>]*>Alumni Database</);
+    expect(html).toMatch(/href="\/apps\/example"[^>]*>Example Database</);
   });
 
   it("escapes app text instead of rendering it as markup", () => {

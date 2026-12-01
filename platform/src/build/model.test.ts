@@ -227,7 +227,7 @@ describe("one app for its workspace", () => {
     expect(workspaceApp(view([shared]), "notes")).toBeNull();
     // A built-in app has no workspace.
     const builtIn: AppView = {
-      id: "alumni",
+      id: "example",
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -236,14 +236,14 @@ describe("one app for its workspace", () => {
       managers: [],
       owners: [],
       settings: {
-        id: "alumni",
+        id: "example",
         visibility: "public",
         managers: ["ana"],
         editors: [],
         people: [],
       },
     };
-    expect(workspaceApp(view([builtIn]), "alumni")).toBeNull();
+    expect(workspaceApp(view([builtIn]), "example")).toBeNull();
   });
 
   it("shows the preview, else what is live, else the latest version of an offline app", () => {
@@ -292,7 +292,7 @@ describe("the one message a person gives their AI about an app", () => {
     expect(text).not.toContain("slice_app_publish");
     // A built-in app is one a person can open and not change here, whoever they are.
     const builtIn: AppView = {
-      id: "alumni",
+      id: "example",
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -301,8 +301,8 @@ describe("the one message a person gives their AI about an app", () => {
       managers: [],
       owners: [],
     };
-    expect(
-      messageFor(view([builtIn]), builtIn, { id: "alumni", name: "Alumni directory" }),
-    ).toContain('Help me use the Slice app "Alumni directory" (app ID: alumni)');
+    expect(messageFor(view([builtIn]), builtIn, { id: "example", name: "Example app" })).toContain(
+      'Help me use the Slice app "Example app" (app ID: example)',
+    );
   });
 });

@@ -584,13 +584,13 @@ it("saves an app's settings through the membership API, refusing a stale save", 
   const joined = (await (await post({ command: { type: "join" } })).json()) as View;
   const command = {
     type: "app.update",
-    id: "alumni",
+    id: "example",
     visibility: "public",
     managers: [joined.me.id],
     people: [],
   };
   const saved = (await (await post({ revision: joined.revision, command })).json()) as View;
-  expect(saved.apps.find((app) => app.id === "alumni")).toMatchObject({
+  expect(saved.apps.find((app) => app.id === "example")).toMatchObject({
     canManage: true,
     visibility: "public",
     settings: { managers: [joined.me.id] },

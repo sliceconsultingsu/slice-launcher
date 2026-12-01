@@ -1,0 +1,20 @@
+{
+  "id": "example",
+  "name": "Example app",
+  "description": "A small built-in app that Slice OS's own checks use. It holds no real records.",
+  "permissions": [
+    {
+      "id": "records.read",
+      "label": "Read the example records",
+      "withAccess": true
+    },
+    {
+      "id": "admin",
+      "label": "Manage the example records"
+    },
+    {
+      "id": "refresh.run",
+      "label": "Run the example refresh"
+    }
+  ]
+}

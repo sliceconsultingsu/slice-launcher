@@ -48,7 +48,7 @@ The AI approval page keeps its own stricter policy. Static files are served by C
 Limits to keep in mind:
 
 - The page framework writes page data into inline scripts, so the policy allows inline scripts. It limits where a page can load from, send data to and be framed by. It does not stop script that has been injected into a page; that would need per-request nonces from the framework.
-- zod tests whether it may compile code at runtime. The policy refuses, zod falls back, and the browser console shows one policy report on pages that validate data in the browser (the alumni page). Nothing is broken.
+- zod tests whether it may compile code at runtime. The policy refuses, zod falls back, and the browser console shows one policy report on pages that validate data in the browser. Nothing is broken.
 - `pnpm smoke:launcher` requires these headers on the compiled Worker. The post-deploy check does not, so that it still accepts older releases as rollback targets.
 
 ## Requests the Worker answers itself

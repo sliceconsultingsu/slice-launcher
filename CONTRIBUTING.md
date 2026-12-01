@@ -4,8 +4,6 @@
 
 You do not need to understand the whole platform to contribute. Start with a small, agreed task and work in that app's folder. You are responsible for the changes you submit, including work produced by an AI agent.
 
-For the alumni project, start with the [beginner team guide](docs/team/README.md). The alumni starter already exists; use your own prepared workspace instead of scaffolding it again.
-
 ## 1. Find the right place
 
 - **A new app:** not in this repository. See [making an app](docs/building-an-app.md).
@@ -61,7 +59,6 @@ pnpm test:coverage
 pnpm test:migrations
 pnpm --filter @slice/launcher exec playwright install chromium
 pnpm test:e2e
-pnpm test:team
 pnpm build
 pnpm smoke:launcher
 ```

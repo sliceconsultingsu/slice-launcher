@@ -35,13 +35,11 @@ No Git, pull request, build tool or Cloudflare account is involved, and you do n
 
 Member apps were switched on for apps made of screens on November 24, 2026. A member app today cannot:
 
-- **Save anything between visits, or share data between the people using it.** This needs server code and a database for each app. That part is built and switched off: it needs a paid Cloudflare product and a check on the real account. See [server code and a database](member-apps.md#server-code-and-a-database).
 - **Call an outside service or load anything from another site.** It holds no secrets, so it cannot call an AI model.
 - **Read Slice's own data,** such as members or alumni.
 - **Send email or run on a schedule.**
-- **Offer tools to a member's AI.**
 
-Only the first of these is built. The size limits, and what has not yet been checked in production, are in [member apps](member-apps.md#what-an-app-can-be).
+Saving something between visits, sharing data between the people using an app, and offering tools to a member's AI all need [server code and a database](member-apps.md#server-code-and-a-database) for the app. That has been switched on since December 1, 2026, and one app uses it so far, so expect rough edges. An app's [tools](member-apps.md#tools-for-a-members-ai) reach other people's AI only after a Slice admin approves them. The size limits, and what has not yet been checked in production, are in [member apps](member-apps.md#what-an-app-can-be).
 
 If your app needs one of these, do not build it in this repository as a way round the limit.
 
@@ -52,7 +50,7 @@ If your app needs one of these, do not build it in this repository as a way roun
 
 An app is built into Slice OS only when the maintainer has agreed to it before the work starts. The pull request says what the app needs that a member app cannot do, and links to that agreement. Then follow [adding a built-in app](adding-an-app.md).
 
-The alumni directory is the only built-in app. It keeps shared records and offers tools to members' AI, and a member app can do neither yet. The maintainer intends to move it to a member app, and decided on November 26, 2026 that it keeps its AI tools when it moves. So the move waits on two things: server code being switched on and checked, and member apps being able to offer tools, which is not built. No date is set. Until then, work on it continues here through the [team guide](team/README.md).
+No app is built in today. The Alumni directory was the only one. It became the member app `alumni-directory` on December 1, 2026, with its records and its AI tools, and its code left this repository: see [a built-in app that has moved](member-apps.md#a-built-in-app-that-has-moved).
 
 ## If you are an AI agent
 

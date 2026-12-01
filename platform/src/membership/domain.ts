@@ -803,8 +803,8 @@ export function memberView(
     appHost?: string | null;
     appServer?: boolean;
     today?: Date;
-    /** Built-in apps that have moved to a member app (src/platform/moved.ts): told to nobody. */
-    moved?: ReadonlyMap<string, string>;
+    /** Built-in apps that are not served here (src/platform/moved.ts): told to nobody. */
+    unserved?: ReadonlySet<string>;
   } = {},
 ): View {
   const me = subjectMember(state, subject);
@@ -846,7 +846,7 @@ export function memberView(
     };
   };
   const appViews: AppView[] = apps
-    .filter((app) => !options.moved?.has(app.id))
+    .filter((app) => !options.unserved?.has(app.id))
     .map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {

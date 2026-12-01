@@ -5,13 +5,13 @@ import Markdown from "react-markdown";
 import { findGuide } from "./guides";
 
 describe("findGuide", () => {
-  it("returns the alumni guide with its catalog entry", () => {
-    const guide = findGuide("alumni");
-    expect(guide?.app.name).toBe("Alumni directory");
-    expect(guide?.markdown).toMatch(/^# Alumni directory/);
-    expect(guide?.app.workInProgress).toBe(true);
+  it("returns the example guide with its catalog entry", () => {
+    const guide = findGuide("example");
+    expect(guide?.app.name).toBe("Example app");
+    expect(guide?.markdown).toMatch(/^# Example app/);
+    expect(guide?.app.description).toContain("Slice OS's own checks");
   });
-  it.each(["missing", "../alumni", "constructor", "__proto__", ""])("rejects %s", (id) => {
+  it.each(["missing", "../example", "constructor", "__proto__", ""])("rejects %s", (id) => {
     expect(findGuide(id)).toBeNull();
   });
 });

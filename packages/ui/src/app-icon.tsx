@@ -3,7 +3,7 @@ export type AppIconSize = 20 | 32 | 40 | 44 | 48;
 export interface AppIconProps {
   /**
    * The picture: a platform-published icon path from the generated catalog
-   * (/app-icons/alumni.svg?v=…), or where Slice OS serves an app's own icon. Null or left out
+   * (/app-icons/example.svg?v=…), or where Slice OS serves an app's own icon. Null or left out
    * when the app has none; it is then shown as a tile made from its name.
    */
   src?: string | null;

@@ -119,8 +119,8 @@ describe("the icon among an app's files", () => {
 
 describe("an app's icon on a card", () => {
   it("is a picture when the app has one", () => {
-    const html = renderToStaticMarkup(createElement(AppIcon, { src: "/app-icons/alumni.svg" }));
-    expect(html).toContain('<img src="/app-icons/alumni.svg" alt=""');
+    const html = renderToStaticMarkup(createElement(AppIcon, { src: "/app-icons/example.svg" }));
+    expect(html).toContain('<img src="/app-icons/example.svg" alt=""');
   });
 
   it("is a tile with the app's initials, in a colour of its own, when it has none", () => {
@@ -148,7 +148,7 @@ describe("an app's icon on a card", () => {
   it("takes the first letter of the first two words, whatever they are written in", () => {
     expect(tileLetters("Notes")).toBe("N");
     expect(tileLetters("status reports")).toBe("SR");
-    expect(tileLetters("  The   alumni directory ")).toBe("TA");
+    expect(tileLetters("  The   example app ")).toBe("TE");
     expect(tileLetters("2026 plan")).toBe("2P");
     expect(tileLetters("Élan — vital")).toBe("ÉV");
     expect(tileLetters("")).toBe("?");
@@ -163,7 +163,7 @@ describe("an app's icon on a card", () => {
         "status-reports",
         "ledger",
         "p-pkd2md",
-        "alumni",
+        "example",
         "plans",
         "crm",
         "polls",
