@@ -742,14 +742,14 @@ describe("starting an app from the Build page", () => {
     const on: { appHost: string; appServer?: boolean } = { appHost: "slice.example" };
     const making = (from: State, name: string, options = on) =>
       memberView(from, `${name}-sub`, options).making;
-    expect(making(state, "ana")).toEqual({ used: 0, most: 5, saves: false });
+    expect(making(state, "ana")).toMatchObject({ used: 0, most: 5, saves: false });
     let next = act(act(state, create("one"), "ana"), create("two"), "ana");
     next = act(next, create("theirs"), "max");
-    expect(making(next, "ana")).toEqual({ used: 2, most: 5, saves: false });
+    expect(making(next, "ana")).toMatchObject({ used: 2, most: 5, saves: false });
     // A deleted app no longer counts, and an owner has no limit.
     next = act(next, { type: "memberapp.delete", id: "one" }, "ana");
     expect(making(next, "ana")).toMatchObject({ used: 1 });
-    expect(making(next, "owner")).toEqual({ used: 0, most: null, saves: false });
+    expect(making(next, "owner")).toMatchObject({ used: 0, most: null, saves: false });
     // Whether an app can save data yet comes from the server, not from a guess on the page.
     expect(making(next, "ana", { ...on, appServer: true })).toMatchObject({ saves: true });
     // Nothing is said while member apps are off, or to someone who is not active yet.

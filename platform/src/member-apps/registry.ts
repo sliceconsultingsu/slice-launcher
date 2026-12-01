@@ -14,8 +14,17 @@ export function memberAppDescriptor(app: MemberApp): AppDescriptor {
   };
 }
 
-/** The member apps that exist: created and not deleted. */
+/**
+ * Everything members have made that exists: apps and skills, created and not deleted. Who can
+ * open, edit and own each is worked out the same way for both, so the permission rules use this.
+ */
 export const memberApps = (state: State) => state.memberApps.filter((app) => !app.deletedAt);
+/** Whether this is a skill (docs/skills.md): files for an AI to read, with no address. */
+export const isSkill = (app: MemberApp) => app.kind === "skill";
+/** The apps members have made, without the skills: what has an address and can be opened as an app. */
+export const appsOnly = (state: State) => memberApps(state).filter((app) => !isSkill(app));
+/** The skills members have made. */
+export const memberSkills = (state: State) => memberApps(state).filter(isSkill);
 
 /**
  * The version of an app this person is shown. Its owners and editors get its preview when there

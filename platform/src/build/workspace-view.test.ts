@@ -62,7 +62,7 @@ const view = (apps: AppView[]): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
 });
 const files = (overrides: Partial<WorkspaceFiles> = {}): WorkspaceFiles => ({
   id: "kickoff",
