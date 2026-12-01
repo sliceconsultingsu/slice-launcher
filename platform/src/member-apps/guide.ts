@@ -1,6 +1,7 @@
 // What the launcher hands a member's AI before it builds an app: how to work with someone who has
 // never built one, the rules in one place, and a small starter app that already works. The
 // numbers come from the code's own limits, so the guide cannot drift from what the launcher does.
+import { starter as shapeStarter } from "../app-shape/starter";
 import {
   MAX_TOOL_DESCRIPTION,
   MAX_TOOL_NAME,
@@ -379,7 +380,42 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 8. **Tell them how to share it.** An owner chooses Share in the app's view, or Settings behind the three dots on its tile. There they add people by name and choose what each one is: a viewer opens the app, an editor can also change it and choose which version is live, and an owner can also share it, take it offline and delete it. A Private app is open to the people they add and to Slice's admins, who can see and open every app. To show it to every member they choose Public and save; a Slice admin is asked and it stays Private until they agree. You cannot share the app for them.
 9. **Write the guide** you send with each publish for the people the app will be shared with: what it is for and how to use it, in plain words.
 
-## What an app is
+## The app shape: how a new app is written
+
+Write a new app as source in the app shape. Slice OS builds it, so you need no build tool and you never send an index.html. "shapeStarter" in this result is two screens in the shape that already build: start a new app from it.
+
+Send these files with slice_app_publish (or to an upload address), and leave out "name", "description" and "guide":
+
+- app.json: { "shape": 1, "name": "...", "description": "..." } and, if the app has them, "powers". Nothing else.
+- guide.md: what the app is for and how to use it, for the people it is shared with.
+- screens/home.tsx: the first screen, at "/". Every other file directly in screens/ is a screen at its own address: screens/tasks.tsx is at "/tasks". A screen's name is lower-case letters, digits and hyphens, it ends in .tsx, and its default export is a React component.
+- Any other .ts or .tsx file, in another folder such as parts/: pieces the screens share.
+- app.css, if the app needs styles of its own. It is loaded after Slice's look. An app has no other stylesheet.
+- media/, for pictures and fonts, sent as base64. Use them by address: <img src="/media/logo.png" alt="..." />.
+- icon.svg at the top, as described below.
+
+The rules:
+
+- Import only "react", "@slice/kit" and the app's own files. No other library can be imported, and none is loaded from anywhere.
+- Import the app's own files by their whole name, ending included: import { List } from "../parts/list.tsx".
+- Types are removed, not checked: a wrong type does not stop a publish.
+- An app in the shape cannot save data on Slice OS yet. Keep what one person needs in their own browser with useStored, and say plainly to the member that nobody else sees it.${server ? " If the app must save or share data between people, build it the older way, below." : ""}
+- A publish that does not build is refused with the file and the line. Fix that and publish again.
+
+What "@slice/kit" gives every app, in Slice's look. Use these before writing markup or styles of your own:
+
+- Page ({ title }): a screen. Section ({ title }): one part of a screen, on a card.
+- Button ({ kind: "primary" or "secondary", onClick }): one primary button a screen.
+- Field ({ label, value, onChange, note }): a labelled place to type. onChange is given the text.
+- Notice ({ kind: "note" or "error" }) and Badge ({ kind: "neutral", "active" or "pending" }).
+- Rows and Row ({ label }): facts in rows.
+- Link ({ to }): a link to another screen, such as to="/tasks". go("/tasks") does the same from code, and useScreen() is the address being shown.
+- useMe(): { id, name, manager, powers }, or null until Slice OS has answered. Never an email address.
+- useStored(name, start): like useState, kept in this browser only.
+
+## An app from before the shape
+
+An app with no app.json is plain files, as described here. Use this only to change an app that already exists and is not in the shape${server ? ", or for an app that must save or share data between people" : ""}.
 
 - Screens: HTML, CSS, JavaScript, images and fonts, with index.html as the first screen. No build step.
 - ${data}
@@ -409,7 +445,7 @@ ${FOLDER_RECIPE}
 
 ${server ? TOOLS_SECTION : ""}## The starter app
 
-"starter" in this result is a small app that already works. Adapt it instead of starting from nothing: keep its structure, replace its content.${server ? ' "starterTools" is what to send as "tools" for the two tools its worker.js answers; leave it out for an app that offers none.' : ""}
+"shapeStarter" is the starter for a new app, in the app shape. "starter" is the older kind, plain files, for an app from before the shape. Each is a small app that already works. Adapt one instead of starting from nothing: keep its structure, replace its content.${server ? ' "starterTools" is what to send as "tools" for the two tools its worker.js answers; leave it out for an app that offers none.' : ""}
 
 ## If something is refused
 
@@ -418,6 +454,9 @@ Slice OS's refusals say what is wrong in a sentence. Fix that and try again; do 
 
 export interface BuilderGuide {
   guide: string;
+  /** Two screens in the app shape that already build: where a new app starts. */
+  shapeStarter: { path: string; text: string }[];
+  /** The older starter, plain files, for an app from before the shape. */
   starter: { path: string; text: string }[];
   /** What to send as "tools" for the starter's tools. Only with server code. */
   starterTools?: typeof STARTER_TOOLS;
@@ -437,6 +476,13 @@ const ICON_SVG = [
 export function builderGuide(options: { server: boolean }): BuilderGuide {
   return {
     guide: guideText(options.server),
+    shapeStarter: [
+      ...shapeStarter("My app", "What this app is for, in one line.").map((file) => ({
+        path: file.path,
+        text: file.text ?? "",
+      })),
+      { path: "icon.svg", text: ICON_SVG },
+    ],
     ...(options.server ? { starterTools: STARTER_TOOLS } : {}),
     starter: options.server
       ? [

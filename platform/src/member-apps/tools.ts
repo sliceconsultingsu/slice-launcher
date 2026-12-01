@@ -39,6 +39,8 @@ const publish = (
   server: boolean,
 ) => `Publish a version of an app the member owns or edits. It goes live at once, at the app's own address, for the people it is shared with. Every version is kept, and publishing again replaces what is live.
 
+Write a new app in the app shape, which slice_app_guide describes: send its source (app.json, guide.md, screens/home.tsx and the rest) as "files", leave out "name", "description" and "guide", and Slice OS builds it. A publish that does not build is refused with the file and the line.
+
 An editor can replace what is live, but only an owner can put an app live while nothing is: before its first version has gone live, or after an owner took it offline. A publish from an editor is then refused unless it is a preview, and an owner makes it live.
 
 Prefer "preview": true while the member is still deciding. A preview is shown only to the app's owners and editors, at the same address; everyone else keeps what is live (or sees nothing, if nothing is live yet). Ask the member to open the app from Slice OS and try it, then publish again without "preview", or have them choose "Make it live" there.
@@ -151,9 +153,20 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
       inputSchema: z
         .object({
           id: z.string().describe("The ID of an app the member owns or edits."),
-          name: z.string(),
-          description: z.string(),
-          guide: z.string().describe(`Markdown, up to ${MAX_GUIDE} characters.`),
+          name: z
+            .string()
+            .optional()
+            .describe("Left out for an app in the app shape, which says its name in app.json."),
+          description: z
+            .string()
+            .optional()
+            .describe("Left out for an app in the app shape, which says it in app.json."),
+          guide: z
+            .string()
+            .optional()
+            .describe(
+              `Markdown, up to ${MAX_GUIDE} characters. Left out for an app in the app shape, whose guide is its guide.md.`,
+            ),
           powers: z.array(z.object({ id: z.string(), label: z.string() }).strict()).optional(),
           tools: z
             .array(

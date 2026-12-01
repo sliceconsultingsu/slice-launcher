@@ -162,8 +162,8 @@ type Listed = {
  * is what they wrote; for any other app, its screens, then its server code if it has any.
  */
 const listing = (record: VersionRecord): Listed[] =>
-  record.shape
-    ? (record.source ?? []).map((file) => ({
+  record.source
+    ? record.source.map((file) => ({
         ...file,
         text: isText(file.type),
         server: false,
@@ -177,13 +177,13 @@ const listing = (record: VersionRecord): Listed[] =>
       ];
 
 /** The limits a version is held to: those of an upload if it is already larger than a tool call allows. */
-const limitsFor = (files: readonly { size: number | null }[] | null) =>
+const limitsFor = (files: readonly { size: number }[] | null) =>
   limits(
     files !== null &&
       Math.max(
         files.length / MAX_FILES,
-        files.reduce((sum, file) => sum + (file.size ?? 0), 0) / MAX_BUNDLE_BYTES,
-        ...files.map((file) => (file.size ?? 0) / MAX_FILE_BYTES),
+        files.reduce((sum, file) => sum + file.size, 0) / MAX_BUNDLE_BYTES,
+        ...files.map((file) => file.size / MAX_FILE_BYTES),
       ) > 1,
   );
 
@@ -903,7 +903,7 @@ export class MemberApps {
       .map(([path]) => path);
     if (changed.length + removed.length === 0)
       throw new MembershipError(400, "Nothing has changed since this version.");
-    const bundle = readShaped({ files: [...source.values()] }, limitsFor(record ? listed : null));
+    const bundle = readShaped({ files: [...source.values()] }, limitsFor(record?.source ?? null));
     const gone = [...new Set([...(record?.edit?.removed ?? []), ...removed])]
       .filter((path) => !source.has(path))
       .sort();

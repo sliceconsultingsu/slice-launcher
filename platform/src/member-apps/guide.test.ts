@@ -1,8 +1,9 @@
+import { buildApp } from "../app-shape/build";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { database } from "../../tests/database";
 import { MAX_TOOLS } from "./app-tools";
 import { builderGuide } from "./guide";
-import { LARGE, MAX_BUNDLE_BYTES, MAX_FILES, MAX_GUIDE, readBundle } from "./publish";
+import { LARGE, limits, MAX_BUNDLE_BYTES, MAX_FILES, MAX_GUIDE, readBundle } from "./publish";
 import { APP_LIMIT } from "./rules";
 
 const screens = builderGuide({ server: false });
@@ -77,6 +78,40 @@ describe("the builder's guide", () => {
 
   it("stays small enough to hand over in one tool result", () => {
     expect(JSON.stringify(withServer).length).toBeLessThan(40_000);
+  });
+});
+
+describe("the app shape, as an AI is told it", () => {
+  it("leads a new app to the shape, and keeps the older way for apps that exist", () => {
+    for (const told of [screens, withServer]) {
+      expect(told.guide).toContain("## The app shape: how a new app is written");
+      expect(told.guide).toContain('Import only "react", "@slice/kit" and the app\'s own files.');
+      expect(told.guide).toContain("ending included");
+      expect(told.guide).toContain("## An app from before the shape");
+      expect(told.guide.indexOf("## The app shape")).toBeLessThan(
+        told.guide.indexOf("## An app from before the shape"),
+      );
+    }
+    // While an app in the shape cannot save data, an AI is sent the older way for one that must.
+    expect(withServer.guide).toContain("build it the older way, below");
+    expect(screens.guide).not.toContain("build it the older way");
+  });
+
+  it("names everything the kit exports, so an AI uses what is there", async () => {
+    const kit = await import("../app-shape/kit/index");
+    for (const name of Object.keys(kit))
+      if (name !== "start") expect(screens.guide, name).toMatch(new RegExp(`\\b${name}\\b`));
+  });
+
+  it("hands over a starter in the shape that Slice OS builds as it stands", () => {
+    const built = buildApp(screens.shapeStarter, limits(false));
+    expect(built.screens).toEqual(["home", "about"]);
+    expect(built.built.map((file) => file.path)).toContain("icon.svg");
+    expect(withServer.shapeStarter).toEqual(screens.shapeStarter);
+    // It uses only what the guide says an app has.
+    // (An SVG names its own format with an address; nothing is loaded from it.)
+    for (const file of screens.shapeStarter.filter((item) => item.path !== "icon.svg"))
+      expect(file.text).not.toMatch(/https?:\/\//);
   });
 });
 

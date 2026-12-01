@@ -278,6 +278,49 @@ describe("the tools a builder's AI gets", () => {
     expect(published.isError).toBeFalsy();
   });
 
+  it("publishes the guide's starter in the app shape as source, with no name sent beside it", async () => {
+    const { call } = await setup();
+    const given = (await call("ana", "slice_app_guide", {})).structuredContent as {
+      shapeStarter: { path: string; text: string }[];
+    };
+    expect(given.shapeStarter.map((file) => file.path)).toContain("screens/home.tsx");
+    await call("ana", "slice_app_create", notes);
+    const published = await call("ana", "slice_app_publish", {
+      id: "notes",
+      preview: true,
+      files: given.shapeStarter,
+    });
+    expect(published.isError).toBeFalsy();
+    expect(published.structuredContent).toMatchObject({ version: 1, preview: true });
+    // What the AI reads back is the source it sent, not what was built from it.
+    const read = (
+      await call("ana", "slice_app_files", { id: "notes", paths: ["screens/home.tsx"] })
+    ).structuredContent as { contents: { text: string }[] };
+    expect(read.contents[0].text).toContain("<Page");
+    // A mistake comes back as a sentence with the file and the line.
+    const broken = await call("ana", "slice_app_publish", {
+      id: "notes",
+      preview: true,
+      replaces: 1,
+      files: [
+        ...given.shapeStarter.filter((file) => file.path !== "screens/about.tsx"),
+        {
+          path: "screens/about.tsx",
+          text: 'import _ from "lodash";\nexport default () => _.noop();',
+        },
+      ],
+    });
+    expect(broken.isError).toBe(true);
+    expect(JSON.stringify(broken.content)).toContain("screens/about.tsx, line 1");
+    // An app that is not in the shape still has to say what it is called.
+    const unnamed = await call("ana", "slice_app_publish", {
+      id: "notes",
+      replaces: 1,
+      files: [{ path: "index.html", text: "<p>x</p>" }],
+    });
+    expect(unnamed.isError).toBe(true);
+  });
+
   it("gives an AI that can run commands a one-time address for a larger app", async () => {
     const { call } = await setup();
     await call("ana", "slice_app_create", notes);
