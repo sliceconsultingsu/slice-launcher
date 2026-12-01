@@ -270,10 +270,11 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       });
     }
     // Who holds which position and who is on which team, as this person is already shown them
-    // on their own account. An app is told names, never an email, a phone number or a picture.
+    // on their own account, and the whole firm only when the people who run this app are shown
+    // it too. An app is told names, never an email, a phone number or a picture.
     if (url.pathname === "/__slice/organization") {
       if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
-      return json(200, organizationView(state, member));
+      return json(200, organizationView(state, member, appId));
     }
     // A page saying it is still in use, and the script that says so. Both are for someone who
     // may open the app, which is everyone who reaches this point.

@@ -723,21 +723,28 @@ const seesDirectory = (permissions: readonly string[]) =>
   permissions.includes("members.manage") ||
   permissions.includes("projects.manage");
 /**
- * Positions and project teams as an app's page is told them for the person using it: exactly
- * what their own account shows them (firmView), without anyone's picture. An app cannot load a
+ * Positions and project teams as one app's page is told them for the person using it: what
+ * their own account shows them (firmView), without anyone's picture. An app cannot load a
  * picture from another site, and a person's picture address is not an app's to keep.
+ *
+ * The app's code is written by the people who run it, so the page is told the whole firm only
+ * when each of them is shown it too. Otherwise the person using it is told their own positions
+ * and teams, and an owner or editor learns nothing through someone else's visit.
  */
 export function organizationView(
   state: State,
   me: Member,
+  appId: string,
   today: Date = new Date(),
 ): OrganizationView {
-  const firm = firmView(
-    state,
-    me,
-    seesDirectory(effectivePermissions(state, me)),
-    semesterOf(today),
+  const sees = (member: Member) => seesDirectory(effectivePermissions(state, member));
+  const settings = settingsFor(state, appId);
+  const runners = state.members.filter(
+    (member) =>
+      member.status === "active" &&
+      (settings.managers.includes(member.id) || settings.editors.includes(member.id)),
   );
+  const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
   return {
     semester: firm.semester,
     positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),

@@ -321,6 +321,28 @@ describe("serving a member app to someone who may open it", () => {
     ]);
     expect(own.projects).toHaveLength(1);
 
+    // The app's code is its owners' and editors'. When one of them is not shown the directory,
+    // nobody's visit tells the app more than that visitor's own positions and teams.
+    const access = (id: string, deny: string[]) =>
+      save("owner-sub", {
+        type: "member.update",
+        id,
+        status: "active",
+        levelId: "member",
+        allow: [],
+        deny,
+        owner: false,
+      });
+    await access("max-member", []);
+    await access("ana-member", ["members.read"]);
+    const through = (await (await ask("max")).json()) as {
+      positions: { memberId: string }[];
+    };
+    expect(through.positions.map((held) => held.memberId)).toEqual(["max-member"]);
+    await access("ana-member", []);
+    const again = (await (await ask("max")).json()) as { positions: unknown[] };
+    expect(again.positions).toHaveLength(2);
+
     // It is read only.
     const posted = await door(
       request("notes", "/__slice/organization", {
