@@ -526,11 +526,15 @@ export function askedAt(path: string, query: URLSearchParams): HistoryAsk {
   throw new HistoryError(404, "Slice's history has nothing at that address.");
 }
 
-/** Slice's current members as the records are tied to them: the active ones, by name. */
+/**
+ * Slice's current members as the records are tied to them, by name: everyone who is not
+ * suspended, as on the firm's positions and teams. Most members are named on the roster before
+ * they first sign in, and their records are theirs from then.
+ */
 export const currentMembers = (
   members: readonly { id: string; name: string; status: string }[],
 ): HistoryReader["members"] =>
-  members.filter((member) => member.status === "active").map(({ id, name }) => ({ id, name }));
+  members.filter((member) => member.status !== "suspended").map(({ id, name }) => ({ id, name }));
 
 /** An answer, or a refusal with its words, ready to be sent as JSON. */
 export interface HistoryAnswer {

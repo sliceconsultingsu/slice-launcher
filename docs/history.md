@@ -25,7 +25,7 @@ Three rules hold for every record.
 
 - **It says where it came from.** Each row carries the link to its source, and where the record gives them, the document's name and the place in it.
 - **Names and titles are kept as written.** A row keeps the name as its source wrote it. Two spellings of one person are two people: nobody is merged by guesswork. A person's ID is made from their name, so it is the same after every load and an app can keep it.
-- **A record is not an account.** A person in the records is tied to a Slice account only when exactly one active member has the same name, and that is worked out each time someone reads. A record gives nobody access to anything.
+- **A record is not an account.** A person in the records is tied to a Slice account only when exactly one member who is not suspended has the same name, whether or not they have signed in yet, and that is worked out each time someone reads. A record gives nobody access to anything.
 
 "Members" above means active members who are shown the member directory, which an ordinary member is ([membership](membership.md)).
 
