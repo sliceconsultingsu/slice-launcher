@@ -84,13 +84,15 @@ const input = z.strictObject({
         base64: z.string().optional(),
       }),
     )
-    .max(1000)
+    .max(MAX_SKILL_FILES)
     .default([]),
-  remove: z.array(z.string().max(200)).max(1000).default([]),
+  remove: z.array(z.string().max(200)).max(MAX_SKILL_FILES).default([]),
 });
 
+// Checked on every path however it arrives, before anything else is done with it.
+const MAX_PATH = 200;
 const usable = (path: string) =>
-  pathPattern.test(path) ||
+  (path.length <= MAX_PATH && pathPattern.test(path)) ||
   refuse(
     `"${path.slice(0, 80)}" is not a usable file path. Use letters, digits, dots, hyphens and underscores, with / between folders.`,
   );
@@ -105,6 +107,10 @@ export function checkChanges(
   removed: readonly string[],
   most: number,
 ): { files: SkillChange[]; remove: string[] } {
+  // A skill holds at most this many files, so no call has reason to name more. Checked first: a
+  // form upload is not read by the schema a tool call goes through.
+  if (sent.length > MAX_SKILL_FILES || removed.length > MAX_SKILL_FILES)
+    refuse(`One call can send up to ${MAX_SKILL_FILES} files and remove up to ${MAX_SKILL_FILES}.`);
   if (sent.length === 0 && removed.length === 0)
     refuse("Send at least one file, or name one to remove.");
   const seen = new Set<string>();
@@ -123,13 +129,13 @@ export function checkChanges(
     refuse(
       `The files in one call add up to more than ${megabytes(most)}. Send fewer at a time, or use slice_skill_upload.`,
     );
-  const remove: string[] = [];
+  const remove = new Set<string>();
   for (const path of removed) {
     usable(path);
     if (seen.has(path.toLowerCase())) refuse(`"${path}" is both sent and removed. Choose one.`);
-    if (!remove.includes(path)) remove.push(path);
+    remove.add(path);
   }
-  return { files, remove };
+  return { files, remove: [...remove] };
 }
 
 /**

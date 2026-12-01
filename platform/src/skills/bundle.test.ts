@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkVersion, parseSkill, readChanges, type SkillFile } from "./bundle";
+import { checkChanges, checkVersion, parseSkill, readChanges, type SkillFile } from "./bundle";
 
 const SKILL =
   "---\nname: Slice slides\ndescription: Build a deck the Slice way.\n---\n\n# How\nOne message a slide.";
@@ -123,5 +123,35 @@ describe("a whole version", () => {
         picture("media/c.png", 9 * 1024 * 1024),
       ]),
     ).toThrow(/25 MB/);
+  });
+});
+
+describe("files that arrive already as bytes", () => {
+  const body = new Uint8Array([1]);
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, n) => ({ path: `references/${n}.md`, body }));
+
+  it("are held to the same count and path limits as a tool call", () => {
+    expect(() => checkChanges(many(101), [], 1e6)).toThrow(
+      "One call can send up to 100 files and remove up to 100.",
+    );
+    expect(() =>
+      checkChanges(
+        [],
+        many(101).map((file) => file.path),
+        1e6,
+      ),
+    ).toThrow("One call can send up to 100 files and remove up to 100.");
+    expect(() => checkChanges([{ path: `${"a".repeat(198)}.md`, body }], [], 1e6)).toThrow(
+      /not a usable file path/,
+    );
+    expect(() => checkChanges([], [`${"a".repeat(198)}.md`], 1e6)).toThrow(
+      /not a usable file path/,
+    );
+    expect(checkChanges(many(100), [], 1e6).files).toHaveLength(100);
+  });
+
+  it("name a removed file once however often it is listed", () => {
+    expect(checkChanges([], ["a.md", "a.md", "b.md"], 1e6).remove).toEqual(["a.md", "b.md"]);
   });
 });
