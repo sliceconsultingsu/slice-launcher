@@ -4,6 +4,8 @@ import { platform } from "../../../../src/platform/runtime";
 import { MembershipError } from "../../../../src/membership/contracts";
 import { AppPageFrame } from "../../../../src/lib/app-bar";
 import { apps, getAboutUrl } from "../../../../src/lib/apps";
+import { workspaceUrl } from "../../../../src/lib/member-app-model";
+import { movedApps } from "../../../../src/platform/moved-runtime";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -16,6 +18,9 @@ export default async function AppPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { appId, path = [] } = await params;
+  // An app that has moved to a member app: every old address leads to the app that replaced it.
+  const movedTo = movedApps().get(appId);
+  if (movedTo) redirect(workspaceUrl(movedTo));
   // Only the signed assertion is trusted; this synthetic URL is not used for writes.
   const request = new Request("https://slice.internal/", { headers: await headers() });
   let content;

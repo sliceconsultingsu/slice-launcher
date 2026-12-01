@@ -121,6 +121,19 @@ A new app is written as source in one shape, and Slice OS builds it ([design](su
 
 Pictures: [the starter, built and running](images/app-shape/README.md).
 
+## A built-in app that has moved
+
+An app that was built into Slice OS can be rebuilt as a member app, so that it runs as its own Worker with its own database, apart from Slice OS and from every other app. When it has moved, the `MOVED_APPS` setting in `platform/wrangler.jsonc` names it and the app that replaced it, as `old:new` pairs with commas between. From then on Slice OS no longer serves the built-in copy:
+
+- Every address under `/apps/<old>` leads to the new app, under its bar (`/build/<new>`), and `/about/<old>` leads to the new app's page.
+- Its API (`/api/apps/<old>/…`) answers 404, so nothing can change its old records.
+- Its tools are no longer offered to anyone's AI. The new app offers its own, under its own name, once a Slice admin has approved them.
+- Nobody is told about it, so it has no card in Slice OS.
+
+A pair that is not two plain app IDs is ignored, so a mistake in the setting redirects nobody. Removing the pair brings the built-in app back at the next release. Its code and its tables stay until they are removed in changes of their own.
+
+**The Alumni directory moved on December 1, 2026**, to the member app `alumni-directory`. Its server code and screens were carried over from `platform/apps/alumni`, and its records were copied table by table from Slice OS's database into the app's own, with every row compared. The built-in copy was closed to everyone but Slice's admins before the copy was made. Its confirmation emails did not move: a member app cannot send email.
+
 ## Server code and a database
 
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. Slice OS still answers everything else from the app's files.
