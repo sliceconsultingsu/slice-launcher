@@ -2,7 +2,7 @@
 import type { Connection, ConnectionsResponse } from "./contracts";
 
 export type StatusView = {
-  kind: "connect" | "active" | "idle" | "ending";
+  kind: "connect" | "active" | "idle" | "ending" | "pending";
   label: string;
   detail: string | null;
   href: "/connect-ai" | "/account#connected-apps";
@@ -34,23 +34,40 @@ export function connectionStatus(
   if (!response?.enabled) return null;
   if (response.connections.length === 0)
     return { kind: "connect", label: "Connect your AI", detail: null, href: "/connect-ai" };
-  // The most recently active app speaks for the rest.
-  const latest = [...response.connections].sort((a, b) => lastActivity(b) - lastActivity(a))[0];
-  const others = response.connections.length - 1;
-  const used = latest.lastUsedAt ? `used ${relativeTime(latest.lastUsedAt, now)}` : "not used yet";
+  const current = now.getTime();
+  const available = response.connections.filter((c) => Date.parse(c.lapsesAt) > current);
+  if (!available.length)
+    return { kind: "connect", label: "Reconnect your AI", detail: null, href: "/connect-ai" };
+
+  // Prefer a client with a current token and an observed success over an untried approval.
+  const working = available.filter(
+    (c) => c.lastUsedAt && c.tokenExpiresAt && Date.parse(c.tokenExpiresAt) > current,
+  );
+  const latest = [...(working.length ? working : available)].sort(
+    (a, b) => lastActivity(b) - lastActivity(a),
+  )[0];
+  const others = available.length - 1;
+  const used = latest.lastUsedAt
+    ? `used ${relativeTime(latest.lastUsedAt, now)}`
+    : "awaiting first verified use";
   const detail = `${latest.name} · ${used}${others > 0 ? ` +${others}` : ""}`;
   const href = "/account#connected-apps" as const;
-  const remaining = Date.parse(latest.lapsesAt) - now.getTime();
+  if (latest.tokenExpiresAt && Date.parse(latest.tokenExpiresAt) <= current)
+    return { kind: "ending", label: "AI token needs renewal", detail, href };
+  const clientType = latest.hostedAI ? "AI" : "Client";
+  if (!working.length) return { kind: "pending", label: `${clientType} authorized`, detail, href };
+  const remaining =
+    Math.min(Date.parse(latest.lapsesAt), Date.parse(latest.tokenExpiresAt!)) - current;
   if (remaining <= WARN_BEFORE) {
     const count = Math.max(1, Math.ceil(remaining / DAY));
     return {
       kind: "ending",
-      label: `AI sign-in ends in ${count} ${count === 1 ? "day" : "days"}`,
+      label: `AI token expires in ${count} ${count === 1 ? "day" : "days"}`,
       detail,
       href,
     };
   }
-  if (now.getTime() - lastActivity(latest) >= IDLE_AFTER)
-    return { kind: "idle", label: "AI connected · idle", detail, href };
-  return { kind: "active", label: "AI connected", detail, href };
+  if (current - lastActivity(latest) >= IDLE_AFTER)
+    return { kind: "idle", label: `${clientType} connected · idle`, detail, href };
+  return { kind: "active", label: `${clientType} connected`, detail, href };
 }

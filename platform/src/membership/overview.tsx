@@ -264,7 +264,7 @@ export function Overview({
   );
 }
 
-/** The Connected apps tab's way to the page that explains connecting and building. */
+/** The AI connections tab's way to the page that explains connecting and building. */
 export function BuildWithAiCard() {
   return (
     <section className="account-card" aria-labelledby="build-with-ai-title">

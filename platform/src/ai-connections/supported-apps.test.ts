@@ -96,3 +96,11 @@ describe("app names", () => {
     expect(cut.slice(0, 2)).toBe("😀");
   });
 });
+
+it("records only a coarse approval browser or OS", async () => {
+  const { approvalDevice } = await import("./supported-apps");
+  expect(approvalDevice("Mozilla/5.0 (Macintosh; Mac OS X) Version/18 Safari/605")).toBe(
+    "Safari on macOS",
+  );
+  expect(approvalDevice("Unknown browser")).toBeNull();
+});

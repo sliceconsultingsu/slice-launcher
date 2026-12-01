@@ -5,7 +5,11 @@
 export type Connection = {
   id: string;
   name: string;
+  hostedAI: boolean;
   connectedAt: string;
+  tokenIssuedAt: string | null;
+  tokenExpiresAt: string | null;
+  approvalDevice: string | null;
   lastUsedAt: string | null;
   /** When the app's sign-in lapses unless it renews before then. */
   lapsesAt: string;

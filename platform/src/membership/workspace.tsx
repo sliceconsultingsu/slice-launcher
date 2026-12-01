@@ -68,7 +68,10 @@ export function MembershipWorkspace() {
   // The tab the address asked for, until the account has loaded and it has been opened.
   const [asked, setAsked] = useState<Tab | null>(null);
   useEffect(() => {
-    setAsked(tabForHash(window.location.hash) ?? null);
+    const readHash = () => setAsked(tabForHash(window.location.hash) ?? null);
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => window.removeEventListener("hashchange", readHash);
   }, []);
   const revision = view?.revision;
   // The person's own recent actions, read again after each change they save here.
@@ -151,7 +154,7 @@ export function MembershipWorkspace() {
   const tabs: { id: Tab; label: string; visible: boolean }[] = [
     { id: "overview", label: "Overview", visible: true },
     { id: "profile", label: "My profile", visible: true },
-    { id: "connected", label: "Connected apps", visible: view?.me.status === "active" },
+    { id: "connected", label: "AI connections", visible: view?.me.status === "active" },
     {
       id: "roster",
       label: "Positions and projects",
