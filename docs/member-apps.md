@@ -205,6 +205,8 @@ The switch is for everyone at once. While it is on, every active member with a c
 
 After the steps above, and only once Workers for Platforms is bought on the Cloudflare account ($25 a month at the time of writing):
 
+**Where this stands on December 1, 2026.** Workers for Platforms was bought that day. Steps 1, 2 and 4 are done: the namespace `slice-apps` exists, the outbound Worker `slice-apps-outbound` is deployed, and the namespace is bound in `platform/wrangler.jsonc`. Step 3 (the two secrets) and the checks in steps 5 and 6 are not, so server code is still off and a publish with `worker.js` is still refused.
+
 1. **Create the dispatch namespace:** `pnpm --filter @slice/launcher exec wrangler dispatch-namespace create slice-apps`.
 2. **Deploy the outbound Worker:** `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. It refuses every request and holds nothing.
 3. **Create an API token** limited to this account with _Workers Scripts: Edit_ and _D1: Edit_, and store it and the account ID as secrets of Slice OS: `wrangler secret put APPS_API_TOKEN` and `wrangler secret put APPS_ACCOUNT_ID`. Neither goes in Git.
