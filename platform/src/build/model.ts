@@ -4,6 +4,7 @@
 import type { AppBrief, AppView, View } from "../membership/contracts";
 import { memberAppUrl } from "../lib/member-app-model";
 import type { NeedsProfile } from "../membership/membership-client";
+import { skillBrief, skillChangeRequest, useMessage } from "../skills/page-model";
 import { isUntitled } from "./new-app";
 import { changeRequestFor } from "./workspace-model";
 
@@ -114,7 +115,10 @@ function buildApp(view: View, app: AppView): BuildApp {
  * admins. Null for any other app, which is answered like one that does not exist.
  */
 export function workspaceApp(view: View, id: string): BuildApp | null {
-  const app = view.apps.find((item) => item.id === id && item.member?.manage);
+  // A skill has a page of its own (docs/skills.md) and nothing to run in a workspace.
+  const app = view.apps.find(
+    (item) => item.id === id && item.member?.manage && item.member.kind !== "skill",
+  );
   return app ? buildApp(view, app) : null;
 }
 
@@ -157,6 +161,12 @@ export function briefFor(
  * still empty, change one they own or edit, or use one they can only open.
  */
 export function messageFor(view: View, told: AppView, app: { id: string; name: string }): string {
+  // A skill (docs/skills.md) is built and changed by its owners' and editors' AI, and used by
+  // everyone else's once they have added it.
+  if (told.member?.kind === "skill") {
+    if (!told.canEdit) return useMessage(app);
+    return told.member.manage?.latest === 0 ? skillBrief(app) : skillChangeRequest(app);
+  }
   const made = told.member?.manage ? workspaceApp(view, told.id) : null;
   if (made)
     return made.shown === null

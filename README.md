@@ -8,7 +8,7 @@ Slice OS is one home for Slice Consulting's internal tools. Consultants sign in 
 
 **Joining the alumni team? Start with [the beginner team guide](docs/team/README.md).** It includes your workspace, first task and review routine.
 
-**Making an app? Start with [making an app](docs/building-an-app.md).** A new app is a member app: you make it with your own AI, it gets its own address under `sliceos.app`, and it never enters this repository. The folder [platform/apps/](platform/apps/README.md) is for built-in apps the maintainer has agreed to.
+**Making an app? Start with [making an app](docs/building-an-app.md).** A new app is a member app: you make it with your own AI, it gets its own address under `sliceos.app`, and it never enters this repository. The folder [platform/apps/](platform/apps/README.md) is for built-in apps the maintainer has agreed to. To teach an AI how to do a kind of work instead, make a [skill](docs/skills.md): it is made the same way and never enters this repository either.
 
 ## Start here
 

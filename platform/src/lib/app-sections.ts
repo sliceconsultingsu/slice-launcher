@@ -1,10 +1,13 @@
 // Which of the launcher's lists each of a person's apps is on, and how search narrows them. Kept
 // apart from React so it can be tested directly. What anyone may open is decided by the server.
-import type { AppView } from "../membership/contracts";
+import type { AppOwner, AppView } from "../membership/contracts";
 import type { LauncherApp } from "./apps";
 
-/** A list an app can be on. An app is on at least one, and can be on more. */
-export type SectionId = "yours" | "firmwide" | "shared";
+/**
+ * A list an app can be on. An app is on at least one, and can be on more. A skill
+ * (docs/skills.md) is on "skills" and nothing else: it is not an app.
+ */
+export type SectionId = "yours" | "firmwide" | "shared" | "skills";
 /** What the launcher can be narrowed to: everything, or one list. */
 export type TabId = "all" | SectionId;
 
@@ -15,6 +18,8 @@ export type VisibleApp = {
   canManage: boolean;
   /** Every list the app is on for this person. */
   sections: readonly SectionId[];
+  /** The app's owners, as far as this person was told them. Shown on its card. */
+  owners?: readonly AppOwner[];
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */
   href?: string | null;
   /** Shown when the app cannot be opened, e.g. "Offline". */
@@ -29,6 +34,7 @@ export const TABS: readonly { id: TabId; title: string }[] = [
   { id: "yours", title: "Your apps" },
   { id: "firmwide", title: "Slice apps" },
   { id: "shared", title: "Shared with you" },
+  { id: "skills", title: "Skills" },
 ];
 
 /**
@@ -68,6 +74,10 @@ export function browse(tiles: readonly VisibleApp[], query = "") {
   return TABS.map(({ id, title }) => ({
     id,
     title,
-    tiles: id === "all" ? found : found.filter((tile) => tile.sections.includes(id)),
+    // All apps holds apps only. A skill is found on its own tab.
+    tiles:
+      id === "all"
+        ? found.filter((tile) => !tile.sections.includes("skills"))
+        : found.filter((tile) => tile.sections.includes(id)),
   }));
 }

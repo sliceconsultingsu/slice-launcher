@@ -89,7 +89,8 @@ function refuse(message: string): never {
   throw new MembershipError(400, message);
 }
 
-function decode(path: string, base64: string): Uint8Array {
+/** A file's bytes from base64, or a refusal that names the file. */
+export function decode(path: string, base64: string): Uint8Array {
   const compact = base64.replace(/\s+/g, "");
   if (compact.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact))
     refuse(`"${path}" is not valid base64.`);

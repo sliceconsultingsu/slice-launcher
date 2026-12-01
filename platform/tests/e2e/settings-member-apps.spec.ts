@@ -99,7 +99,7 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
       path: test.info().outputPath("launcher-make-an-app-desktop.png"),
       fullPage: true,
     });
-    await expect(noor.page.getByRole("button", { name: "New app" })).toBeVisible();
+    await expect(noor.page.getByRole("button", { name: "New app or skill" })).toBeVisible();
     await noor.page.goto("/connect-ai");
     await expect(noor.page.getByRole("heading", { name: "2. Build with your AI" })).toBeVisible();
     // It points at the plus button. The only message on this page is the one for connecting.
@@ -262,7 +262,8 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
 
     // The plus button makes an empty app and opens it: no form, no second page.
     await page.goto("/");
-    await page.getByRole("button", { name: "New app" }).click();
+    await page.getByRole("button", { name: "New app or skill" }).click();
+    await page.getByRole("button", { name: /^New app\s*Something people open/ }).click();
     await expect(page).toHaveURL(/\/build\/p-[a-z0-9]{6}$/);
     id = new URL(page.url()).pathname.split("/").pop()!;
     await expect(page.getByRole("heading", { name: "Untitled Project 1", level: 1 })).toBeVisible();
@@ -318,7 +319,8 @@ test("a member starts an app with the plus button, hands it to their AI, and bri
     await accessible(page);
 
     // Pressing plus again goes back to the empty app instead of making a second one.
-    await page.getByRole("button", { name: "New app" }).click();
+    await page.getByRole("button", { name: "New app or skill" }).click();
+    await page.getByRole("button", { name: /^New app\s*Something people open/ }).click();
     await expect(page).toHaveURL(new RegExp(`/build/${id}$`));
     await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
     expect(await mine()).toHaveLength(1);
@@ -994,7 +996,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     ).toHaveText(["Field notes"]);
     await expect(
       page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0"]);
+    ).toHaveText(["All apps 1", "Your apps 1", "Slice apps 0", "Shared with you 0", "Skills 0"]);
     await search.fill("zzz");
     await expect(page.getByText("No apps match “zzz”. Try another word.")).toBeVisible();
     await expect(page.getByRole("heading", { level: 3 })).toHaveCount(0);
@@ -1077,7 +1079,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       (await tab(noor.page, name)).getByRole("heading", { level: 3 });
     await expect(
       noor.page.getByRole("navigation", { name: "Which apps to show" }).getByRole("button"),
-    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1"]);
+    ).toHaveText(["All apps 3", "Your apps 1", "Slice apps 1", "Shared with you 1", "Skills 0"]);
     await expect(await shelf("Your apps")).toHaveText(["Deal tracker"]);
     await expect(await shelf("Slice apps")).toHaveText(["Alumni directory"]);
     await expect(await shelf("Shared with you")).toHaveText(["Field notes"]);

@@ -155,3 +155,48 @@ it("publishes a member app's tools, offers them and checks their input in worker
     }
   });
 }, 60000);
+
+it("publishes a skill and reads it back, a picture as a picture, in workerd", async () => {
+  await inWorkerd("member-apps-worker.ts", { database: true }, async (client) => {
+    const pixel =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const made = await client.callTool({
+      name: "slice_skill_create",
+      arguments: { id: "slides", name: "Untitled Skill 1", description: "A new, empty skill." },
+    });
+    expect(made.isError).toBeFalsy();
+    const published = await client.callTool({
+      name: "slice_skill_publish",
+      arguments: {
+        id: "slides",
+        files: [
+          {
+            path: "SKILL.md",
+            text: "---\nname: Slides\ndescription: Build a deck.\n---\nOne message a slide. See media/title.png.",
+          },
+          { path: "media/title.png", base64: pixel },
+        ],
+      },
+    });
+    expect(published.structuredContent).toMatchObject({ id: "slides", version: 1, files: 2 });
+    const read = await client.callTool({
+      name: "slice_skill_read",
+      arguments: { id: "slides", paths: ["media/title.png"] },
+    });
+    expect(read.structuredContent).toMatchObject({
+      name: "Slides",
+      instructions: "One message a slide. See media/title.png.",
+      pictures: [{ path: "media/title.png", type: "image/png" }],
+    });
+    expect((read.content as { type: string; data?: string; mimeType?: string }[])[1]).toEqual({
+      type: "image",
+      data: pixel,
+      mimeType: "image/png",
+    });
+    expect(
+      (await client.listTools()).tools
+        .map((tool) => tool.name)
+        .filter((name) => name.includes("skill")),
+    ).toHaveLength(6);
+  });
+}, 30000);

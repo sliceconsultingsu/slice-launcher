@@ -25,6 +25,7 @@ const app = (managing: Partial<typeof manage> = {}): AppView => ({
   role: "owner",
   visibility: "private",
   managers: ["Ana Example"],
+  owners: [{ id: "ana", name: "Ana Example", title: "" }],
   settings: {
     id: "kickoff",
     visibility: "private",
@@ -62,7 +63,7 @@ const view = (apps: AppView[]): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
-  making: { used: apps.length, most: 5, saves: false },
+  making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
 });
 const files = (overrides: Partial<WorkspaceFiles> = {}): WorkspaceFiles => ({
   id: "kickoff",

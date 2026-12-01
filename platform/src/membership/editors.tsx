@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { CLASS_YEARS } from "./contracts";
 import type { Command, Level, MemberDetails, MemberRecord, View } from "./contracts";
 import { organizationRole } from "./access-summary";
+import { profileUrl } from "../people/owners";
 import { assignedRole } from "./semester";
 export type Save = (command: Command) => Promise<void>;
 function data(event: FormEvent<HTMLFormElement>) {
@@ -337,6 +338,9 @@ export function MemberEditor({
       <fieldset disabled={busy || locked}>
         <legend>{member.name || member.email}</legend>
         <p className="field-note">{member.email}</p>
+        <p className="member-profile-link">
+          <a href={profileUrl(member.id)}>View profile</a>
+        </p>
         <p>
           Organization role: <strong>{organizationRole(member, effective)}</strong>
         </p>

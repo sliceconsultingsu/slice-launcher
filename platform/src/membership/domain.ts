@@ -1,5 +1,13 @@
 import { apps } from "../lib/apps";
-import { catalogFor, memberApps, toolsApproved } from "../member-apps/registry";
+import {
+  appsOnly,
+  catalogFor,
+  isSkill,
+  memberApps,
+  memberSkills,
+  toolsApproved,
+} from "../member-apps/registry";
+import { SKILL_LIMIT } from "../skills/rules";
 import { APP_LIMIT, appIdProblem } from "../member-apps/rules";
 import type { AppDescriptor } from "../platform/contracts";
 import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
@@ -13,6 +21,7 @@ import {
 } from "./contracts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
+  AppOwner,
   AppSettings,
   AppView,
   Audit,
@@ -314,14 +323,22 @@ export function applyCommand(
       ...state.memberApps.map((item) => item.id),
     ]);
     if (taken) fail(409, taken);
+    // Apps and skills are counted apart: five of each.
+    const skill = command.kind === "skill";
+    const most = skill ? SKILL_LIMIT : APP_LIMIT;
     if (
       !actor.owner &&
-      state.memberApps.filter((item) => item.createdBy === actor.id && !item.deletedAt).length >=
-        APP_LIMIT
+      state.memberApps.filter(
+        (item) => item.createdBy === actor.id && !item.deletedAt && isSkill(item) === skill,
+      ).length >= most
     )
-      fail(403, `You already have ${APP_LIMIT} apps. Delete one first, or ask a Slice admin.`);
+      fail(
+        403,
+        `You already have ${most} ${skill ? "skills" : "apps"}. Delete one first, or ask a Slice admin.`,
+      );
     const created: MemberApp = {
       id: command.id,
+      ...(skill ? { kind: "skill" as const } : {}),
       name: command.name,
       description: command.description,
       powers: [],
@@ -346,6 +363,24 @@ export function applyCommand(
       people: [],
     });
     return finish(state, meta, actor.id, command.type, created.id, null, created);
+  }
+  if (command.type === "skill.add") {
+    // A skill is words another member wrote for an AI to follow, so it reaches a person's AI only
+    // when that person chooses it. Someone who cannot open it is told what they would be told
+    // about a skill that does not exist.
+    const skill = state.memberApps.find(
+      (item) => item.id === command.id && !item.deletedAt && isSkill(item),
+    );
+    if (!skill || !access.includes(`app.${command.id}.open`))
+      fail(404, "There is no skill with that ID.");
+    if (command.add && skill.live === null && !editsApp(state, actor, skill.id))
+      fail(409, "This skill is offline, so there is nothing for your AI to read yet.");
+    const before = [...(actor.skills ?? [])];
+    const after = command.add
+      ? [...new Set([...before, skill.id])].sort()
+      : before.filter((item) => item !== skill.id);
+    actor.skills = after;
+    return finish(state, meta, actor.id, command.type, skill.id, before, after);
   }
   if (
     command.type === "memberapp.publish" ||
@@ -655,11 +690,23 @@ export function memberView(
   // Someone who assigns positions and teams has to see who there is to assign.
   const directory =
     permissions.includes("members.read") || manage || permissions.includes("projects.manage");
+  const semester = semesterOf(options.today ?? new Date());
+  // A person's role: what Slice assigned them this semester, where it has; what they wrote
+  // otherwise.
+  const roleNow = (m: Member) => assignedRole(m.positions, semester) || m.title;
   const describe = (id: string): AppView => {
     const settings = settingsFor(state, id);
     const canManage = managesApp(state, me, id);
     const canEdit = editsApp(state, me, id);
     const canOpen = permissions.includes(`app.${id}.open`);
+    // Who owns it, and only to someone who can already see the member directory or is on this
+    // app. Anyone else is told to ask a Slice admin.
+    const owners: AppOwner[] =
+      directory || canOpen || canManage
+        ? state.members
+            .filter((m) => m.status === "active" && settings.managers.includes(m.id))
+            .map((m) => ({ id: m.id, name: m.name || "Member", title: roleNow(m) }))
+        : [];
     return {
       id,
       canOpen,
@@ -667,18 +714,11 @@ export function memberView(
       canEdit,
       role: roleOn(state, me, id),
       visibility: settings.visibility,
-      // Names only, and only to someone who can already see the member directory or is on this
-      // app. Anyone else is told to ask a Slice admin.
-      managers:
-        directory || canOpen || canManage
-          ? state.members
-              .filter((m) => m.status === "active" && settings.managers.includes(m.id))
-              .map((m) => m.name || "Member")
-          : [],
+      managers: owners.map((owner) => owner.name),
+      owners,
       ...(canManage ? { settings } : {}),
     };
   };
-  const semester = semesterOf(options.today ?? new Date());
   const appViews: AppView[] = apps.map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {
@@ -686,7 +726,14 @@ export function memberView(
     if (!view.canOpen && !view.canEdit) continue;
     appViews.push({
       ...view,
+      // The owner who started it is marked, so its card can say who built it.
+      owners: view.owners.map((owner) =>
+        owner.id === made.createdBy ? { ...owner, made: true as const } : owner,
+      ),
       member: {
+        ...(isSkill(made)
+          ? { kind: "skill" as const, added: (me.skills ?? []).includes(made.id) }
+          : {}),
         name: made.name,
         description: made.description,
         live: made.live !== null,
@@ -728,8 +775,7 @@ export function memberView(
             .map((m) => ({
               id: m.id,
               name: m.name || "Member",
-              // What Slice assigned them this semester, where it has; what they wrote otherwise.
-              title: assignedRole(m.positions, semester) || m.title,
+              title: roleNow(m),
               levelName: state.levels.find((l) => l.id === m.levelId)?.name ?? "",
             })),
     levels: manage || permissions.includes("levels.manage") ? state.levels : [],
@@ -740,9 +786,13 @@ export function memberView(
     ...(options.appHost && me.status === "active"
       ? {
           making: {
-            used: memberApps(state).filter((made) => made.createdBy === me.id).length,
+            used: appsOnly(state).filter((made) => made.createdBy === me.id).length,
             most: me.owner ? null : APP_LIMIT,
             saves: options.appServer === true,
+            skills: {
+              used: memberSkills(state).filter((made) => made.createdBy === me.id).length,
+              most: me.owner ? null : SKILL_LIMIT,
+            },
           },
         }
       : {}),

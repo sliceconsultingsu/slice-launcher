@@ -2,6 +2,8 @@
 
 **A new app on Slice is a member app.** You make it with your own AI, it gets its own address under `sliceos.app`, and it never enters this repository. The maintainer decided this on November 24, 2026. Before then, every app was a folder in this repository, added by pull request.
 
+**Not everything worth sharing is an app.** If what you want is for an AI to do a kind of work well, such as building a deck the way Slice does, make a [skill](skills.md): instructions and material an AI reads, made the same way, from the same plus button.
+
 This page says which kind of app to make and where the work happens. [Member apps](member-apps.md) describes how they work and what keeps them safe.
 
 ## The two kinds

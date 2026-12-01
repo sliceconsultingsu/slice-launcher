@@ -23,6 +23,7 @@ const told = (id: string, extra: Partial<AppView> = {}): AppView => ({
   role: "viewer",
   visibility: "private",
   managers: [],
+  owners: [],
   ...extra,
 });
 const made = (id: string, name: string, extra: Partial<AppView> = {}): AppView =>
@@ -214,8 +215,8 @@ describe("this semester on the overview", () => {
     expect(html).toContain('<h2 id="overview-semester">Fall 2026 at Slice</h2>');
     expect(html).toContain("<dt>Position</dt><dd>DEI Chair, Executive Council</dd>");
     expect(html).toContain("<h3>Northwind Bakery</h3>");
-    expect(html).toContain("<span>Pat Lee</span>");
-    expect(html).toContain("<span>Riley Example (you)</span>");
+    expect(html).toContain('<span><a href="/people/pm">Pat Lee</a></span>');
+    expect(html).toContain('<span><a href="/people/me">Riley Example</a> (you)</span>');
     // Last semester's project is history, and is counted.
     expect(html).not.toContain("<h3>Contoso Clinic</h3>");
     expect(overviewStats(assigned())).toContainEqual({

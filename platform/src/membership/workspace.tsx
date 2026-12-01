@@ -6,6 +6,7 @@ import type { Audit, Command, OwnAction, View } from "./contracts";
 import { AddMember, LevelEditor, MemberEditor, ProfileEditor } from "./editors";
 import { organizationRole } from "./access-summary";
 import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
+import { profileUrl } from "../people/owners";
 import { HistoryAtSlice, Roster } from "./roster";
 import { assignedRole } from "./semester";
 
@@ -369,9 +370,10 @@ export function MembershipWorkspace() {
                         {details}
                       </button>
                     ) : (
-                      <div className="member-row" key={member.id}>
+                      // Someone who only reads the directory opens a person's profile from it.
+                      <a className="member-row" key={member.id} href={profileUrl(member.id)}>
                         {details}
-                      </div>
+                      </a>
                     );
                   })}
                 </section>
