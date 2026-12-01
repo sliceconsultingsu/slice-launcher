@@ -84,6 +84,11 @@ const actions = {
   onType: () => {},
   onSave: () => {},
   onUndo: () => {},
+  onNewFile: () => {},
+  onPick: () => {},
+  onRemove: () => {},
+  onKeep: () => {},
+  onStart: () => {},
   onLive: () => {},
   onRefresh: () => {},
   onReloadFrame: () => {},
@@ -210,7 +215,7 @@ describe("an app's workspace", () => {
   it("offers saving only once something has changed, and says what saving does", () => {
     const before = shown({ latest: 3, liveVersion: 3 }, coding);
     expect(before).toContain('type="submit" disabled="">Save as preview');
-    expect(before).toContain("Change the text, then save.");
+    expect(before).toContain("Change the text, start a new file or add files, then save.");
     expect(before).not.toMatch(LIVE_BUTTON);
     const after = shown(
       { latest: 3, liveVersion: 3 },
@@ -309,6 +314,43 @@ describe("an app's workspace", () => {
   });
 });
 
+describe("changing an app's files by hand", () => {
+  it("offers a new file, files and a folder from the computer, and removing the open file", () => {
+    const html = shown({ latest: 3, liveVersion: 3 }, { ...coding, open: "app.js" });
+    expect(html).toContain(">New file</button>");
+    expect(html).toContain("Add files<input");
+    expect(html).toContain("Add a folder<input");
+    expect(html).toContain(">Remove app.js</button>");
+  });
+
+  it("lists a file to be removed apart, with a way to keep it, and counts it as unsaved", () => {
+    const html = shown(
+      { latest: 3, liveVersion: 3 },
+      { ...coding, pending: { added: {}, removed: ["app.js"] } },
+    );
+    expect(html).toContain("app.js will be removed when you save.");
+    expect(html).toContain(">Keep it</button>");
+    expect(html).not.toContain("app.js: what happens when you click or type</option>");
+    expect(html).toContain("1 file changed and not saved.");
+    expect(html).toContain('type="submit">Save as preview');
+  });
+
+  it("says a picture added by hand is kept until the save, and how to replace one", () => {
+    const added = shown(
+      { latest: 3, liveVersion: 3 },
+      {
+        ...coding,
+        open: "img/new.png",
+        pending: { added: { "img/new.png": { base64: "iVBORw0KGgo=", size: 2048 } }, removed: [] },
+      },
+    );
+    expect(added).toContain("<strong>img/new.png</strong> is not text (2 KB)");
+    expect(added).toContain("It is added when you save.");
+    const published = shown({ latest: 3, liveVersion: 3 }, { ...coding, open: "img/logo.png" });
+    expect(published).toContain("Add a file with the same name to replace it.");
+  });
+});
+
 describe("the workspace of an app nobody has built yet", () => {
   const blank = (props: Props = {}) =>
     page(
@@ -333,7 +375,7 @@ describe("the workspace of an app nobody has built yet", () => {
     const html = blank();
     expect(html).toContain("<h1>Untitled Project 1</h1>");
     expect(html).toContain(">Draft</span>");
-    expect(html).toContain("Empty. Waiting for your AI to publish a first preview.");
+    expect(html).toContain("Empty. Build it with your AI, or by hand under Code.");
     expect(html).toContain('<svg class="build-grid" aria-hidden="true">');
     expect(html).toContain('<h2 id="build-blank-title">Nothing here yet</h2>');
     expect(html).toContain("Paste this into your AI. What it builds appears here on its own.");
@@ -355,11 +397,45 @@ describe("the workspace of an app nobody has built yet", () => {
     expect(html).toContain('<a href="/connect-ai">Connect your AI</a>');
   });
 
-  it("has a code panel that says there is nothing in it yet", () => {
+  it("offers building it by hand beside the message for an AI", () => {
+    const html = blank();
+    expect(html).toContain("<h3>Build it with your AI</h3>");
+    expect(html).toContain("<h3>Or build it by hand</h3>");
+    expect(html).toContain(">Start with a first screen</button>");
+    expect(html).toContain("Add files<input");
+    // A whole folder can be chosen, with the places of its files inside it.
+    expect(html).toMatch(/Add a folder<input[^>]*webkitdirectory/);
+  });
+
+  it("has a code panel that is empty and ready to be written in", () => {
     const html = blank({ codeOpen: true });
     expect(html).toContain("There is no code yet.");
-    expect(html).toContain('<p class="field-note">No version yet</p>');
+    expect(html).toContain('<p class="field-note">Nothing published yet</p>');
     expect(html).not.toContain('id="build-editor"');
+    expect(html).toContain(">New file</button>");
+    // Nothing to save until something is written or added.
+    expect(html).toContain('type="submit" disabled="">Save as preview');
+  });
+
+  it("shows a first screen started by hand in the editor, ready to save as the first version", () => {
+    const html = blank({
+      codeOpen: true,
+      open: "index.html",
+      pending: {
+        added: {
+          "index.html": { text: "<h1>Kickoff</h1>", size: 16 },
+          "img/logo.png": { base64: "iVBORw0KGgo=", size: 8 },
+        },
+        removed: [],
+      },
+    });
+    expect(html).toContain("index.html: the first screen (new, not saved)</option>");
+    expect(html).toContain("img/logo.png: a picture (new, not saved)</option>");
+    expect(html).toContain("&lt;h1&gt;Kickoff&lt;/h1&gt;</textarea>");
+    expect(html).toContain('type="submit">Save as preview');
+    expect(html).toContain("2 files changed and not saved.");
+    // The first screen is never offered for removal.
+    expect(html).not.toContain(">Remove index.html</button>");
   });
 
   it("carries what its maker said on the old Build page, for an app started there", () => {

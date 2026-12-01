@@ -824,6 +824,19 @@ describe("saving a change by hand", () => {
       expect(await text(files, second.store, "__server/worker.js")).toBe(next);
     });
 
+    it("keeps server code through files added by hand, and will not remove it here", async () => {
+      const { apps, repository } = await published();
+      expect(
+        await apps.edit(who("ana"), "notes", {
+          base: 1,
+          add: [{ path: "about.html", text: "<p>about</p>" }],
+        }),
+      ).toMatchObject({ version: 2, files: 2, server: true });
+      expect((await repository.version("notes", 2))!.server).not.toBeNull();
+      await expect(
+        apps.edit(who("ana"), "notes", { base: 2, remove: ["worker.js"] }),
+      ).rejects.toThrow("Server code is not removed here");
+    });
     it("carries the code over unchanged when only a screen was changed", async () => {
       const { apps, repository } = await published();
       await apps.edit(who("ana"), "notes", change(1, { "index.html": "<p>new</p>" }));
@@ -1686,5 +1699,211 @@ describe("an app's own icon", () => {
       apps.publish(who("ana"), "notes", withIcon(icon.replace("0 0 64 64", "0 0 64 40"))),
     ).rejects.toThrow("square");
     expect((await repository.load()).memberApps.find((app) => app.id === "notes")!.latest).toBe(0);
+  });
+});
+
+describe("building an app by hand", () => {
+  const dot = "iVBORw0KGgo=";
+  const said = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      return "saved";
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const text = async (files: ReturnType<typeof memoryFiles>, store: string, path: string) =>
+    new TextDecoder().decode((await files.get("notes", store, path))!.body);
+
+  it("starts an app that has nothing published, as a preview named as it was created", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    expect(
+      await apps.edit(who("ana"), "notes", {
+        base: 0,
+        add: [
+          { path: "index.html", text: page },
+          { path: "img/dot.png", base64: dot },
+        ],
+      }),
+    ).toMatchObject({ id: "notes", version: 1, live: false, preview: true, files: 2 });
+    const app = (await repository.load()).memberApps[0];
+    expect(app).toMatchObject({ live: null, preview: 1, latest: 1, name: "Team notes" });
+    const first = (await repository.version("notes", 1))!;
+    expect(first).toMatchObject({
+      publishedBy: "ana-member",
+      name: "Team notes",
+      description: "Notes the team shares.",
+      guide: "# Team notes\n\nNotes the team shares.",
+      powers: [],
+      server: null,
+      edit: { base: 0, paths: ["img/dot.png", "index.html"] },
+    });
+    expect(first.files.map((file) => [file.path, file.type])).toEqual([
+      ["index.html", "text/html; charset=utf-8"],
+      ["img/dot.png", "image/png"],
+    ]);
+    expect(await text(files, first.store, "index.html")).toBe(page);
+    // The workspace then reads it like any other version.
+    expect(await apps.files(who("ana"), "notes")).toMatchObject({
+      version: 1,
+      byHand: true,
+      changedByHand: ["img/dot.png", "index.html"],
+    });
+  });
+
+  it("needs a first screen to start, and the right place to start from", async () => {
+    const { apps } = await setup();
+    await apps.create(who("ana"), notes);
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", { base: 0, add: [{ path: "app.js", text: "1" }] }),
+      ),
+    ).toContain("An app needs an index.html");
+    // Nothing is published, so there is no version 1 to have started from.
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", { base: 1, add: [{ path: "index.html", text: page }] }),
+      ),
+    ).toContain("Nothing has been published yet");
+    expect(await said(() => apps.edit(who("ana"), "notes", { base: 0 }))).toContain(
+      "Send the version you started from",
+    );
+    // Someone who does not work on the app cannot start it.
+    expect(
+      await said(() =>
+        apps.edit(who("max"), "notes", { base: 0, add: [{ path: "index.html", text: page }] }),
+      ),
+    ).toContain("Only this app's owners and editors");
+    await apps.edit(who("ana"), "notes", { base: 0, add: [{ path: "index.html", text: page }] });
+    // Once it exists, a second start from nothing is a change to something that moved on.
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", { base: 0, add: [{ path: "index.html", text: "x" }] }),
+      ),
+    ).toContain("it now shows version 1");
+  });
+
+  it("adds new files, replaces one already there, and removes one, in a single preview", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(
+      who("ana"),
+      "notes",
+      bundle({
+        files: [
+          { path: "index.html", text: page },
+          { path: "app.js", text: "1" },
+          { path: "old.css", text: "p{}" },
+        ],
+      }),
+    );
+    await apps.edit(who("ana"), "notes", {
+      base: 1,
+      changes: [{ path: "index.html", text: "<p>new</p>" }],
+      add: [
+        { path: "css/site.css", text: "body{}" },
+        { path: "app.js", text: "2" },
+        { path: "img/dot.png", base64: dot },
+      ],
+      remove: ["old.css"],
+    });
+    const second = (await repository.version("notes", 2))!;
+    expect(second.files.map((file) => file.path)).toEqual([
+      "index.html",
+      "app.js",
+      "css/site.css",
+      "img/dot.png",
+    ]);
+    expect(second.edit).toEqual({
+      base: 1,
+      paths: ["app.js", "css/site.css", "img/dot.png", "index.html"],
+      removed: ["old.css"],
+    });
+    expect(await text(files, second.store, "app.js")).toBe("2");
+    expect(await text(files, second.store, "index.html")).toBe("<p>new</p>");
+    expect(await files.get("notes", second.store, "old.css")).toBeNull();
+    // What is live is untouched.
+    expect((await repository.load()).memberApps[0]).toMatchObject({ live: 1, preview: 2 });
+    // A file removed by hand and then added back is no longer a removal.
+    await apps.edit(who("ana"), "notes", { base: 2, add: [{ path: "old.css", text: "p{}" }] });
+    expect((await repository.version("notes", 3))!.edit).toEqual({
+      base: 2,
+      paths: ["app.js", "css/site.css", "img/dot.png", "index.html", "old.css"],
+    });
+  });
+
+  it("tells a member's AI what was added and removed by hand before it publishes over it", async () => {
+    const { apps } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", bundle());
+    await apps.edit(who("ana"), "notes", {
+      base: 1,
+      add: [{ path: "extra.css", text: "p{}" }],
+      remove: ["app.js"],
+    });
+    const refused = await said(() => apps.publish(who("ana"), "notes", bundle()));
+    expect(refused).toContain("changed by hand on Slice (extra.css, app.js (removed))");
+    expect(refused).toContain('"replaces": 2');
+  });
+
+  it("refuses what an app cannot hold, and what is not there to remove", async () => {
+    const { apps } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", bundle());
+    const add = (file: object, extra: object = {}) =>
+      said(() => apps.edit(who("ana"), "notes", { base: 1, add: [file], ...extra }));
+    expect(await add({ path: "../up.html", text: "x" })).toContain("not a usable file path");
+    expect(await add({ path: "api/data.json", text: "{}" })).toContain(
+      "kept for an app's server code",
+    );
+    expect(await add({ path: "run.exe", base64: dot })).toContain(
+      "not a file type an app can publish",
+    );
+    expect(await add({ path: "pic.png", text: "x" })).toContain("must be sent as base64");
+    expect(await add({ path: "worker.js", text: "export default {}" })).toContain(
+      "Server code (worker.js) is not added here",
+    );
+    expect(await add({ path: "App.js", text: "2" })).toContain('already here as "app.js"');
+    expect(await add({ path: "big.txt", text: "y".repeat(513 * 1024) })).toContain(
+      "larger than 512 KB",
+    );
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", {
+          base: 1,
+          add: [
+            { path: "a.css", text: "1" },
+            { path: "a.css", text: "2" },
+          ],
+        }),
+      ),
+    ).toContain("listed twice");
+    const remove = (path: string, extra: object = {}) =>
+      said(() => apps.edit(who("ana"), "notes", { base: 1, remove: [path], ...extra }));
+    expect(await remove("gone.css")).toContain("is not a file in this version");
+    expect(await remove("index.html")).toContain("An app needs an index.html");
+    expect(await remove("app.js", { changes: [{ path: "app.js", text: "2" }] })).toContain(
+      "both changed and removed",
+    );
+    // One file cannot be added and also changed or removed in the same save.
+    expect(
+      await add({ path: "app.js", text: "2" }, { changes: [{ path: "app.js", text: "3" }] }),
+    ).toContain("listed twice");
+    expect(await add({ path: "app.js", text: "2" }, { remove: ["app.js"] })).toContain(
+      "listed twice",
+    );
+    // An app holds so many files and no more.
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", {
+          base: 1,
+          add: Array.from({ length: 49 }, (_, at) => ({ path: `p/${at}.txt`, text: "x" })),
+        }),
+      ),
+    ).toContain("An app can have up to 50 files");
+    // Adding a file exactly as it already is changes nothing.
+    expect(await add({ path: "app.js", text: "1" })).toContain("Nothing has changed");
+    expect((await apps.files(who("ana"), "notes")).version).toBe(1);
   });
 });
