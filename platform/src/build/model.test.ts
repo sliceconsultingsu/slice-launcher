@@ -71,7 +71,7 @@ describe("where an app stands", () => {
       name: "notes app",
       purpose: "What notes is for.",
       stage: "draft",
-      line: "Empty. Waiting for your AI to publish a first preview.",
+      line: "Empty. Build it with your AI, or by hand under Code.",
       address: "https://notes.slice.example",
       preview: null,
       shown: null,

@@ -53,6 +53,10 @@ const actions = {
   onAddFiles: noop,
   onCancelAdd: noop,
   onRemove: noop,
+  onWrite: noop,
+  onWriting: noop,
+  onSaveWriting: noop,
+  onCancelWriting: noop,
   reload: noop,
 };
 const show = (load: SkillLoad, props: Record<string, unknown> = {}) =>
@@ -240,8 +244,14 @@ describe("a skill's page", () => {
   it("lets the owner of an empty skill start it from files on their computer", () => {
     const empty = { ...owner, version: 0, liveVersion: null, files: [], instructions: "" };
     const blank = show(loaded(empty));
-    expect(blank).toContain("Or add its files from your computer, starting with SKILL.md.");
+    expect(blank).toContain("<h3>Build it with your AI</h3>");
+    expect(blank).toContain("<h3>Or build it by hand</h3>");
+    expect(blank).toContain("bring its files from your computer, starting with SKILL.md");
+    expect(blank).toContain(">Write the instructions</button>");
     expect(blank).toMatch(/<input[^>]+type="file"/);
+    // Someone who may only read an empty skill is offered neither.
+    const reading = show(loaded({ ...empty, role: "viewer", canManage: false }));
+    expect(reading).not.toContain("Or build it by hand");
     const item = { size: 300, folder: "media" as const, replaces: false, problem: null };
     const without = show(loaded(empty), {
       adding: [{ ...item, name: "title.png", path: "media/title.png" }],
@@ -259,6 +269,44 @@ describe("a skill's page", () => {
     // The instructions are not in a group, so there is no group to choose for them.
     expect(withIt.match(/<select/g)).toHaveLength(1);
     expect(withIt).not.toContain("Nothing here yet");
+  });
+
+  it("lets the owner of an empty skill write its instructions on the page", () => {
+    const empty = { ...owner, version: 0, liveVersion: null, files: [], instructions: "" };
+    const text = "---\nname: Slice slides\ndescription: Build a deck.\n---\n\n# Slice slides\n";
+    const html = show(loaded(empty), { writing: { name: "SKILL.md", text } });
+    expect(html).toContain('<h2 id="skill-file-title">Write the instructions</h2>');
+    expect(html).toContain("name: Slice slides");
+    expect(html).toContain('type="submit">Save as preview</button>');
+    expect(html).toContain("Saving makes the skill&#x27;s first version");
+    // The instructions have one name and no group to choose.
+    expect(html).not.toContain("<span>Name</span>");
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain("Nothing here yet");
+    // Nothing written is nothing to save.
+    expect(show(loaded(empty), { writing: { name: "SKILL.md", text: "  " } })).toMatch(
+      /<button[^>]+disabled=""[^>]*>Save as preview<\/button>/,
+    );
+  });
+
+  it("lets someone who runs a skill start a new text file in it by hand", () => {
+    const html = show(loaded(owner));
+    expect(html).toContain(">New file</button>");
+    expect(show(loaded())).not.toContain(">New file</button>");
+    const unnamed = show(loaded(owner), { writing: { name: "", text: "" } });
+    expect(unnamed).toContain('<h2 id="skill-file-title">New file</h2>');
+    expect(unnamed).toContain("End the name in .md, .txt, .csv or .json.");
+    expect(unnamed).toMatch(/<button[^>]+disabled=""[^>]*>Save as preview<\/button>/);
+    const named = show(loaded(owner), { writing: { name: "check list.md", text: "- one" } });
+    expect(named).toContain("Saved as <code>references/check-list.md</code>.");
+    expect(named).toContain('type="submit">Save as preview</button>');
+    const moved = show(loaded(owner), {
+      writing: { name: "check list.md", text: "- one", folder: "examples" },
+    });
+    expect(moved).toContain("Saved as <code>examples/check-list.md</code>.");
+    const wrong = show(loaded(owner), { writing: { name: "deck.exe", text: "x" } });
+    expect(wrong).toContain("It cannot be added: A skill cannot hold this kind of file.");
+    expect(wrong).toMatch(/<button[^>]+disabled=""[^>]*>Save as preview<\/button>/);
   });
 
   it("says what is wrong when there is nothing to show", () => {
