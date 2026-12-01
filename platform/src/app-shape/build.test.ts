@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import { buildApp, isShaped } from "./build";
+import { ShapeError } from "./rules";
+import { starter } from "./starter";
+
+const most = { files: 50, fileBytes: 512 * 1024, bundleBytes: 1024 * 1024 };
+const files = () => starter("Kickoff checklist", "What to do before a project starts.");
+const text = (built: { path: string; body: Uint8Array }[], path: string) => {
+  const file = built.find((item) => item.path === path);
+  return file ? new TextDecoder().decode(file.body) : null;
+};
+/** The starter with one file added, replaced (same path) or, with null, taken out. */
+const withFile = (path: string, value: string | null | { base64: string }) => [
+  ...files().filter((file) => file.path !== path),
+  ...(value === null
+    ? []
+    : [typeof value === "string" ? { path, text: value } : { path, ...value }]),
+];
+const said = (sent: Parameters<typeof buildApp>[0], limits = most) => {
+  try {
+    buildApp(sent, limits);
+    return "built";
+  } catch (error) {
+    expect(error).toBeInstanceOf(ShapeError);
+    return (error as Error).message;
+  }
+};
+
+describe("building an app in the shape", () => {
+  it("builds the starter: its screens, the page and the entry, with the source kept as written", () => {
+    const app = buildApp(files(), most);
+    expect(app).toMatchObject({
+      name: "Kickoff checklist",
+      description: "What to do before a project starts.",
+      powers: [],
+      guide: "# Kickoff checklist\n\nWhat to do before a project starts.",
+      screens: ["home", "about"],
+    });
+    expect(app.built.map((file) => [file.path, file.type.split(";")[0]])).toEqual([
+      ["screens/home.tsx", "text/javascript"],
+      ["screens/about.tsx", "text/javascript"],
+      ["index.html", "text/html"],
+      ["app.entry.js", "text/javascript"],
+    ]);
+    // A screen is served as JavaScript at its own path; its markup and types are gone.
+    expect(text(app.built, "screens/home.tsx")).toContain('from "react/jsx-runtime"');
+    expect(text(app.built, "screens/home.tsx")).not.toContain("<Page");
+    // What the member wrote is kept byte for byte, about and guide included.
+    expect(app.source.map((file) => file.path)).toEqual(files().map((file) => file.path));
+    expect(text(app.source, "screens/home.tsx")).toBe(files()[2].text);
+    expect(text(app.source, "app.json")).toBe(files()[0].text);
+  });
+
+  it("writes the page itself: where React and the kit are, Slice's look, and the entry", () => {
+    const page = text(buildApp(files(), most).built, "index.html")!;
+    expect(page).toContain("<title>Kickoff checklist</title>");
+    expect(page).toContain(
+      '<script type="importmap">{"imports":{"react":"/__slice/kit/1/react.js","react/jsx-runtime":"/__slice/kit/1/react.js","react-dom/client":"/__slice/kit/1/react.js","@slice/kit":"/__slice/kit/1/kit.js"}}</script>',
+    );
+    expect(page).toContain('<link rel="stylesheet" href="/__slice/kit/1/kit.css" />');
+    expect(page).toContain('<script type="module" src="/app.entry.js"></script>');
+    // Nothing in it comes from another address, and the app's own look is linked only if it has one.
+    expect(page).not.toMatch(/https?:\/\//);
+    expect(page).not.toContain("app.css");
+    const styled = buildApp(withFile("app.css", "h1 { color: teal; }"), most);
+    expect(text(styled.built, "index.html")).toContain('<link rel="stylesheet" href="/app.css" />');
+    expect(text(styled.built, "app.css")).toBe("h1 { color: teal; }");
+  });
+
+  it("hands every screen to the kit by name, the first screen first", () => {
+    expect(text(buildApp(files(), most).built, "app.entry.js")).toBe(
+      'import { start } from "@slice/kit";\nimport * as screen0 from "/screens/home.tsx";\nimport * as screen1 from "/screens/about.tsx";\n\nstart({\n  "home": screen0,\n  "about": screen1,\n});\n',
+    );
+  });
+
+  it("keeps a name with markup in it as text in the page", () => {
+    const named = withFile(
+      "app.json",
+      JSON.stringify({ shape: 1, name: 'Notes <script>"x"</script>', description: "Notes." }),
+    );
+    expect(text(buildApp(named, most).built, "index.html")).toContain(
+      "<title>Notes &lt;script&gt;&quot;x&quot;&lt;/script&gt;</title>",
+    );
+  });
+
+  it("keeps parts, pictures and data files, and builds parts that screens share", () => {
+    const app = buildApp(
+      [
+        ...withFile(
+          "screens/home.tsx",
+          'import { Page } from "@slice/kit";\nimport { total } from "../parts/sum.ts";\nexport default function Home() {\n  return <Page title={String(total([1, 2]))} />;\n}\n',
+        ),
+        {
+          path: "parts/sum.ts",
+          text: "export const total = (all: number[]) => all.reduce((a, b) => a + b, 0);",
+        },
+        { path: "media/dot.png", base64: "iVBORw0KGgo=" },
+        { path: "data/list.json", text: "[1, 2]" },
+      ],
+      most,
+    );
+    expect(text(app.built, "parts/sum.ts")).toBe(
+      "export const total = (all) => all.reduce((a, b) => a + b, 0);",
+    );
+    expect(app.built.find((file) => file.path === "media/dot.png")?.type).toBe("image/png");
+    expect(app.built.find((file) => file.path === "data/list.json")?.type).toContain("json");
+  });
+
+  it("knows an app is in the shape by its app.json", () => {
+    expect(isShaped(files())).toBe(true);
+    expect(isShaped([{ path: "index.html" }])).toBe(false);
+  });
+});
+
+describe("refusing an app that is not in the shape, in words that say what to do", () => {
+  it("needs an about, a guide and a first screen", () => {
+    expect(said(withFile("app.json", null))).toContain("An app in the shape has an app.json");
+    expect(said(withFile("guide.md", null))).toContain("has a guide.md");
+    expect(said(withFile("guide.md", "  \n"))).toContain("has a guide.md");
+    expect(said(withFile("screens/home.tsx", null))).toBe(
+      "An app needs a first screen: screens/home.tsx.",
+    );
+  });
+
+  it("reads app.json strictly", () => {
+    expect(said(withFile("app.json", "{ not json"))).toBe("app.json is not valid JSON.");
+    expect(
+      said(withFile("app.json", JSON.stringify({ shape: 2, name: "A", description: "B" }))),
+    ).toContain('app.json, "shape"');
+    expect(
+      said(withFile("app.json", JSON.stringify({ shape: 1, name: "", description: "B" }))),
+    ).toContain('app.json, "name"');
+    expect(
+      said(
+        withFile("app.json", JSON.stringify({ shape: 1, name: "A", description: "B", extra: 1 })),
+      ),
+    ).toContain("app.json");
+  });
+
+  it("refuses what Slice OS writes itself, and what comes later", () => {
+    expect(said(withFile("index.html", "<p>mine</p>"))).toContain(
+      "is written by Slice OS for every app",
+    );
+    expect(said(withFile("app.entry.js", "x"))).toContain("is written by Slice OS");
+    // Nothing can be sent to the launcher's own part of an app's address at all.
+    expect(said(withFile("__slice/kit/1/react.js", "x"))).toContain("is not a usable file path");
+    expect(said(withFile("server.ts", "export default {}"))).toContain(
+      "cannot save data on Slice OS yet",
+    );
+    expect(said(withFile("worker.js", "export default {}"))).toContain(
+      "cannot save data on Slice OS yet",
+    );
+    expect(said(withFile("api/data.json", "{}"))).toContain("kept for an app's server code");
+  });
+
+  it("refuses files an app cannot have, and screens that are not where screens go", () => {
+    expect(said(withFile("notes.docx", { base64: "eA==" }))).toContain(
+      "is not a file an app in the shape can have",
+    );
+    expect(said(withFile("page.html", "<p>x</p>"))).toContain(
+      "is not a file an app in the shape can have",
+    );
+    expect(said(withFile("css/site.css", "p{}"))).toContain(
+      "one stylesheet of its own, named app.css",
+    );
+    expect(said(withFile("screens/Tasks.tsx", "export default () => null;"))).toContain(
+      '"screens/Tasks.tsx" is not a screen',
+    );
+    expect(said(withFile("screens/team/list.tsx", "export default () => null;"))).toContain(
+      "is not a screen",
+    );
+    expect(said(withFile("media/dot.png", "not base64 text"))).toContain("must be sent as base64");
+    expect(said(withFile("../up.tsx", "x"))).toContain("is not a usable file path");
+    expect(said([...files(), { path: "APP.json", text: "{}" }])).toContain("is listed twice");
+  });
+
+  it("passes on a mistake in the code and an import it cannot follow, with file and line", () => {
+    expect(
+      said(withFile("screens/about.tsx", "export default function A() {\n  return <div>;\n}")),
+    ).toBe("screens/about.tsx, line 2: Unexpected token.");
+    expect(
+      said(
+        withFile("screens/about.tsx", 'import dayjs from "dayjs";\nexport default () => dayjs();'),
+      ),
+    ).toContain('screens/about.tsx, line 1: "dayjs" cannot be imported');
+    expect(
+      said([
+        ...withFile(
+          "screens/about.tsx",
+          'import list from "../data/list.json";\nexport default () => list;',
+        ),
+        { path: "data/list.json", text: "[]" },
+      ]),
+    ).toContain('"data/list.json" is not code, so it cannot be imported');
+  });
+
+  it("holds the source to the limits it is given", () => {
+    const tight = { files: 4, fileBytes: 100, bundleBytes: 1000 };
+    expect(said([...files(), { path: "parts/a.ts", text: "export {};" }], tight)).toBe(
+      "An app can have up to 4 files.",
+    );
+    expect(said(files(), tight)).toMatch(/is larger than/);
+    expect(said(files(), { files: 50, fileBytes: 512 * 1024, bundleBytes: 500 })).toMatch(
+      /add up to more than/,
+    );
+  });
+});

@@ -91,6 +91,36 @@ Each member app opens at `/build/<id>`, for everyone who can open it, and that p
 
 **What the launcher adds to a page.** One thing: at the end of each page a person opens at the app's address, a script tag for `/__slice/seen.js`, which is the launcher's own. It tells the launcher every 30 seconds that the page is in use, so the person can see their own time in apps on their account ([App use](membership.md#app-use)). It shows nothing, reads nothing from the page and sends no content, and a page loaded by the app's own code is served exactly as published.
 
+## The app shape
+
+A new app is written as source in one shape, and Slice OS builds it ([design](superpowers/specs/2026-12-01-app-shape-design.md), approved December 1, 2026). Stage 1 of four is built: a member's AI, or a person in the code panel, can publish an app in the shape, and it is built and served. An app from before the shape is untouched until someone moves it.
+
+**The parts.** An app says it is in the shape with an `app.json` at the top.
+
+| Part    | Where                          | What it is                                                                                   |
+| ------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
+| About   | `app.json`, `guide.md`         | `{ "shape": 1, "name", "description", "powers"? }`, and how to use the app                   |
+| Screens | `screens/*.tsx`                | One file per screen. `screens/home.tsx` is the first screen; `screens/tasks.tsx` is `/tasks` |
+| Parts   | any other `.ts` or `.tsx` file | Pieces the screens share, in another folder such as `parts/`                                 |
+| Look    | `app.css`                      | The app's own styles, loaded after Slice's look. Optional                                    |
+| Media   | pictures and fonts, `.json`    | Served as they are. The app's icon is `icon.svg` at the top, as for any app                  |
+
+**What Slice OS supplies.** An app does not contain, and cannot send, its `index.html` or its entry (`app.entry.js`): Slice OS writes both. Its screens import React and `@slice/kit` and nothing else. The kit (`platform/src/app-shape/kit/`) is Slice's look as components (`Page`, `Section`, `Button`, `Field`, `Notice`, `Badge`, `Rows` and `Row`, `Link`) and four hooks and helpers: `useMe()` for who is signed in, `useStored()` for something kept in this browser only, and `useScreen()` and `go()` for moving between screens.
+
+**The build.** When a version is published or saved by hand, Slice OS removes the type annotations from each file of code, turns its markup into plain JavaScript, and reads the result's imports. An import of anything but the app's own files (by their whole name, ending included), `react` and `@slice/kit` is refused with the file and the line; so is a mistake in the code. Types are removed, not checked. A build either works or saves nothing. It runs inside Slice OS, in `platform/src/app-shape/`; there is no build service.
+
+**What is kept and served.** A version keeps two things: what was built, which is what people are served, and the source, under a key the launcher never serves, which is what the code panel and `slice_app_files` show and what a save by hand changes. The built files are each file of code at its own path, served as JavaScript, plus the page and the entry.
+
+**Screens have real addresses.** For an app in the shape, opening `/tasks` answers the app's page, which shows `screens/tasks.tsx`, both at the app's own address and in the frame under the app's bar, where a reload has to find the screen the person was on. An address that is not a screen answers 404, and a file's address still serves the file.
+
+**React and the kit** are three files (`react.js`, `kit.js`, `kit.css`) built by `pnpm kit:build` into `platform/public/slice-kit/1/` and committed; `pnpm lint` fails if they are stale. The launcher answers them at every app's own address under `/__slice/kit/1/`, to someone who may open that app, so an app still loads nothing from anywhere else and the browser rules are unchanged. One file holds all of React, so an app and the kit can never have two copies.
+
+**Moving an app to the shape.** One save by hand that removes its old files and adds its source, or one publish of its source by its owner's AI. It is saved as a preview, so what people have stays until it is made live.
+
+**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3); an app in the shape cannot save data on Slice OS or offer tools to an AI (stage 4; server code has been on since December 1, 2026, so nothing else is in its way). Until then an app that needs either is built the older way.
+
+Pictures: [the starter, built and running](images/app-shape/README.md).
+
 ## A built-in app that has moved
 
 An app that was built into Slice OS can be rebuilt as a member app, so that it runs as its own Worker with its own database, apart from Slice OS and from every other app. When it has moved, the `MOVED_APPS` setting in `platform/wrangler.jsonc` names it and the app that replaced it, as `old:new` pairs with commas between. From then on Slice OS no longer serves the built-in copy:
@@ -180,6 +210,8 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, Slice OS's session, the member list or another app's data. A page could also imitate a sign-in screen. This is why an app is shown to every member only after a Slice admin's OK, why every version is kept, and why a Slice admin can take any app offline at once.
 
 ## Where things are
+
+For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, and the kit in `kit/`), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
 
 | What                                  | Where                                                                                                              |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

@@ -11,6 +11,8 @@ export default [
       "**/playwright-report/**",
       "**/.e2e/**",
       "**/dist/**",
+      // Built by scripts/build-kit.mjs and kept as built.
+      "**/public/slice-kit/**",
       "**/.vinext/**",
       "**/.next/**",
       "**/worker-configuration.d.ts",
