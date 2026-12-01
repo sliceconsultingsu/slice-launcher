@@ -8,6 +8,7 @@
 import { build } from "esbuild";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const platform = fileURLToPath(new URL("../platform/", import.meta.url));
