@@ -672,12 +672,14 @@ describe("asking", () => {
     expect(told.status).toBe(200);
   });
 
-  it("ties records to every member who is not suspended, and sorts semesters", () => {
+  it("ties records to active and invited members only, and sorts semesters", () => {
     expect(
       currentMembers([
         { id: "a", name: "Ana", status: "active" },
         { id: "b", name: "Max", status: "suspended" },
         { id: "c", name: "Sam", status: "invited" },
+        // Waiting for approval, under a name they typed themselves.
+        { id: "d", name: "Ana", status: "pending" },
       ]),
     ).toEqual([
       { id: "a", name: "Ana" },

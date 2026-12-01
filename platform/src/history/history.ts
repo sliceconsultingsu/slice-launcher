@@ -527,14 +527,17 @@ export function askedAt(path: string, query: URLSearchParams): HistoryAsk {
 }
 
 /**
- * Slice's current members as the records are tied to them, by name: everyone who is not
- * suspended, as on the firm's positions and teams. Most members are named on the roster before
- * they first sign in, and their records are theirs from then.
+ * Slice's current members as the records are tied to them, by name: active members, and people
+ * a Slice admin has invited, who are named on the roster before they first sign in. Someone who
+ * has asked to join and is waiting for approval chose their own name, so no record is tied to
+ * them, and neither is one tied to anyone suspended.
  */
 export const currentMembers = (
   members: readonly { id: string; name: string; status: string }[],
 ): HistoryReader["members"] =>
-  members.filter((member) => member.status !== "suspended").map(({ id, name }) => ({ id, name }));
+  members
+    .filter((member) => member.status === "active" || member.status === "invited")
+    .map(({ id, name }) => ({ id, name }));
 
 /** An answer, or a refusal with its words, ready to be sent as JSON. */
 export interface HistoryAnswer {
