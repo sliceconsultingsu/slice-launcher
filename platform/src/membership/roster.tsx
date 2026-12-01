@@ -62,9 +62,18 @@ function data(event: FormEvent<HTMLFormElement>) {
   return new FormData(event.currentTarget);
 }
 const text = (form: FormData, key: string) => String(form.get(key) ?? "");
-/** A member as a choice in a list: their name, or their email until they have given one. */
-const choice = (member: View["members"][number]) =>
-  member.name || ("email" in member ? member.email : "Member");
+type Listed = View["members"][number];
+/** Nobody has given this person a name yet: they are listed as "Member" until someone does. */
+const unnamed = (member: Listed) => !member.name || member.name === "Member";
+/**
+ * A member as a choice in a list. Someone who is shown emails gets the email beside the name, as
+ * an app's settings do, because many people can be waiting under the same placeholder name.
+ */
+const choice = (member: Listed) =>
+  "email" in member ? `${member.name || "Member"} (${member.email})` : member.name || "Member";
+/** A member in a row: their name, or their email, where it is shown, until they have a name. */
+const shown = (member: Listed) =>
+  unnamed(member) && "email" in member ? member.email : member.name || "Member";
 
 export function Team({ project, me }: { project: ProjectView; me: string }) {
   if (project.team.length === 0) return <p>No team yet.</p>;
@@ -104,11 +113,11 @@ export function Roster({
   const following = nextSemester(semester);
   const people = [...view.members].sort((a, b) => choice(a).localeCompare(choice(b)));
   const offered = earlierClients(view.firm, semester);
-  // Someone who has not given a name yet is listed as they are in the lists to pick from: by
-  // their email for a person who is shown emails, and as "Member" for anyone else.
+  // Someone with no name yet is listed by their email for a person who is shown emails, and as
+  // "Member" for anyone else.
   const named = (memberId: string, name: string) => {
     const member = view.members.find((item) => item.id === memberId);
-    return member ? choice(member) : name;
+    return member ? shown(member) : name;
   };
   return (
     <>

@@ -331,6 +331,7 @@ export function MemberEditor({
           allow: list(form, "allow"),
           deny: list(form, "deny"),
           owner: view.me.owner ? form.has("owner") : member.owner,
+          ...(member.signedIn ? {} : { name: text(form, "name") }),
         });
       }}
     >
@@ -344,6 +345,22 @@ export function MemberEditor({
           Organization role: <strong>{organizationRole(member, effective)}</strong>
         </p>
         {locked && <p className="notice">A Slice admin must make changes to this member.</p>}
+        {!member.signedIn && (
+          <label>
+            Name
+            <input
+              name="name"
+              defaultValue={member.name}
+              required
+              maxLength={80}
+              aria-describedby="member-name-note"
+            />
+            <span className="field-note" id="member-name-note">
+              Shown to other members until this person signs in. After that their name is theirs to
+              change.
+            </span>
+          </label>
+        )}
         <label>
           Status
           <select name="status" defaultValue={member.status}>
