@@ -561,6 +561,46 @@ describe("sign-in account IDs stay on the server", () => {
   });
 });
 
+describe("the name of someone who has not signed in", () => {
+  const save = (id: string, extra: object = {}) => ({
+    type: "member.update",
+    id,
+    status: "invited",
+    levelId: "member",
+    allow: [],
+    deny: [],
+    owner: false,
+    ...extra,
+  });
+
+  it("can be set by whoever manages members, until the person signs in", () => {
+    let s = run(setup(), {
+      type: "member.add",
+      email: person.email,
+      name: "Member",
+      levelId: "member",
+    });
+    const id = s.members.find((m) => m.email === person.email)!.id;
+    s = run(s, save(id, { name: " Pat Lee " }));
+    expect(s.members.find((m) => m.id === id)).toMatchObject({
+      name: "Pat Lee",
+      status: "invited",
+    });
+    // A save that names nobody leaves the name alone, and a blank name is refused.
+    s = run(s, save(id));
+    expect(s.members.find((m) => m.id === id)!.name).toBe("Pat Lee");
+    expect(() => run(s, save(id, { name: " " }))).toThrow();
+    // Once they have signed in the name is theirs: sending the same one changes nothing, and
+    // another one is refused.
+    s = enroll(s, person, { ...meta, id: crypto.randomUUID() }).state;
+    s = run(s, save(id, { status: "active", name: "Pat Lee" }));
+    expect(() => run(s, save(id, { status: "active", name: "Someone Else" }))).toThrow(
+      "theirs to change",
+    );
+    expect(s.members.find((m) => m.id === id)!.name).toBe("Pat Lee");
+  });
+});
+
 describe("positions and project teams", () => {
   const fall = "Fall 2026";
   const today = new Date("2026-11-30T12:00:00Z");

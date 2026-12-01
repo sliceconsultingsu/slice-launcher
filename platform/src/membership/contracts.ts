@@ -494,6 +494,9 @@ export const commandSchema = z.discriminatedUnion("type", [
     allow: permissions,
     deny: permissions,
     owner: z.boolean(),
+    // Only for someone who has not signed in yet: the name they were added under. Left out, the
+    // name stays as it is. Once a person has signed in, their name is theirs to change.
+    name: name.optional(),
   }),
   z.strictObject({ type: z.literal("member.remove"), id }),
   // A position for one person, for each semester named. Assigning the same position again for a
