@@ -799,7 +799,13 @@ export function organizationView(
 export function memberView(
   state: State,
   subject: string,
-  options: { appHost?: string | null; appServer?: boolean; today?: Date } = {},
+  options: {
+    appHost?: string | null;
+    appServer?: boolean;
+    today?: Date;
+    /** Built-in apps that have moved to a member app (src/platform/moved.ts): told to nobody. */
+    moved?: ReadonlyMap<string, string>;
+  } = {},
 ): View {
   const me = subjectMember(state, subject);
   const permissions = effectivePermissions(state, me);
@@ -839,7 +845,9 @@ export function memberView(
       ...(canManage ? { settings } : {}),
     };
   };
-  const appViews: AppView[] = apps.map((app) => describe(app.id));
+  const appViews: AppView[] = apps
+    .filter((app) => !options.moved?.has(app.id))
+    .map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {
     const view = describe(made.id);
