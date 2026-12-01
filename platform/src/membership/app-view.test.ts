@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCommand, emptyState, enroll, memberView } from "./domain";
+import { applyCommand, emptyState, enroll, memberView, setPhoto } from "./domain";
 import type { State } from "./contracts";
 
 // What the browser is told about apps: enough to draw each person's launcher and app page, and
@@ -196,6 +196,52 @@ describe("what each person is told about an app", () => {
       { id: ids.ana, name: "ana Example", title: "", made: true },
       { id: ids.max, name: "max Example", title: "" },
     ]);
+  });
+
+  it("tells a person's picture wherever it tells their name, and nowhere else", () => {
+    const { state: initial, ids } = organization();
+    const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+    const pictured = setPhoto(initial, "max-sub", picture, next())!.state;
+    // Recording the same picture again is not a change.
+    expect(setPhoto(pictured, "max-sub", picture, next())).toBeNull();
+    expect(setPhoto(pictured, "nobody-sub", picture, next())).toBeNull();
+    let state = act(pictured, settings({ managers: [ids.max], people: [] }));
+    state = act(state, {
+      type: "position.assign",
+      memberId: ids.max,
+      semesters: ["Fall 2026"],
+      position: "consultant",
+      office: "",
+    });
+    state = act(state, {
+      type: "project.save",
+      client: "Invented Client",
+      semester: "Fall 2026",
+      team: [
+        { memberId: ids.max, role: "consultant" },
+        { memberId: ids.ana, role: "consultant" },
+      ],
+    });
+    const today = { today: new Date("2026-11-30T12:00:00Z") };
+    // Ana can see the member directory: the owner, the directory and the position all carry it.
+    const ana = memberView(state, "ana-sub", today);
+    expect(ana.apps.find((app) => app.id === "alumni")!.owners).toEqual([
+      { id: ids.max, name: "max Example", title: "Consultant", photo: picture },
+    ]);
+    expect(ana.members.find((m) => m.id === ids.max)).toMatchObject({ photo: picture });
+    expect(ana.firm.positions).toEqual([
+      expect.objectContaining({ memberId: ids.max, photo: picture }),
+    ]);
+    expect(ana.firm.projects[0].team.map((person) => person.photo)).toEqual(
+      ana.firm.projects[0].team.map((person) =>
+        person.memberId === ids.max ? picture : undefined,
+      ),
+    );
+    // Someone with no picture is told without the field, not with an empty one.
+    expect(ana.members.find((m) => m.id === ids.ana)).not.toHaveProperty("photo");
+    expect(memberView(state, "max-sub", today).me.photo).toBe(picture);
+    // Pat is pending and is told nobody's name, so nobody's picture either.
+    expect(JSON.stringify(memberView(state, "pat-sub", today))).not.toContain("googleusercontent");
   });
 
   it("never puts an email address or account ID in what it says about apps", () => {

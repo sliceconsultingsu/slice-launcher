@@ -2,7 +2,8 @@
 // person is and starts a session; membership and permissions are still checked on every request.
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { SignedInIdentity } from "./contracts";
-import { claimsByEmail, migrateLegacyIdentity } from "./domain";
+import { claimsByEmail, migrateLegacyIdentity, setPhoto } from "./domain";
+import { carryPhoto, googlePhoto, PHOTO_COOKIE } from "./photo";
 import { Repository } from "./repository";
 import { cookie, createSession, readCookie, secret } from "./session";
 
@@ -12,6 +13,8 @@ const GOOGLE_ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 /** Subjects for Google identities, kept distinct from the old Cloudflare Access subjects. */
 export const GOOGLE_SUBJECT_PREFIX = "https://accounts.google.com|";
 const STATE_COOKIE = "__Host-slice_oauth";
+/** As long as a session lasts (src/membership/session.ts): 30 days. */
+const PHOTO_SECONDS = 30 * 86400;
 let googleKeys: JWTVerifyGetKey | undefined;
 
 export type GoogleEnv = {
@@ -131,7 +134,7 @@ export async function googleStart(request: Request, env: GoogleEnv): Promise<Res
  * Finishes Google sign-in: checks state, exchanges the code with PKCE, verifies the ID token
  * (signature, issuer, audience, expiry, nonce), requires a verified email, refuses email-based
  * claims on addresses Google does not manage, moves a member off their old Access identity if
- * needed, and starts a session.
+ * needed, keeps the address of the account's picture, and starts a session.
  */
 export async function googleCallback(
   request: Request,
@@ -198,6 +201,12 @@ export async function googleCallback(
     now: new Date().toISOString(),
   });
   if (migration) await repository.commit(state0, migration);
+  const photoCookie = await keepPhoto(
+    repository,
+    migration?.state ?? state0,
+    identity.subject,
+    googlePhoto(claims.picture),
+  );
   record("succeeded", {
     subject: identity.subject,
     emailManaged: identity.emailManaged,
@@ -207,5 +216,41 @@ export async function googleCallback(
   return redirect(decodeNext(nextSegment) ?? "/account", [
     await createSession(env.MEMBERSHIP_DB, identity, request.headers.get("User-Agent") ?? ""),
     cookie(STATE_COOKIE, "", 0),
+    photoCookie,
   ]);
+}
+
+/**
+ * Keeps the address of the picture on the Google account that just signed in, and returns the
+ * cookie to send. A member has it put on their record, so a picture changed at Google shows after
+ * their next sign-in. Someone with no record yet (new, or invited and not yet joined) has it held
+ * in a cookie until they ask to join. Sign-in never fails over a picture: if it cannot be saved,
+ * the person keeps the one they had.
+ */
+async function keepPhoto(
+  repository: Repository,
+  state: Awaited<ReturnType<Repository["load"]>>,
+  subject: string,
+  photo: string | null,
+): Promise<string> {
+  const clear = cookie(PHOTO_COOKIE, "", 0);
+  if (!photo) return clear;
+  if (!state.members.some((m) => m.subject === subject))
+    return cookie(PHOTO_COOKIE, carryPhoto(photo), PHOTO_SECONDS);
+  const change = setPhoto(state, subject, photo, {
+    id: crypto.randomUUID(),
+    now: new Date().toISOString(),
+  });
+  if (!change) return clear;
+  try {
+    await repository.commit(state, change);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        event: "sign_in_photo_not_saved",
+        error: error instanceof Error ? error.name : "UnknownError",
+      }),
+    );
+  }
+  return clear;
 }

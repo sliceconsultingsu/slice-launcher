@@ -12,7 +12,7 @@ import {
 import { projectRoleName } from "../membership/roster";
 import { positionLine } from "../membership/semester";
 import { SignInCard } from "../membership/sign-in-card";
-import { initial } from "./owners";
+import { Avatar } from "./avatar";
 import { profileFor, type Profile } from "./profile";
 
 export type ProfileLoad =
@@ -166,9 +166,12 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
       {profile && (
         <div className="profile-grid">
           <aside className="account-card profile-summary">
-            <span className="profile-avatar" aria-hidden="true">
-              {initial(profile.name)}
-            </span>
+            <Avatar
+              className="profile-avatar"
+              name={profile.name}
+              photo={profile.photo}
+              size={64}
+            />
             <h1>{profile.name}</h1>
             <p>{profile.title || "Slice Consulting"}</p>
             {profile.status && (

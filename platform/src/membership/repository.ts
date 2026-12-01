@@ -271,12 +271,13 @@ export class Repository {
   }
   /**
    * What one member did lately, newest first: the action, when, and what it was done to. Signing
-   * in is left out, and so is everything the entry recorded about anyone.
+   * in, and what sign-in records by itself, is left out, and so is everything the entry recorded
+   * about anyone.
    */
   async ownActivity(actorId: string, limit = 20): Promise<OwnAction[]> {
     const result = await this.db
       .prepare(
-        "SELECT json_extract(document, '$.id') AS id, at, json_extract(document, '$.action') AS action, json_extract(document, '$.targetId') AS targetId FROM access_audit WHERE json_extract(document, '$.actorId') = ? AND json_extract(document, '$.action') NOT IN ('member.signin', 'member.identity_migrated') ORDER BY at DESC, rowid DESC LIMIT ?",
+        "SELECT json_extract(document, '$.id') AS id, at, json_extract(document, '$.action') AS action, json_extract(document, '$.targetId') AS targetId FROM access_audit WHERE json_extract(document, '$.actorId') = ? AND json_extract(document, '$.action') NOT IN ('member.signin', 'member.identity_migrated', 'member.photo') ORDER BY at DESC, rowid DESC LIMIT ?",
       )
       .bind(actorId, limit)
       .all<OwnAction>();

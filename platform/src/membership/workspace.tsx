@@ -6,6 +6,7 @@ import type { Audit, Command, OwnAction, View } from "./contracts";
 import { AddMember, LevelEditor, MemberEditor, ProfileEditor } from "./editors";
 import { organizationRole } from "./access-summary";
 import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
+import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
 import { HistoryAtSlice, Roster } from "./roster";
 import type { AppUse } from "../usage/usage";
@@ -276,9 +277,12 @@ export function MembershipWorkspace() {
             <div className="profile-grid">
               <div className="profile-side">
                 <aside className="account-card profile-summary">
-                  <span className="profile-avatar" aria-hidden="true">
-                    {(view.me.name || "Member").charAt(0).toUpperCase()}
-                  </span>
+                  <Avatar
+                    className="profile-avatar"
+                    name={view.me.name}
+                    photo={view.me.photo}
+                    size={64}
+                  />
                   <h2>{view.me.name || "Your profile"}</h2>
                   <p>
                     {assignedRole(view.me.positions, view.firm.semester) ||
@@ -345,9 +349,12 @@ export function MembershipWorkspace() {
                   {members.map((member) => {
                     const details = (
                       <>
-                        <span className="member-avatar" aria-hidden="true">
-                          {(member.name || "Member").charAt(0).toUpperCase()}
-                        </span>
+                        <Avatar
+                          className="member-avatar"
+                          name={member.name}
+                          photo={member.photo}
+                          size={34}
+                        />
                         <span className="member-copy">
                           <strong>{member.name || "Member"}</strong>
                           <small>

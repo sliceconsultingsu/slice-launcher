@@ -135,6 +135,44 @@ it("rejects invalid envelopes and unrecognized methods without mutating D1", asy
   expect(await repo.load()).toEqual(before);
   expect(await repo.history()).toEqual([]);
 });
+it("gives someone who joins the Google picture sign-in held for them, then lets go of it", async () => {
+  const repo = new Repository(fixture.db);
+  const picture = "https://lh3.googleusercontent.com/a/ACg8ocInvented=s96-c";
+  const join = async (subject: string, cookie?: string) => {
+    const { revision } = await repo.load();
+    return membershipRequest(
+      new Request("https://slice.example/api/membership", {
+        method: "POST",
+        headers: {
+          origin: "https://slice.example",
+          "content-type": "application/json",
+          ...(cookie ? { Cookie: `__Host-slice_photo=${cookie}` } : {}),
+        },
+        body: JSON.stringify({ revision, command: { type: "join" } }),
+      }),
+      { subject, email: `${subject}@example.test`, emailManaged: true },
+      repo,
+    );
+  };
+  // Someone new.
+  const joined = await join("pat", encodeURIComponent(picture));
+  expect(((await joined.json()) as View).me.photo).toBe(picture);
+  expect(joined.headers.getSetCookie()).toEqual([
+    "__Host-slice_photo=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/",
+  ]);
+  expect((await repo.history())[0]).toMatchObject({
+    action: "member.signin",
+    after: { photo: picture },
+  });
+  // Joining again changes nothing, whatever the cookie says now.
+  const before = await repo.load();
+  await join("pat", encodeURIComponent("https://lh3.googleusercontent.com/a/another"));
+  expect(await repo.load()).toEqual(before);
+  // An address that is not a Google picture is not kept, and nor is a missing one.
+  const odd = await join("quinn", encodeURIComponent("https://evil.example/picture.png"));
+  expect(((await odd.json()) as View).me.photo).toBeUndefined();
+  expect(((await (await join("rae")).json()) as View).me.photo).toBeUndefined();
+});
 it("keeps duplicate enrollment idempotent and protects invitations from another identity", async () => {
   const repo = new Repository(fixture.db);
   const owner = { subject: "owner", email: "owner@example.test", emailManaged: true };
