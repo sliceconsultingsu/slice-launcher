@@ -561,9 +561,12 @@ export function applyCommand(
   if (command.status === "invited" && target.subject)
     fail(400, "This member has already signed in.");
   if (command.owner && command.status !== "active") fail(400, "A Slice admin must be active.");
+  if (command.name !== undefined && command.name !== target.name && target.subject)
+    fail(400, "This person has signed in, so their name is theirs to change.");
   const before = structuredClone(target);
   const next = {
     ...target,
+    ...(command.name !== undefined ? { name: command.name } : {}),
     status: command.status,
     levelId: command.levelId,
     allow: command.allow,

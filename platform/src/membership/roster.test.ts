@@ -161,6 +161,46 @@ describe("the positions and projects page", () => {
   });
 });
 
+describe("people who have no name yet", () => {
+  it("are listed and offered by their email to someone who is shown emails", () => {
+    const record = (id: string, name: string, email: string) => ({
+      id,
+      name,
+      email,
+      title: "",
+      status: "invited" as const,
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+      joinedAt: "2026-01-15T12:00:00Z",
+      signedIn: false,
+    });
+    const html = renderToStaticMarkup(
+      createElement(Roster, {
+        view: view(["members.manage", "projects.manage"], {
+          members: [
+            record("pat", "Member", "pat@example.test"),
+            record("ana", "Ana Ruiz", "ana@example.test"),
+            record("me", "", "riley@example.test"),
+          ],
+        }),
+        save: async () => {},
+        busy: false,
+      }),
+    );
+    // In a row: the email stands in for the placeholder, and a real name is left alone.
+    expect(html).toContain("<span>pat@example.test</span>");
+    expect(html).toContain("<span>riley@example.test</span>");
+    expect(html).toContain("<span>Ana Ruiz</span>");
+    // In a list to pick from: the email is beside every name, so nobody is one of many "Member"s.
+    expect(html).toContain(">Member (pat@example.test)</option>");
+    expect(html).toContain(">Ana Ruiz (ana@example.test)</option>");
+    // Someone who is not shown emails still reads "Member".
+    expect(render(["members.read", "projects.manage"])).not.toContain("@example.test");
+  });
+});
+
 describe("a person's history at Slice", () => {
   it("lists their positions and their projects by semester", () => {
     const html = renderToStaticMarkup(createElement(HistoryAtSlice, { view: view([]) }));

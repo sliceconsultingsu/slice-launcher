@@ -178,7 +178,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(owner.getByText(`Nobody has a position for ${semester} yet.`)).toBeVisible();
     const assign = owner.locator("form", { hasText: "Assign a position" });
     await assign.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "Synthetic Member",
+      label: "Synthetic Member (member@example.test)",
     });
     await assign.getByRole("combobox", { name: /^Position/ }).selectOption("council");
     await assign.getByLabel("Office").fill("Recruitment Chair");
@@ -194,7 +194,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     // The first person added to a team is offered as its manager, the next as a consultant.
     await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("pm");
     await team.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "Synthetic Member",
+      label: "Synthetic Member (member@example.test)",
     });
     await team.getByRole("button", { name: "Add to team" }).click();
     await expect(
@@ -202,7 +202,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     ).toBeVisible();
     await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("consultant");
     await team.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "owner@example.test",
+      label: "Member (owner@example.test)",
     });
     await team.getByRole("button", { name: "Add to team" }).click();
     await expect(
