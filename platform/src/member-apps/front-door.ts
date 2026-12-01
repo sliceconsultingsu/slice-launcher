@@ -13,6 +13,7 @@ import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
 import { seenScript } from "../usage/usage";
+import { KIT, KIT_FILES, screenName } from "../app-shape/rules";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -35,6 +36,12 @@ export type FrontDoorDeps = {
     open(memberId: string, appId: string): Promise<void>;
     seen(memberId: string, appId: string): Promise<void>;
   };
+  /**
+   * One file of what every app in the shape loads from Slice OS: React, the kit and Slice's look
+   * (scripts/build-kit.mjs), by name. Null when there is no such file. Left out, an app in the
+   * shape has nothing to run on.
+   */
+  kit?: (name: string) => Promise<{ body: ArrayBuffer; type: string } | null>;
 };
 
 /** The address, at every app, that a page reports to while it is in use, and its script. */
@@ -287,6 +294,25 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         },
       });
     }
+    // React, the kit and Slice's look, for an app in the shape. They are the launcher's own
+    // files, answered at the app's address so the app loads nothing from anywhere else.
+    if (url.pathname.startsWith(`${KIT}/`)) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      const name = url.pathname.slice(KIT.length + 1);
+      const file = (KIT_FILES as readonly string[]).includes(name)
+        ? ((await deps.kit?.(name)) ?? null)
+        : null;
+      if (!file) return text(404, "Not found");
+      return new Response(request.method === "HEAD" ? null : file.body, {
+        status: 200,
+        headers: {
+          "Content-Type": file.type,
+          "Content-Length": String(file.body.byteLength),
+          // Within a shape's number the kit only gains things, so a copy a few minutes old is fine.
+          "Cache-Control": "private, max-age=300",
+        },
+      });
+    }
     // Everything else under /__slice/ is the launcher's. An app's tools are answered there
     // (/__slice/tools/<name>), so a page can never call one: only the launcher does, for an AI.
     if (url.pathname.startsWith("/__slice/")) return text(404, "Not found");
@@ -327,7 +353,16 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     if (!pathPattern.test(path)) return text(404, "Not found");
     // Only what the live version's saved record lists is served, from that publish's own files.
     const live = await record(appId, shown);
-    const listed = live?.files.find((file) => file.path === path);
+    let listed = live?.files.find((file) => file.path === path);
+    // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
+    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one.
+    if (!listed && live?.shape && opening(request)) {
+      const name = url.pathname.replace(/^\/|\/$/g, "");
+      if (live.files.some((file) => screenName(file.path) === name)) {
+        path = "index.html";
+        listed = live.files.find((file) => file.path === path);
+      }
+    }
     const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
     if (!listed || !stored) return text(404, "Not found");
     // A page the person opened is one use of the app, and is given the script that counts their

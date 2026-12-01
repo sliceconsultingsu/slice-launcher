@@ -1,3 +1,4 @@
+import { starter } from "../app-shape/starter";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { memoryFiles } from "../../tests/member-apps/memory-files";
@@ -1905,5 +1906,214 @@ describe("building an app by hand", () => {
     // Adding a file exactly as it already is changes nothing.
     expect(await add({ path: "app.js", text: "1" })).toContain("Nothing has changed");
     expect((await apps.files(who("ana"), "notes")).version).toBe(1);
+  });
+});
+
+describe("an app in the shape", () => {
+  const shaped = () => ({ files: starter("Team notes", "Notes the team shares.") });
+  const said = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      return "saved";
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+  const stored = async (files: ReturnType<typeof memoryFiles>, store: string, path: string) => {
+    const file = await files.get("notes", store, path);
+    return file ? new TextDecoder().decode(file.body) : null;
+  };
+
+  it("is published as source, built by Slice OS, and kept as both", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    // What is sent beside the files is ignored: the app says what it is in its own app.json.
+    expect(
+      await apps.publish(who("ana"), "notes", { ...shaped(), name: "Ignored", guide: "Ignored" }),
+    ).toMatchObject({ id: "notes", version: 1, live: true, files: 4, server: false });
+    const record = (await repository.version("notes", 1))!;
+    expect(record).toMatchObject({
+      shape: 1,
+      name: "Team notes",
+      description: "Notes the team shares.",
+      guide: "# Team notes\n\nNotes the team shares.",
+      server: null,
+    });
+    // What people are served is what was built, with the page and the entry Slice OS wrote.
+    expect(record.files.map((file) => file.path)).toEqual([
+      "screens/home.tsx",
+      "screens/about.tsx",
+      "index.html",
+      "app.entry.js",
+    ]);
+    expect(await stored(files, record.store, "screens/home.tsx")).toContain("react/jsx-runtime");
+    expect(await stored(files, record.store, "index.html")).toContain("/__slice/kit/1/react.js");
+    // What the member wrote is kept beside it, where nothing is ever served from.
+    expect(record.source!.map((file) => file.path)).toEqual([
+      "app.json",
+      "guide.md",
+      "screens/home.tsx",
+      "screens/about.tsx",
+    ]);
+    expect(await stored(files, record.store, "__source/screens/home.tsx")).toBe(
+      shaped().files[2].text,
+    );
+    expect((await repository.load()).memberApps[0]).toMatchObject({ name: "Team notes", live: 1 });
+  });
+
+  it("shows its owners and editors the source, never what was built", async () => {
+    const { apps } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", shaped());
+    const read = await apps.files(who("ana"), "notes", { paths: ["screens/home.tsx", "app.json"] });
+    expect(read.files.map((file) => [file.path, file.text])).toEqual([
+      ["app.json", true],
+      ["guide.md", true],
+      ["screens/home.tsx", true],
+      ["screens/about.tsx", true],
+    ]);
+    expect(read.contents[0].text).toBe(shaped().files[2].text);
+    expect(read.contents[0].text).toContain("<Page");
+    expect(JSON.parse(read.contents[1].text)).toMatchObject({ shape: 1, name: "Team notes" });
+    // The page and the entry are Slice OS's, not the app's, so they are not there to read.
+    expect(await said(() => apps.files(who("ana"), "notes", { paths: ["index.html"] }))).toContain(
+      "is not a text file in this app",
+    );
+  });
+
+  it("leaves nothing behind when it does not build", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", shaped());
+    const broken = {
+      files: [
+        ...shaped().files.filter((file) => file.path !== "screens/about.tsx"),
+        {
+          path: "screens/about.tsx",
+          text: 'import dayjs from "dayjs";\nexport default () => dayjs();',
+        },
+      ],
+    };
+    const puts: string[] = [];
+    const watched = new MemberApps({
+      repository,
+      files: { get: files.get, put: async (...args) => void puts.push(args[1]) },
+      origin: "https://slice.example",
+    });
+    expect(await said(() => watched.publish(who("ana"), "notes", { ...broken, replaces: 1 }))).toBe(
+      'screens/about.tsx, line 1: "dayjs" cannot be imported. An app can use react and @slice/kit, and its own files, and nothing else.',
+    );
+    expect(puts).toEqual([]);
+    expect((await repository.load()).memberApps[0]).toMatchObject({ live: 1, latest: 1 });
+    expect(await repository.version("notes", 2)).toBeNull();
+    // Tools are not part of the shape yet, and saying so is better than dropping them.
+    expect(
+      await said(() =>
+        watched.publish(who("ana"), "notes", { ...shaped(), tools: [{ name: "list" }] }),
+      ),
+    ).toContain("cannot offer tools to an AI yet");
+  });
+
+  it("is saved by hand as source and built again, with what changed on record", async () => {
+    const { apps, repository, files } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", shaped());
+    const tasks =
+      'import { Page } from "@slice/kit";\n\nexport default function Tasks() {\n  return <Page title="Tasks" />;\n}\n';
+    expect(
+      await apps.edit(who("ana"), "notes", {
+        base: 1,
+        changes: [{ path: "guide.md", text: "# Team notes\n\nNow with tasks." }],
+        add: [
+          { path: "screens/tasks.tsx", text: tasks },
+          { path: "media/dot.png", base64: "iVBORw0KGgo=" },
+        ],
+        remove: ["screens/about.tsx"],
+      }),
+    ).toMatchObject({ version: 2, preview: true, live: false });
+    const second = (await repository.version("notes", 2))!;
+    expect(second).toMatchObject({
+      shape: 1,
+      guide: "# Team notes\n\nNow with tasks.",
+      edit: {
+        base: 1,
+        paths: ["guide.md", "media/dot.png", "screens/tasks.tsx"],
+        removed: ["screens/about.tsx"],
+      },
+    });
+    expect(second.source!.map((file) => file.path).sort()).toEqual([
+      "app.json",
+      "guide.md",
+      "media/dot.png",
+      "screens/home.tsx",
+      "screens/tasks.tsx",
+    ]);
+    // Built again: the new screen is built and in the entry, the removed one is gone from both.
+    expect(await stored(files, second.store, "screens/tasks.tsx")).toContain("_jsx(Page");
+    expect(await stored(files, second.store, "app.entry.js")).toContain('"tasks": screen1');
+    expect(await stored(files, second.store, "app.entry.js")).not.toContain("about");
+    expect(await stored(files, second.store, "screens/about.tsx")).toBeNull();
+    expect(await stored(files, second.store, "__source/screens/tasks.tsx")).toBe(tasks);
+    // A picture is carried over to the next save untouched.
+    await apps.edit(who("ana"), "notes", {
+      base: 2,
+      changes: [{ path: "guide.md", text: "# Team notes\n\nAgain." }],
+    });
+    const third = (await repository.version("notes", 3))!;
+    expect((await files.get("notes", third.store, "media/dot.png"))!.body.byteLength).toBe(8);
+  });
+
+  it("refuses a save by hand that does not build, or changes nothing, and saves nothing", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", shaped());
+    const save = (change: object) =>
+      said(() => apps.edit(who("ana"), "notes", { base: 1, ...change }));
+    expect(await save({ remove: ["screens/home.tsx"] })).toBe(
+      "An app needs a first screen: screens/home.tsx.",
+    );
+    expect(await save({ remove: ["app.json"] })).toContain("An app in the shape has an app.json");
+    expect(
+      await save({
+        changes: [
+          { path: "screens/about.tsx", text: "export default function A() {\n  return <div>;\n}" },
+        ],
+      }),
+    ).toBe("screens/about.tsx, line 2: Unexpected token.");
+    expect(await save({ add: [{ path: "index.html", text: "<p>mine</p>" }] })).toContain(
+      "is written by Slice OS",
+    );
+    expect(await save({ changes: [{ path: "index.html", text: "x" }] })).toContain(
+      "is not a text file in this version",
+    );
+    expect(await save({ remove: ["nope.ts"] })).toContain("is not a file in this version");
+    expect(await save({ add: [{ path: "Guide.md", text: "x" }] })).toContain(
+      'already here as "guide.md"',
+    );
+    expect(await save({ changes: [{ path: "guide.md", text: shaped().files[1].text }] })).toBe(
+      "Nothing has changed since this version.",
+    );
+    expect((await repository.load()).memberApps[0]).toMatchObject({ latest: 1, preview: null });
+  });
+
+  it("can be started by hand from nothing, and an app from before the shape is left as it was", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    await apps.edit(who("ana"), "notes", { base: 0, add: shaped().files });
+    expect(await repository.version("notes", 1)).toMatchObject({ shape: 1, edit: { base: 0 } });
+
+    // Another app, published the old way beside it.
+    const ledger = { id: "ledger", name: "Ledger", description: "A ledger." };
+    await apps.create(who("ana"), ledger);
+    await apps.publish(who("ana"), "ledger", bundle());
+    const record = (await repository.version("ledger", 1))!;
+    expect(record).not.toHaveProperty("shape");
+    expect(record).not.toHaveProperty("source");
+    expect((await apps.files(who("ana"), "ledger")).files.map((file) => file.path)).toEqual([
+      "index.html",
+      "app.js",
+    ]);
+    await apps.edit(who("ana"), "ledger", { base: 1, changes: [{ path: "app.js", text: "2" }] });
+    expect(await repository.version("ledger", 2)).not.toHaveProperty("shape");
   });
 });

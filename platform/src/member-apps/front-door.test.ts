@@ -1,3 +1,4 @@
+import { starter } from "../app-shape/starter";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { memoryFiles } from "../../tests/member-apps/memory-files";
@@ -5,7 +6,7 @@ import { applyCommand, enroll } from "../membership/domain";
 import { Repository } from "../membership/repository";
 import { createSession, endSession } from "../membership/session";
 import { APP_COOKIE, issuePass, redeemPass, STATE_COOKIE } from "./app-sessions";
-import { createFrontDoor } from "./front-door";
+import { APP_POLICY, createFrontDoor } from "./front-door";
 import { MemberApps } from "./service";
 
 let fixture: Awaited<ReturnType<typeof database>>;
@@ -1292,5 +1293,165 @@ describe("counting a person's use of an app", () => {
       ).status,
     ).not.toBe(204);
     expect(seen).toEqual(["max-member notes"]);
+  });
+});
+
+describe("an app in the shape, at its own address", () => {
+  const kitFiles: Record<string, string> = {
+    "react.js": "export const React = 1;",
+    "kit.js": "export const kit = 1;",
+    "kit.css": "body { margin: 0; }",
+  };
+  /** Ana's "notes" published again in the shape, with the kit there to be served. */
+  async function shaped() {
+    const made = await setup();
+    await made.apps.publish(who("ana"), "notes", {
+      files: [
+        ...starter("Notes", "Shared notes."),
+        { path: "media/dot.png", base64: "iVBORw0KGgo=" },
+      ],
+    });
+    const asked: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      kit: async (name) => {
+        asked.push(name);
+        return name in kitFiles
+          ? {
+              body: new TextEncoder().encode(kitFiles[name]).buffer as ArrayBuffer,
+              type: "text/x-test",
+            }
+          : null;
+      },
+    });
+    return { ...made, door, asked };
+  }
+  const own = { Origin: "https://notes.slice.example", "Sec-Fetch-Site": "same-origin" };
+  const loaded = { ...own, "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "script", Accept: "*/*" };
+
+  it("answers the page at the first screen and at every screen's own address", async () => {
+    const { door, enter } = await shaped();
+    const { cookie } = await enter("max");
+    const first = await door(request("notes", "/", { cookie }), "notes");
+    const page = await first.text();
+    expect(first.status).toBe(200);
+    expect(page).toContain('<script type="module" src="/app.entry.js"></script>');
+    expect(page).toContain("/__slice/kit/1/react.js");
+    for (const address of ["/about", "/about/"]) {
+      const screen = await door(request("notes", address, { cookie }), "notes");
+      expect(screen.status).toBe(200);
+      expect(screen.headers.get("Content-Type")).toContain("text/html");
+      expect(await screen.text()).toBe(page);
+    }
+    // The browser rules are the ones every app has.
+    expect(first.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+  });
+
+  it("answers 404 where there is no screen, and still serves files as files", async () => {
+    const { door, enter } = await shaped();
+    const { cookie } = await enter("max");
+    for (const address of ["/nope", "/about/more", "/screens", "/home"])
+      expect((await door(request("notes", address, { cookie }), "notes")).status, address).toBe(
+        address === "/home" ? 200 : 404,
+      );
+    const picture = await door(
+      request("notes", "/media/dot.png", { cookie, headers: loaded }),
+      "notes",
+    );
+    expect(picture.headers.get("Content-Type")).toBe("image/png");
+    // A built screen is served as JavaScript at its own path, to the page that imports it.
+    const screen = await door(
+      request("notes", "/screens/about.tsx", { cookie, headers: loaded }),
+      "notes",
+    );
+    expect(screen.headers.get("Content-Type")).toContain("text/javascript");
+    expect(await screen.text()).toContain("react/jsx-runtime");
+    // A screen's address is a page only when it is opened, not when something loads it.
+    expect(
+      (await door(request("notes", "/about", { cookie, headers: loaded }), "notes")).status,
+    ).toBe(404);
+  });
+
+  it("never serves what the member wrote, only what was built from it", async () => {
+    const { door, enter } = await shaped();
+    const { cookie } = await enter("ana");
+    for (const path of [
+      "/app.json",
+      "/guide.md",
+      "/__source/screens/home.tsx",
+      "/__source/app.json",
+    ])
+      expect(
+        (await door(request("notes", path, { cookie, headers: loaded }), "notes")).status,
+        path,
+      ).toBe(404);
+  });
+
+  it("serves React, the kit and Slice's look to someone who may open the app, and nobody else", async () => {
+    const { door, enter, asked } = await shaped();
+    const { cookie } = await enter("max");
+    const react = await door(
+      request("notes", "/__slice/kit/1/react.js", { cookie, headers: loaded }),
+      "notes",
+    );
+    expect(react.status).toBe(200);
+    expect(react.headers.get("Content-Type")).toBe("text/x-test");
+    expect(react.headers.get("Cache-Control")).toBe("private, max-age=300");
+    expect(await react.text()).toBe(kitFiles["react.js"]);
+    expect(
+      (await door(request("notes", "/__slice/kit/1/kit.css", { cookie, headers: loaded }), "notes"))
+        .status,
+    ).toBe(200);
+    // Only the kit's own files are ever asked for, whatever the address says.
+    for (const path of [
+      "/__slice/kit/1/other.js",
+      "/__slice/kit/1/../secret",
+      "/__slice/kit/2/react.js",
+    ])
+      expect(
+        (await door(request("notes", path, { cookie, headers: loaded }), "notes")).status,
+        path,
+      ).toBe(404);
+    expect(asked).toEqual(["react.js", "kit.css"]);
+    // Not signed in, not on the app, or trying to change it: nothing.
+    expect(
+      (await door(request("notes", "/__slice/kit/1/react.js", { headers: loaded }), "notes"))
+        .status,
+    ).toBe(401);
+    const sam = await enter("sam", "ledger");
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/kit/1/react.js", { cookie: sam.cookie, headers: loaded }),
+          "notes",
+        )
+      ).status,
+    ).not.toBe(200);
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/kit/1/react.js", { cookie, method: "POST", headers: own }),
+          "notes",
+        )
+      ).status,
+    ).toBe(405);
+  });
+
+  it("gives an app from before the shape no screen addresses and no kit unless there is one", async () => {
+    const { door, enter } = await setup();
+    const { cookie } = await enter("max");
+    expect((await door(request("notes", "/about", { cookie }), "notes")).status).toBe(404);
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/kit/1/react.js", { cookie, headers: loaded }),
+          "notes",
+        )
+      ).status,
+    ).toBe(404);
   });
 });

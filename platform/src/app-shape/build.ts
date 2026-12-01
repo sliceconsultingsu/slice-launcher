@@ -3,7 +3,7 @@
 // launcher already stores and serves, with the source kept beside it. A build either works or
 // throws a ShapeError; it never hands back part of an app.
 import { z } from "zod";
-import { decode, megabytes, pathPattern, type SentFile } from "../member-apps/publish";
+import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../member-apps/publish";
 import type { StoredFile } from "../member-apps/files";
 import { checkImports, compileSource } from "./compile";
 import { ENTRY, entryFor, pageFor } from "./page";
@@ -173,5 +173,50 @@ export function buildApp(
     built,
     source,
     screens: screens.map((screen) => screen.name),
+  };
+}
+
+const sent = z.object({
+  files: z
+    .array(
+      z.strictObject({
+        path: z.string().max(200),
+        text: z.string().optional(),
+        base64: z.string().optional(),
+      }),
+    )
+    .max(1000),
+  tools: z.unknown().optional(),
+});
+
+/** The files of what was sent to publish, when they are an app in the shape; null when not. */
+export function shapedFiles(value: unknown): SentFile[] | null {
+  const parsed = sent.safeParse(value);
+  return parsed.success && isShaped(parsed.data.files) ? parsed.data.files : null;
+}
+
+/**
+ * What was sent to publish, as an app in the shape: built, with its name, description, powers
+ * and guide read from its own files (anything sent beside the files is ignored).
+ */
+export function readShaped(
+  value: unknown,
+  most: { files: number; fileBytes: number; bundleBytes: number },
+): Bundle & { source: StoredFile[] } {
+  const parsed = sent.safeParse(value);
+  if (!parsed.success)
+    refuse("Send the app's files as a list of { path, text } or { path, base64 }.");
+  if (Array.isArray(parsed.data.tools) && parsed.data.tools.length)
+    refuse("An app in the shape cannot offer tools to an AI yet. Leave tools out.");
+  const app = buildApp(parsed.data.files, most);
+  return {
+    name: app.name,
+    description: app.description,
+    guide: app.guide,
+    powers: app.powers,
+    files: app.built,
+    server: null,
+    tools: [],
+    source: app.source,
   };
 }
