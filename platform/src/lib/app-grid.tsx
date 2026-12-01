@@ -5,7 +5,12 @@ import type { View } from "../membership/contracts";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
 import { AppGridView, type AppGridState } from "./app-grid-view";
 import { tilesFor, useAppPopup } from "./app-popup-state";
-import { toolsWaitingForAdmin, waitingForAdmin, workspaceUrl } from "./member-app-model";
+import {
+  toolsWaitingForAdmin,
+  waitingForAdmin,
+  workspaceUrl,
+  skillTiles,
+} from "./member-app-model";
 
 export { tilesFor } from "./app-popup-state";
 
@@ -18,7 +23,8 @@ export function gridState(load: GridLoad): AppGridState {
   const { view } = load;
   return {
     kind: "ready",
-    apps: tilesFor(view),
+    // Skills (docs/skills.md) are on a tab of their own, beside the apps.
+    apps: [...tilesFor(view), ...skillTiles(view.apps)],
     waiting: waitingForAdmin(view.apps, view.me.owner),
     toolsWaiting: toolsWaitingForAdmin(view.apps, view.me.owner),
     canMake: view.appHost !== null,

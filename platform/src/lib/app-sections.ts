@@ -3,8 +3,11 @@
 import type { AppOwner, AppView } from "../membership/contracts";
 import type { LauncherApp } from "./apps";
 
-/** A list an app can be on. An app is on at least one, and can be on more. */
-export type SectionId = "yours" | "firmwide" | "shared";
+/**
+ * A list an app can be on. An app is on at least one, and can be on more. A skill
+ * (docs/skills.md) is on "skills" and nothing else: it is not an app.
+ */
+export type SectionId = "yours" | "firmwide" | "shared" | "skills";
 /** What the launcher can be narrowed to: everything, or one list. */
 export type TabId = "all" | SectionId;
 
@@ -31,6 +34,7 @@ export const TABS: readonly { id: TabId; title: string }[] = [
   { id: "yours", title: "Your apps" },
   { id: "firmwide", title: "Slice apps" },
   { id: "shared", title: "Shared with you" },
+  { id: "skills", title: "Skills" },
 ];
 
 /**
@@ -70,6 +74,10 @@ export function browse(tiles: readonly VisibleApp[], query = "") {
   return TABS.map(({ id, title }) => ({
     id,
     title,
-    tiles: id === "all" ? found : found.filter((tile) => tile.sections.includes(id)),
+    // All apps holds apps only. A skill is found on its own tab.
+    tiles:
+      id === "all"
+        ? found.filter((tile) => !tile.sections.includes("skills"))
+        : found.filter((tile) => tile.sections.includes(id)),
   }));
 }

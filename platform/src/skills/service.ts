@@ -24,15 +24,11 @@ import { applyCommand, effectivePermissions } from "../membership/domain";
 import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
 import { checkVersion, parseSkill, readChanges, type SkillChange, type SkillFile } from "./bundle";
-import {
-  groupOf,
-  INSTRUCTIONS_PATH,
-  MAX_VERSION_BYTES,
-  SKILL_LIMIT,
-  skillType,
-  type SkillGroup,
-} from "./rules";
+import { groupOf, INSTRUCTIONS_PATH, MAX_VERSION_BYTES, SKILL_LIMIT, skillType } from "./rules";
+import type { SkillListed as Listed, SkillPage, SkillRead, SkillSummary } from "./contracts";
 import type { SkillStore } from "./store";
+
+export type { SkillPage, SkillRead, SkillSummary } from "./contracts";
 
 export type SkillsDeps = {
   repository: Repository;
@@ -46,54 +42,6 @@ export type SkillsDeps = {
 /** The largest picture slice_skill_read hands an AI, and the most pictures one answer carries. */
 export const MAX_READ_PICTURE_BYTES = 1024 * 1024;
 export const MAX_READ_PICTURES_BYTES = 3 * 1024 * 1024;
-
-export type SkillSummary = {
-  id: string;
-  name: string;
-  description: string;
-  page: string;
-  live: boolean;
-};
-
-type Listed = { path: string; group: SkillGroup; size: number; kind: "text" | "picture" };
-
-/** A skill as an AI reads it. */
-export type SkillRead = {
-  id: string;
-  name: string;
-  /** The version read. 0 before the first publish. */
-  version: number;
-  writtenBy: string;
-  /** Slice OS's own sentence in front of what the skill's maker wrote. */
-  notice: string;
-  instructions: string;
-  files: Listed[];
-  contents: { path: string; text: string }[];
-  pictures: { path: string; type: string; base64: string }[];
-  /** Files asked for that this answer does not carry, each with what to do instead. */
-  leftOut: { path: string; why: string }[];
-  /** Whether a person saved this version by hand, and the files changed by hand since an AI last published. */
-  byHand: boolean;
-  changedByHand: string[];
-};
-
-/** A skill as its page shows it. */
-export type SkillPage = Omit<
-  SkillRead,
-  "contents" | "pictures" | "leftOut" | "notice" | "writtenBy"
-> & {
-  description: string;
-  role: "owner" | "editor" | "viewer" | null;
-  canManage: boolean;
-  /** Whether this person added the skill to their AI. */
-  added: boolean;
-  liveVersion: number | null;
-  /** Told only to the skill's owners and editors. */
-  previewVersion: number | null;
-  /** When the version shown was published, and by whom. Empty before the first publish. */
-  at: string;
-  by: string;
-};
 
 const NO_SKILL = "There is no skill with that ID.";
 const WORDS = { thing: "skill", read: "slice_skill_read" };

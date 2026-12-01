@@ -21,6 +21,55 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
   };
 }
 
+/** The mark every skill a member made is shown with. */
+export const MEMBER_SKILL_ICON = "/brand/member-skill.svg";
+
+/**
+ * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
+ * page on Slice OS, for everyone who can open it, and is on the Skills tab alone. Each says whose
+ * it is, since the one tab holds the person's own, the ones shared with them and the firm's.
+ */
+export function skillTiles(told: readonly AppView[]): VisibleApp[] {
+  const tiles: VisibleApp[] = [];
+  for (const view of told) {
+    const skill = view.member;
+    if (skill?.kind !== "skill" || !(view.canOpen || view.canEdit)) continue;
+    const manage = skill.manage;
+    // A skill's owners and editors can open its page whatever is live.
+    const openable = skill.live || Boolean(manage);
+    tiles.push({
+      app: {
+        id: view.id,
+        name: skill.name,
+        description: skill.description,
+        icon: MEMBER_SKILL_ICON,
+        permissions: [],
+      },
+      isPrivate: view.visibility === "private",
+      canManage: view.canManage,
+      sections: ["skills"],
+      href: openable ? skillUrl(view.id) : null,
+      ...(openable
+        ? manage
+          ? {
+              standing:
+                manage.latest === 0
+                  ? "Not built yet"
+                  : view.role === "owner"
+                    ? "Yours"
+                    : view.visibility === "public"
+                      ? "Open to everyone"
+                      : "Shared with you",
+            }
+          : view.role === "owner"
+            ? {}
+            : { standing: view.visibility === "public" ? "Open to everyone" : "Shared with you" }
+        : { unavailable: "Offline" }),
+    });
+  }
+  return tiles.sort((a, b) => a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" }));
+}
+
 /** A member app's own address, or null while member apps are off. */
 export const memberAppUrl = (id: string, appHost: string | null) =>
   appHost ? `https://${id}.${appHost}` : null;

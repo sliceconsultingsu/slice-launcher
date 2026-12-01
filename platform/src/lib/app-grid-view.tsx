@@ -118,6 +118,7 @@ const NOTHING: Record<TabId, string> = {
   yours: "You have no apps of your own yet.",
   firmwide: "No Slice apps are open to you yet.",
   shared: "No apps have been shared with you yet.",
+  skills: "No skills yet.",
 };
 
 export function AppGridView({

@@ -1,0 +1,183 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { SkillListed, SkillPage } from "./contracts";
+import { MEDIA, SkillContent, type SkillLoad } from "./page-view";
+import { groupOf, skillType } from "./rules";
+
+const f = (path: string, size = 2048): SkillListed => ({
+  path,
+  group: groupOf(path),
+  size,
+  kind: skillType(path)?.kind ?? "text",
+});
+const page = (over: Partial<SkillPage> = {}): SkillPage => ({
+  id: "slice-slides",
+  name: "Slice slides",
+  description: "Build a deck the Slice way.",
+  version: 4,
+  instructions: "# How to build a deck\n\nOne message a slide.",
+  files: [
+    f("SKILL.md"),
+    f("references/chart-rules.md"),
+    f("examples/market-sizing.md"),
+    f("media/title-slide.png"),
+    f("media/logo.svg"),
+  ],
+  byHand: false,
+  changedByHand: [],
+  role: "viewer",
+  canManage: false,
+  added: false,
+  liveVersion: 4,
+  previewVersion: null,
+  at: "2026-11-30T10:00:00Z",
+  by: "Ana",
+  ...over,
+});
+const owner = { role: "owner" as const, canManage: true };
+const noop = () => {};
+const actions = {
+  onSelect: noop,
+  onEdit: noop,
+  onType: noop,
+  onCancel: noop,
+  onSave: noop,
+  onLive: noop,
+  onAdd: noop,
+  onPopup: noop,
+  onShowNewer: noop,
+  reload: noop,
+};
+const show = (load: SkillLoad, props: Record<string, unknown> = {}) =>
+  renderToStaticMarkup(
+    createElement(SkillContent, { skillId: "slice-slides", load, actions, ...props }),
+  );
+const loaded = (over: Partial<SkillPage> = {}): SkillLoad => ({ kind: "loaded", page: page(over) });
+
+describe("a skill's page", () => {
+  it("shows a viewer the instructions, the groups and the pictures, and a way to add it", () => {
+    const html = show(loaded());
+    expect(html).toContain("<h1>Slice slides</h1>");
+    expect(html).toContain("Live, version 4");
+    for (const title of ["Start here", "References", "Examples", "Media"])
+      expect(html).toContain(title);
+    expect(html).not.toContain("Other files");
+    expect(html).toContain("One message a slide.");
+    expect(html).toContain(
+      'src="/api/skills/slice-slides/file?path=media%2Ftitle-slide.png&amp;v=4"',
+    );
+    expect(html).toContain('alt="Title slide"');
+    expect(html).toContain("Add to your AI");
+    for (const hidden of [">History<", ">Share<", ">Edit<", "Make it live"])
+      expect(html).not.toContain(hidden);
+  });
+
+  it("says so once it is added, and offers to remove it", () => {
+    const html = show(loaded({ added: true }));
+    expect(html).toContain("Added to your AI");
+    expect(html).toContain(">Remove<");
+    expect(html).not.toContain(">Add to your AI<");
+  });
+
+  it("gives an owner History, Share and Edit, and no button to add what their AI already reads", () => {
+    const html = show(loaded(owner), { selected: "references/chart-rules.md", text: "# Rules" });
+    for (const shown of [">History<", ">Share<", ">Edit<"]) expect(html).toContain(shown);
+    expect(html).not.toContain("Add to your AI");
+    expect(html).not.toContain("Make it live");
+  });
+
+  it("offers an owner Make it live while a preview is showing, and an editor only once something is live", () => {
+    const preview = { version: 5, previewVersion: 5 };
+    expect(show(loaded({ ...owner, ...preview }))).toContain("Make it live");
+    const editor = { role: "editor" as const, canManage: false, ...preview };
+    expect(show(loaded(editor))).toContain("Make it live");
+    expect(show(loaded({ ...editor, liveVersion: null }))).not.toContain("Make it live");
+  });
+
+  it("never renders HTML that a member wrote", () => {
+    const html = show(
+      loaded({ instructions: "Hello <script>alert(1)</script><img src=x onerror=alert(1)>" }),
+    );
+    expect(html).toContain("Hello");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("onerror");
+    const text = show(loaded(), {
+      selected: "references/chart-rules.md",
+      text: "<b>bold</b> **strong**",
+    });
+    expect(text).not.toContain("<b>");
+    expect(text).toContain("<strong>strong</strong>");
+    const plain = show(loaded({ files: [f("SKILL.md"), f("notes.txt")] }), {
+      selected: "notes.txt",
+      text: "<b>not markup</b>",
+    });
+    expect(plain).toContain("&lt;b&gt;not markup&lt;/b&gt;");
+  });
+
+  it("puts only pictures in an image", () => {
+    // The bar's own mark is an image too; what matters is which of the skill's files are.
+    const shown = (html: string) =>
+      [...html.matchAll(/<img[^>]+src="\/api\/skills\/[^"]*path=([^&"]+)/g)].map((found) =>
+        decodeURIComponent(found[1]),
+      );
+    expect(
+      shown(show(loaded(), { selected: "references/chart-rules.md", text: "# Rules" })),
+    ).toEqual([]);
+    expect(shown(show(loaded(), { selected: "media/logo.svg" }))).toEqual(["media/logo.svg"]);
+    expect(shown(show(loaded(), { selected: MEDIA }))).toEqual([
+      "media/logo.svg",
+      "media/title-slide.png",
+    ]);
+    expect(shown(show(loaded()))).toEqual(["media/logo.svg", "media/title-slide.png"]);
+  });
+
+  it("opens a text file for editing with what it holds", () => {
+    const html = show(loaded(owner), {
+      selected: "references/chart-rules.md",
+      text: "# Rules",
+      draft: "# Rules, changed",
+    });
+    expect(html).toContain("<textarea");
+    expect(html).toContain("# Rules, changed");
+    expect(html).toContain("Save as preview");
+  });
+
+  it("hands an empty skill to its maker's AI in one line", () => {
+    const html = show(
+      loaded({ ...owner, version: 0, liveVersion: null, files: [], instructions: "" }),
+      {
+        connected: false,
+      },
+    );
+    expect(html).toContain("Nothing here yet");
+    expect(html).toContain(
+      "Build my Slice skill. Skill ID: slice-slides. Read slice_skill_guide first and follow it.",
+    );
+    expect(html).toContain("Your AI is not connected to Slice yet");
+    expect(html).toContain("Not built yet");
+  });
+
+  it("says what is wrong when there is nothing to show", () => {
+    expect(show({ kind: "loading" })).toContain("Loading this skill");
+    expect(
+      show({
+        kind: "missing",
+        message: "This skill is offline. Ask its owners when it will be back.",
+      }),
+    ).toContain("This skill is offline.");
+    expect(show({ kind: "failed", message: "Check your connection, then try again." })).toContain(
+      "Try again",
+    );
+  });
+
+  it("offers a newer version instead of losing what is being typed", () => {
+    const html = show(loaded(owner), {
+      selected: "references/chart-rules.md",
+      text: "a",
+      draft: "b",
+      newer: 6,
+    });
+    expect(html).toContain("Version 6 was published while you were editing.");
+  });
+});
