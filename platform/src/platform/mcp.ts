@@ -177,7 +177,7 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
             annotations: {
               readOnlyHint: offered.tool.readOnly,
               destructiveHint: !offered.tool.readOnly,
-              // An app's server code can reach only its own database.
+              // An app's server code can reach only its own database and Slice's history.
               openWorldHint: false,
             },
           },

@@ -50,14 +50,49 @@ export type HistoryAsk =
   | { about: "client"; q: string }
   | { about: "alumni"; page?: number }
   | { about: "notes" }
+  | { about: "details"; recordedIn?: string; page?: number }
   | { about: "tables" };
+
+/**
+ * How much a reader is told of what the records say about a person beyond their place in Slice.
+ * "offered" is what people gave so that members could reach them, and their studies and work.
+ * "all" adds their standing and the ways to reach them that they gave Slice for its own use.
+ */
+export type HistoryDetails = "none" | "offered" | "all";
+/** The columns of history_details told at "offered". */
+export const OFFERED_DETAILS = [
+  "alumni_email",
+  "linkedin",
+  "grade",
+  "home_college",
+  "majors",
+  "minors",
+  "expected_graduation",
+  "company",
+  "job_title",
+  "industry",
+  "updated",
+] as const;
+/** The columns told only at "all". */
+export const PRIVATE_DETAILS = [
+  "activity_status",
+  "birthday",
+  "school_email",
+  "school_gmail",
+  "personal_email",
+  "phone",
+  "instagram",
+] as const;
 
 /** Who is asking, as far as the answer depends on it. */
 export interface HistoryReader {
-  /** Slice's current members, so a person in the records can be tied to their account. */
-  members: readonly { id: string; name: string }[];
-  /** Whether to tell standing, studies and contact details: for Slice's admins only. */
-  details: boolean;
+  /**
+   * Slice's current members, so a person in the records can be tied to their account, each with
+   * the address of their picture where this reader may be shown it.
+   */
+  members: readonly { id: string; name: string; picture?: string }[];
+  /** How much of people's standing, studies and contact details this reader is told. */
+  details: HistoryDetails;
 }
 
 const missingTable = (error: unknown) =>
@@ -90,13 +125,28 @@ function source(row: {
  * tied to neither, and "Member" is what an account is called before its person names it.
  */
 function accounts(members: HistoryReader["members"]) {
-  const found = new Map<string, string | null>();
+  const found = new Map<string, HistoryReader["members"][number] | null>();
   for (const member of members) {
     const key = nameKey(member.name);
     if (!key || key === "member") continue;
-    found.set(key, found.has(key) ? null : member.id);
+    found.set(key, found.has(key) ? null : member);
   }
-  return (key: string) => found.get(key) ?? null;
+  return (key: string) => {
+    const member = found.get(key);
+    return {
+      memberId: member?.id ?? null,
+      ...(member?.picture ? { picture: member.picture } : {}),
+    };
+  };
+}
+
+/** The columns of history_details a reader at this level is told, and which rows have any. */
+function detailColumns(level: Exclude<HistoryDetails, "none">) {
+  const told = level === "all" ? [...OFFERED_DETAILS, ...PRIVATE_DETAILS] : [...OFFERED_DETAILS];
+  return {
+    select: `person_id, recorded_in, ${told.join(", ")}, source_url`,
+    some: `(${told.map((column) => `${column} IS NOT NULL`).join(" OR ")})`,
+  };
 }
 
 interface LoadRow {
@@ -286,7 +336,7 @@ export async function readHistory(
         people: list.map((row) => ({
           id: row.id,
           name: row.name,
-          memberId: account(row.name_key),
+          ...account(row.name_key),
           years: row.years ? row.years.split("|") : [],
           alumni: row.alumni === 1,
         })),
@@ -327,7 +377,7 @@ export async function readHistory(
         person.id,
       );
       return {
-        person: { id: person.id, name: person.name, memberId: account(person.name_key) },
+        person: { id: person.id, name: person.name, ...account(person.name_key) },
         roster: roster.map((row) => ({
           academicYear: row.academic_year,
           name: row.name_as_recorded,
@@ -367,16 +417,16 @@ export async function readHistory(
                 : {}),
             }
           : null,
-        // Standing, studies and ways to reach the person: for Slice's admins only.
-        ...(reader.details
-          ? {
+        // Standing, studies and ways to reach the person, as far as this reader is told them.
+        ...(reader.details === "none"
+          ? {}
+          : {
               details: await rows<Record<string, string | null>>(
                 db,
-                "SELECT * FROM history_details WHERE person_id = ? ORDER BY recorded_in",
+                `SELECT ${detailColumns(reader.details).select} FROM history_details WHERE person_id = ? AND ${detailColumns(reader.details).some} ORDER BY recorded_in`,
                 person.id,
               ),
-            }
-          : {}),
+            }),
       };
     }
 
@@ -457,7 +507,7 @@ export async function readHistory(
         alumni: list.map((row) => ({
           id: row.id,
           name: row.name,
-          memberId: account(row.name_key),
+          ...account(row.name_key),
           basis: row.basis,
           graduation: row.graduation,
           graduationYear: row.graduation_year,
@@ -474,8 +524,26 @@ export async function readHistory(
         ),
       };
 
+    case "details": {
+      if (reader.details === "none")
+        throw new HistoryError(403, "This reader is not told people's details.");
+      const number = page(ask.page);
+      const where = (ask.recordedIn ?? "").trim();
+      const columns = detailColumns(reader.details);
+      const found = await rows<Record<string, string | null>>(
+        db,
+        `SELECT ${columns.select} FROM history_details WHERE (? = '' OR recorded_in = ?) AND ${columns.some} ORDER BY person_id, recorded_in LIMIT ? OFFSET ?`,
+        where,
+        where,
+        HISTORY_PAGE + 1,
+        (number - 1) * HISTORY_PAGE,
+      );
+      const { list, ...rest } = paged(found, number);
+      return { ...rest, details: list };
+    }
+
     case "tables": {
-      if (!reader.details)
+      if (reader.details !== "all")
         throw new HistoryError(403, "Only a Slice admin can read the roster's own tables.");
       const found = await rows<{
         name: string;
@@ -520,6 +588,8 @@ export function askedAt(path: string, query: URLSearchParams): HistoryAsk {
     if (second === undefined) {
       if (first === "clients") return { about: "client", q: query.get("q") ?? "" };
       if (first === "alumni") return { about: "alumni", page: number };
+      if (first === "details")
+        return { about: "details", recordedIn: query.get("in") ?? "", page: number };
       if (first === "notes" || first === "tables") return { about: first };
     }
   }
@@ -532,12 +602,17 @@ export function askedAt(path: string, query: URLSearchParams): HistoryAsk {
  * has asked to join and is waiting for approval chose their own name, so no record is tied to
  * them, and neither is one tied to anyone suspended.
  */
-export const currentMembers = (
-  members: readonly { id: string; name: string; status: string }[],
+export const currentMembers = <Member extends { id: string; name: string; status: string }>(
+  members: readonly Member[],
+  /** The address of a member's picture for this reader, where they have one it may be shown. */
+  picture: (member: Member) => string | null = () => null,
 ): HistoryReader["members"] =>
   members
     .filter((member) => member.status === "active" || member.status === "invited")
-    .map(({ id, name }) => ({ id, name }));
+    .map((member) => {
+      const address = picture(member);
+      return { id: member.id, name: member.name, ...(address ? { picture: address } : {}) };
+    });
 
 /** An answer, or a refusal with its words, ready to be sent as JSON. */
 export interface HistoryAnswer {

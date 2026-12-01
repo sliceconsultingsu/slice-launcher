@@ -32,7 +32,22 @@ For members who can see the member directory. Standing, studies and contact deta
 
 const input = z
   .object({
-    about: z.enum(["overview", "people", "person", "term", "client", "alumni", "notes", "tables"]),
+    about: z.enum([
+      "overview",
+      "people",
+      "person",
+      "term",
+      "client",
+      "alumni",
+      "notes",
+      "details",
+      "tables",
+    ]),
+    recordedIn: z
+      .string()
+      .max(40)
+      .optional()
+      .describe('For details: a roster year such as "2026–27", or "Alumni records".'),
     q: z.string().max(80).optional().describe("Part of a name, for people and client."),
     id: z.string().max(40).optional().describe('A person\'s ID from "people", for person.'),
     semester: z.string().max(20).optional().describe('Such as "Fall 2025", for term.'),
@@ -57,6 +72,8 @@ export function askedBy(said: z.infer<typeof input>): HistoryAsk {
       return { about: "client", q: need(said.q, "q") };
     case "alumni":
       return { about: "alumni", page: said.page };
+    case "details":
+      return { about: "details", recordedIn: said.recordedIn, page: said.page };
     default:
       return { about: said.about };
   }
@@ -82,7 +99,7 @@ export function registerHistoryTool(
           return refused("Slice's history is for members who can see the member directory.");
         const told = await history(() => askedBy(said), {
           members: currentMembers(state.members),
-          details: member.owner,
+          details: member.owner ? "all" : "none",
         });
         if (told.status !== 200) return refused(String(told.body.error));
         return {

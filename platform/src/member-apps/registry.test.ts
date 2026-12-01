@@ -760,6 +760,43 @@ describe("starting an app from the Build page", () => {
   });
 });
 
+describe("what a Slice admin says an app is told about people", () => {
+  const tell = (details: string | null, id = "notes") => ({
+    type: "memberapp.history",
+    id,
+    details,
+  });
+  const made = () => {
+    const { state, ids } = organization();
+    return { ids, state: act(act(state, create(), "ana"), publish(), "ana") };
+  };
+
+  it("is nothing until a Slice admin says, and nobody else can: not even the person who runs the app", () => {
+    const { state, ids } = made();
+    expect(app(state).historyDetails ?? null).toBeNull();
+    expect(status(() => act(state, tell("all"), "ana"))).toBe(403);
+    expect(status(() => act(state, tell("offered"), "max"))).toBe(403);
+    const told = act(state, tell("all"));
+    expect(app(told).historyDetails).toEqual({
+      level: "all",
+      by: ids.owner,
+      at: "2026-11-19T12:00:00Z",
+    });
+    expect(app(act(told, tell("offered"))).historyDetails?.level).toBe("offered");
+    expect(app(act(told, tell(null))).historyDetails).toBeNull();
+    // A publish does not undo it: it is about the app, not about one version.
+    expect(app(act(told, publish(), "ana")).historyDetails?.level).toBe("all");
+  });
+
+  it("knows only the two levels, and is never given to a skill or an app that is not there", () => {
+    const { state } = made();
+    expect(status(() => act(state, tell("everything")))).toBe(400);
+    expect(status(() => act(state, tell("all", "nowhere")))).toBe(404);
+    const skilled = act(state, create("playbook", { kind: "skill" }), "ana");
+    expect(status(() => act(skilled, tell("all", "playbook")))).toBe(400);
+  });
+});
+
 describe("an owner's OK for an app's tools", () => {
   const one = { digest: "1".repeat(32), count: 2 };
   const two = { digest: "2".repeat(32), count: 2 };

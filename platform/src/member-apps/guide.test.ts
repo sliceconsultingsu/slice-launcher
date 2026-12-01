@@ -47,7 +47,16 @@ describe("the builder's guide", () => {
   it("says where a page reads Slice's history, and when it is refused", () => {
     for (const server of [false, true]) {
       const { guide } = builderGuide({ server });
-      for (const fact of ['"/__slice/history"', "/terms/Fall%202025", "no contact details", "403"])
+      for (const fact of [
+        '"/__slice/history"',
+        "/terms/Fall%202025",
+        "no contact details",
+        "403",
+        'fetch("https://slice.internal/history/...")',
+        "a Slice admin has chosen",
+        "never to a page",
+        '"picture"',
+      ])
         expect(guide).toContain(fact);
     }
   });

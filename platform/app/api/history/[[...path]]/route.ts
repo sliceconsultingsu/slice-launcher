@@ -3,6 +3,7 @@ import { errorResponse } from "../../../../src/membership/api";
 import { MembershipError } from "../../../../src/membership/contracts";
 import { identify } from "../../../../src/membership/current";
 import { readsHistory } from "../../../../src/membership/domain";
+import { photoPath, storedPhoto } from "../../../../src/membership/photo";
 import { Repository } from "../../../../src/membership/repository";
 import { authorizeMember } from "../../../../src/platform/access";
 import { answerHistory, askedAt, currentMembers } from "../../../../src/history/history";
@@ -24,7 +25,14 @@ export async function GET(request: Request) {
     const told = await answerHistory(
       env.MEMBERSHIP_DB,
       () => askedAt(url.pathname.slice("/api/history".length), url.searchParams),
-      { members: currentMembers(state.members), details: member.owner },
+      {
+        // A member is shown other members' pictures on Slice OS already.
+        members: currentMembers(state.members, (person) => {
+          const key = storedPhoto(person.photo);
+          return key ? photoPath(key) : null;
+        }),
+        details: member.owner ? "all" : "none",
+      },
     );
     return Response.json(told.body, {
       status: told.status,

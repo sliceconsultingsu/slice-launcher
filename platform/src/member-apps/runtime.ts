@@ -13,6 +13,9 @@ import { Skills } from "../skills/service";
 import { kvDownloads } from "../skills/downloads";
 import { kvSkillStore } from "../skills/store";
 import { answerHistory } from "../history/history";
+import { historyForServer, type Asking } from "../history/for-apps";
+import { kvPhotos } from "../membership/photo";
+import { photoFile } from "../membership/photo-api";
 
 type MemberAppsEnv = {
   MEMBER_APPS_ENABLED?: string;
@@ -89,7 +92,12 @@ export function passDeps(request: Request): PassDeps {
 /** Each version's server code is its own Worker in the dispatch namespace, found by name. */
 const serverCode = (source: MemberAppsEnv) =>
   source.APPS
-    ? { server: (script: string) => source.APPS!.get(script, {}, { limits: SERVER_LIMITS }) }
+    ? {
+        // "asking" travels with every call the code makes to the outbound Worker, which is how
+        // Slice OS knows which app, and for whom, is asking for Slice's history.
+        server: (script: string, asking: Asking) =>
+          source.APPS!.get(script, {}, { limits: SERVER_LIMITS, outbound: { asking } }),
+      }
     : {};
 
 /** Version records never change once saved, so the ones tools were read from are remembered. */
@@ -137,6 +145,7 @@ export function memberAppRequest(
       };
     },
     history: (ask, reader) => answerHistory(source.MEMBERSHIP_DB, ask, reader),
+    picture: (key) => photoFile(key, { photos: kvPhotos(source.APP_FILES!) }),
     usage: {
       open: (memberId, id) => recordOpen(source.MEMBERSHIP_DB, memberId, id),
       seen: (memberId, id) => recordSeen(source.MEMBERSHIP_DB, memberId, id),
@@ -181,3 +190,21 @@ export function memberAppsService(request: Request, source: MemberAppsEnv): Memb
       startUpload(source.MEMBERSHIP_DB, identity, appId, preview),
   });
 }
+
+/**
+ * Answers an app's server code asking for Slice's history (src/history/for-apps.ts). The
+ * outbound Worker calls this through the Worker's private entry (worker/index.ts), with what
+ * Slice OS itself said about the request the code is answering.
+ */
+export const serverHistory = (
+  source: MemberAppsEnv,
+  asking: unknown,
+  path: string,
+  search: string,
+) =>
+  historyForServer(
+    { db: source.MEMBERSHIP_DB, loadState: () => new Repository(source.MEMBERSHIP_DB).load() },
+    asking,
+    path,
+    search,
+  );
