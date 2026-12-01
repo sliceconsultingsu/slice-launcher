@@ -260,7 +260,7 @@ describe("approval page", () => {
     expect(completed[0].userId).toBe(await grantUserId(identity.subject));
     expect(completed[0].scope).toEqual(["slice"]);
     expect(completed[0].props).toEqual({ ...identity, clientId: "client-1" });
-    expect(completed[0].metadata).toEqual({ clientName: "Claude" });
+    expect(completed[0].metadata).toEqual({ clientName: "Claude", approvalDevice: null });
   });
 
   it("an approval is logged with who approved, which app and where it returns to", async () => {

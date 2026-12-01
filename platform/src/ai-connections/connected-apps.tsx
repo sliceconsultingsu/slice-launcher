@@ -62,10 +62,10 @@ export function ConnectedAppsView(props: {
       className="account-card connected-apps"
       aria-labelledby="connected-apps-title"
     >
-      <h2 id="connected-apps-title">Connected apps</h2>
+      <h2 id="connected-apps-title">AI connections</h2>
       <p>
-        Apps you allowed through sign-in. They act as you, with your current access. Disconnecting
-        one stops it at once.
+        Clients you authorized to use Slice with your permissions. Disconnecting a client stops its
+        access.
       </p>
       {error && (
         <p className="notice error-notice" role="alert">
@@ -74,17 +74,17 @@ export function ConnectedAppsView(props: {
       )}
       {response.connections.length === 0 ? (
         <p className="connected-apps-empty">
-          No connected apps. <a href="/connect-ai">Connect your AI</a>
+          No AI connections. <a href="/connect-ai">Connect your AI</a>
         </p>
       ) : (
         <div className="connected-apps-table">
           <table>
             <thead>
               <tr>
-                <th scope="col">App</th>
-                <th scope="col">Connected</th>
-                <th scope="col">Last used</th>
-                <th scope="col">Sign-in lapses</th>
+                <th scope="col">Client</th>
+                <th scope="col">Authorized</th>
+                <th scope="col">Last successful use</th>
+                <th scope="col">Access token</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -93,12 +93,29 @@ export function ConnectedAppsView(props: {
             <tbody>
               {response.connections.map((connection) => (
                 <tr key={connection.id}>
-                  <th scope="row">{connection.name}</th>
-                  <td data-label="Connected">{day(connection.connectedAt, timeZone)}</td>
-                  <td data-label="Last used">
-                    {connection.lastUsedAt ? day(connection.lastUsedAt, timeZone) : "Never"}
+                  <th scope="row">
+                    {connection.name}
+                    <small>Approved from {connection.approvalDevice ?? "an unknown device"}</small>
+                  </th>
+                  <td data-label="Authorized">{day(connection.connectedAt, timeZone)}</td>
+                  <td data-label="Last successful use">
+                    {connection.lastUsedAt
+                      ? day(connection.lastUsedAt, timeZone)
+                      : "No verified use"}
                   </td>
-                  <td data-label="Sign-in lapses">{day(connection.lapsesAt, timeZone)}</td>
+                  <td data-label="Access token">
+                    {connection.tokenIssuedAt && connection.tokenExpiresAt ? (
+                      <>
+                        {Date.parse(connection.tokenExpiresAt) <= Date.now()
+                          ? "Expired"
+                          : "Expires"}{" "}
+                        {day(connection.tokenExpiresAt, timeZone)}
+                        <small>Issued {day(connection.tokenIssuedAt, timeZone)}</small>
+                      </>
+                    ) : (
+                      "No issue date recorded"
+                    )}
+                  </td>
                   <td>
                     <button
                       type="button"
@@ -137,7 +154,12 @@ export function ConnectedApps() {
       confirm: (text) => window.confirm(text),
       fetch: (input, init) => fetch(input, init),
     })
-      .then((done) => (done ? load() : undefined))
+      .then((done) => {
+        if (done) {
+          window.dispatchEvent(new Event("slice-connections-changed"));
+          return load();
+        }
+      })
       .catch((reason: unknown) =>
         setError(reason instanceof Error ? reason.message : "The app could not be disconnected."),
       )

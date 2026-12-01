@@ -54,14 +54,28 @@ export function ConnectionStatus() {
   const [view, setView] = useState<StatusView | null>(null);
   useEffect(() => {
     let active = true;
-    void loadConnectionStatus(
-      (input, init) => fetch(input, init),
-      () => new Date(),
-    ).then((next) => {
+    let loading = false;
+    async function refresh() {
+      if (loading || document.hidden) return;
+      loading = true;
+      const next = await loadConnectionStatus(
+        (input, init) => fetch(input, init),
+        () => new Date(),
+      );
       if (active) setView(next);
-    });
+      loading = false;
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("slice-connections-changed", refresh);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("slice-connections-changed", refresh);
     };
   }, []);
   return <ConnectionStatusView view={view} />;

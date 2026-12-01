@@ -198,8 +198,8 @@ describe("Slice OAuth for AI apps", () => {
     }
   }, 30000);
 
-  it("access pass expires after 7 days", async () => {
-    expect((await connect()).expires_in).toBe(604800);
+  it("access token is issued for 365 days", async () => {
+    expect((await connect()).expires_in).toBe(31536000);
   });
 
   it("refresh renews and records renewal", async () => {
@@ -214,10 +214,26 @@ describe("Slice OAuth for AI apps", () => {
       }),
     });
     expect(renewed.status).toBe(200);
-    const fresh = (await renewed.json()) as { access_token: string };
+    const fresh = (await renewed.json()) as { access_token: string; expires_in: number };
+    expect(fresh.expires_in).toBe(31536000);
     expect((await listTools(fresh.access_token)).status).toBe(200);
     const [record] = await activity();
     expect(record.renewedAt).not.toBeNull();
+  });
+
+  it("an authenticated protocol error does not mark the connection as working", async () => {
+    const { access_token } = await connect();
+    const failed = await call("/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${access_token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "unavailable", params: {} }),
+    });
+    expect(await failed.json()).toHaveProperty("error");
+    expect((await activity())[0].lastUsedAt).toBeNull();
   });
 
   it("use records lastUsedAt and does not rewrite it within 5 minutes", async () => {

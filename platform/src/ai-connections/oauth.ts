@@ -14,10 +14,10 @@ import { withSecurityHeaders } from "../platform/security-headers";
 import { ActivityStore } from "./activity";
 import { returnTarget } from "./supported-apps";
 
-/** Access passes last a week; every request still reloads the member's current access. */
-export const ACCESS_TOKEN_TTL = 7 * 86400;
-/** Renewal passes rotate and lapse after 30 days without renewal. */
-export const REFRESH_TOKEN_TTL = 30 * 86400;
+/** Access passes last 365 days; every request still reloads the member's current access. */
+export const ACCESS_TOKEN_TTL = 365 * 86400;
+/** Renewal passes rotate and allow renewal for 30 days after access expires. */
+export const REFRESH_TOKEN_TTL = ACCESS_TOKEN_TTL + 30 * 86400;
 /** The single scope: a connected app acts as the member, with exactly their access. */
 export const SCOPE = "slice";
 
@@ -64,10 +64,31 @@ export function oauthOptions<Env extends OAuthEnv>(
           { subject: props.subject, email: props.email },
           env,
         );
-        if (props.grantId) {
+        if (
+          props.grantId &&
+          response.ok &&
+          response.headers.get("content-type")?.includes("application/json")
+        ) {
           const grantId = props.grantId;
           ctx.waitUntil(
-            grantUserId(props.subject).then((userId) => activity(env).touch(userId, grantId)),
+            response
+              .clone()
+              .json()
+              .then(async (reply: unknown) => {
+                if (
+                  reply &&
+                  typeof reply === "object" &&
+                  !("error" in reply) &&
+                  "result" in reply &&
+                  reply.result &&
+                  typeof reply.result === "object" &&
+                  !("isError" in reply.result && reply.result.isError)
+                )
+                  await activity(env).touch(await grantUserId(props.subject), grantId);
+              })
+              .catch(() => {
+                /* Usage telemetry must never affect the MCP response. */
+              }),
           );
         }
         return response;
@@ -109,7 +130,7 @@ export function oauthOptions<Env extends OAuthEnv>(
           });
         }
       }
-      await activity(env).renewed(userId, grantId);
+      await activity(env).renewed(userId, grantId, ACCESS_TOKEN_TTL);
       return { accessTokenProps: { ...(props as GrantProps), grantId } };
     },
   };

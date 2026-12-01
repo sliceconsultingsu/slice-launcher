@@ -4,8 +4,8 @@ import { MembershipError, type Identity, type State } from "../membership/contra
 import { authorizeMember } from "../platform/access";
 import type { ActivityStore } from "./activity";
 import type { Connection, ConnectionsResponse } from "./contracts";
-import { grantUserId, REFRESH_TOKEN_TTL } from "./oauth";
-import { cleanName } from "./supported-apps";
+import { grantUserId } from "./oauth";
+import { cleanName, returnTarget } from "./supported-apps";
 
 export type ConnectionDeps = {
   helpers: OAuthHelpers;
@@ -42,17 +42,31 @@ export async function listConnections(
     grants.map(async (grant): Promise<Connection> => {
       const activity = await deps.activity.get(userId, grant.id);
       const connectedAt = new Date(grant.createdAt * 1000);
-      // Prefer the library's own sliding expiry; otherwise the sign-in lapses 30 days after the
-      // last renewal (or the connection, before any renewal).
+      // Use the provider expiry; legacy records without it used a 30-day renewal window.
       const lapsesAt = grant.expiresAt
         ? new Date(grant.expiresAt * 1000)
         : new Date(
             (activity.renewedAt ? Date.parse(activity.renewedAt) : connectedAt.getTime()) +
-              REFRESH_TOKEN_TTL * 1000,
+              (activity.tokenLifetime ? activity.tokenLifetime + 30 * 86400 : 30 * 86400) * 1000,
           );
+      const issued = activity.renewedAt;
+      // A legacy exchange used seven-day tokens. The provider's grant expiry bounds access.
+      const expires = issued
+        ? new Date(
+            Math.min(
+              lapsesAt.getTime(),
+              Date.parse(issued) + (activity.tokenLifetime ?? 7 * 86400) * 1000,
+            ),
+          )
+        : null;
+      const client = returnTarget(grant.redirectUri);
       return {
+        tokenIssuedAt: issued,
+        tokenExpiresAt: expires?.toISOString() ?? null,
+        approvalDevice: cleanName(grant.metadata?.approvalDevice) || null,
+        hostedAI: client?.kind === "hosted",
         id: grant.id,
-        name: connectionName(grant.metadata),
+        name: client?.kind === "hosted" ? client.app : connectionName(grant.metadata),
         connectedAt: connectedAt.toISOString(),
         lastUsedAt: activity.lastUsedAt,
         lapsesAt: lapsesAt.toISOString(),

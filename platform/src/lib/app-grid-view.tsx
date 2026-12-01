@@ -178,15 +178,15 @@ function NewMenu({
     >
       <button
         ref={button}
-        className="secondary-button icon-button"
+        className="secondary-button"
         type="button"
         aria-expanded={open}
-        aria-label="New app or skill"
         title="New app or skill"
         disabled={disabled}
         onClick={() => setOpen((was) => !was)}
       >
         <PlusIcon />
+        Create a New App
       </button>
       {open && (
         <ul className="card-menu-list new-menu-list">
