@@ -24,6 +24,7 @@ The person you are helping probably has never written one. Your job is to get wh
 - Nothing in a skill runs, on Slice OS or anywhere else. It is text and pictures. There is no server code, no database and no tools of its own.
 - File types: ${ALLOWED_TYPES}. No scripts. A document, such as a slide template, is kept and handed over as it is. An AI that reads the skill is given an address to fetch it from, or asks its person to attach it. Say in the instructions what the document is for, and add pictures of its layouts, because an AI cannot look inside one the way it looks at a picture.
 - Limits: ${MAX_SKILL_FILES} files, ${megabytes(MAX_TEXT_BYTES)} a text file, ${megabytes(MAX_FILE_BYTES)} a picture or document, ${megabytes(MAX_VERSION_BYTES)} in all. The instructions can be up to ${MAX_INSTRUCTIONS.toLocaleString("en-US")} characters. One call carries up to ${megabytes(MAX_PUBLISH_BYTES)} in one slice_skill_publish; more goes through slice_skill_upload.
+- A skill does not need to carry Slice's own records. An AI reading it can call slice_history for who was a member in which year, who held which office, and which clients and teams Slice had each semester. Tell the AI in the instructions to call it, and keep in the skill only what that tool does not have.
 - A member can have ${SKILL_LIMIT} skills at a time.
 
 ## How to work with the person

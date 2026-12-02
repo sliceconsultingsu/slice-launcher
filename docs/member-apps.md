@@ -4,7 +4,7 @@ A member app is an app a Slice member makes with their own AI and publishes thro
 
 A member can also make a **skill**: instructions and material for an AI, with nothing to open and nothing that runs. It is made, shared and versioned the way an app is and has its own page: see [skills](skills.md).
 
-Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [the builder's kit](superpowers/specs/2026-11-19-app-builder-kit-design.md). Built-in apps (the alumni directory) are a different thing: they live in this repository under `platform/apps/` and are reviewed like any code. See [adding an app](adding-an-app.md).
+Design: [member apps](superpowers/specs/2026-11-19-member-apps-design.md) and [the builder's kit](superpowers/specs/2026-11-19-app-builder-kit-design.md). Built-in apps are a different thing: they live in this repository under `platform/apps/` and are reviewed like any code. None is built in today. See [adding an app](adding-an-app.md).
 
 **Status on December 1, 2026: apps made of screens and server code are both switched on.** There are two switches. The first turns on apps made of screens and needs no purchase; the maintainer [switched it on](#switching-member-apps-on) on November 24, 2026. The second lets an app include [server code and a database of its own](#server-code-and-a-database) and needs Cloudflare's Workers for Platforms; it was [switched on](#switching-server-code-on) on December 1, 2026, and checked on the real account that day for one member. What needs a second member has not been checked yet. The first member app, `notes`, was made and published on November 24, 2026, by the maintainer, with a command-line script rather than an AI app; see [what that checked and what has not been verified](#what-has-not-been-verified).
 
@@ -87,6 +87,8 @@ Each member app opens at `/build/<id>`, for everyone who can open it, and that p
 
 **What an app knows about the firm.** A page can fetch `/__slice/organization` and gets who holds which position and who is on which client's team: `{ semester, positionNames, roleNames, positions, projects }`, with each person as a member ID and a name. It is exactly what the signed-in member's own account already shows them (the same rule as the Positions and projects tab in [membership.md](membership.md)): someone shown the member directory gets the whole firm, and anyone else gets their own positions and teams. An app's code is written by its owners and editors, so the whole firm is given only when each of them is an active member who is shown the directory too; otherwise every visitor gets only their own, and nobody learns the directory through someone else's visit. No email address, phone number or picture is included, and the address is read only. Nothing a member is not already shown on their own account should be added to it without a way for a Slice admin to say which apps get it.
 
+**What an app knows about Slice's history.** A page can fetch `/__slice/history`, and the addresses under it, for who was a member in which year, who held which office, which clients Slice worked for and who was on each team, and who has graduated: see [Slice's history](history.md#reading-it). It follows the same rule as the firm's positions and teams, with one difference: it is all or nothing. A page is told the history only when the person using the app and everyone who runs the app are shown the member directory, and is refused with 403 otherwise. It is by name only, unless a Slice admin has chosen the app to be told [people's details](history.md#peoples-details-for-a-chosen-app). An app's server code reads the same history by asking `https://slice.internal/history/...`.
+
 <a id="the-apps-own-icon"></a>**The app's own icon.** A file named `icon.svg` or `icon.png` at the top of an app's files is its icon: Slice OS shows it on the app's card. It is taken from the version that is live (or was last live, or the first version while nothing has been), so a preview's new icon appears when the preview is made live. An SVG icon is square, 32 KB at most, and made of shapes only, with no text, style, script, embedded picture, link or anything loaded from outside the file; a PNG icon is square, 64 to 1024 pixels a side and 150 KB at most. A publish with an icon that breaks a rule is refused with a sentence saying which. The icon is the only file of a member's app that the launcher serves from its own address (`/api/member-apps/<id>/icon?v=<version>`), and only to someone who can open the app or works on it; it is always shown as a picture, where nothing in it can run, and the answer carries a content policy that runs nothing and reaches nothing even when the address is opened directly. An app with no icon is shown as a tile with its initials ([design profile](design-profile.md#app-icons)). The guide an AI reads asks it to draw one, and the starter app carries an example.
 
 **What the launcher adds to a page.** One thing: at the end of each page a person opens at the app's address, a script tag for `/__slice/seen.js`, which is the launcher's own. It tells the launcher every 30 seconds that the page is in use, so the person can see their own time in apps on their account ([App use](membership.md#app-use)). It shows nothing, reads nothing from the page and sends no content, and a page loaded by the app's own code is served exactly as published.
@@ -130,17 +132,19 @@ An app that was built into Slice OS can be rebuilt as a member app, so that it r
 - Its tools are no longer offered to anyone's AI. The new app offers its own, under its own name, once a Slice admin has approved them.
 - Nobody is told about it, so it has no card in Slice OS.
 
-A pair that is not two plain app IDs is ignored, so a mistake in the setting redirects nobody. Removing the pair brings the built-in app back at the next release. Its code and its tables stay until they are removed in changes of their own.
+A pair that is not two plain app IDs is ignored, so a mistake in the setting redirects nobody. While the built-in app's code is still in the repository, removing the pair brings it back at the next release. Its code and its tables stay until they are removed in changes of their own; the pair stays after that, so old links keep leading to the new app.
 
-**The Alumni directory moved on December 1, 2026**, to the member app `alumni-directory`. Its server code and screens were carried over from `platform/apps/alumni`, and its records were copied table by table from Slice OS's database into the app's own, with every row compared. The built-in copy was closed to everyone but Slice's admins before the copy was made. Its confirmation emails did not move: a member app cannot send email.
+**The Alumni directory moved on December 1, 2026**, to the member app `alumni-directory`. Its server code and screens were carried over from `platform/apps/alumni`, and its records were copied table by table from Slice OS's database into the app's own, with every row compared. The built-in copy was closed to everyone but Slice's admins before the copy was made. Its confirmation emails did not move: a member app cannot send email. The built-in code was removed from this repository the same day. Its tables in Slice OS's database, and the migrations that made them, are still there.
+
+**The example app.** With no app built in, `platform/apps/example` stands in for one in Slice OS's own tests and in `pnpm smoke:launcher`: one page and one read-only API with two made-up records. The `HIDDEN_APPS` setting in `platform/wrangler.jsonc` lists the IDs of built-in apps the live site does not serve. A hidden app has no card, no page, no API and no tools there, and nothing redirects to anything.
 
 ## Server code and a database
 
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. Slice OS still answers everything else from the app's files.
 
-- **Its own database.** `env.DB` is a SQLite database (Cloudflare D1) that belongs to that app alone and is the only thing its code can reach. It is made by the app's first version with server code and shared by every later version.
+- **Its own database.** `env.DB` is a SQLite database (Cloudflare D1) that belongs to that app alone. With Slice's history, below, it is the only thing its code can reach. It is made by the app's first version with server code and shared by every later version.
 - **Who is asking.** Slice OS adds `X-Slice-Member-Id`, `X-Slice-Member-Name` (percent-encoded), `X-Slice-Manager` (true for the app's owners and editors) and `X-Slice-Powers` to each request, after removing any the browser sent, along with every cookie and credential. The app's code decides who may read or change what.
-- **No reaching out.** Every call the code makes to another address is refused by a separate outbound Worker. It holds no secrets.
+- **No reaching out.** Every call the code makes to another address goes to a separate outbound Worker, which refuses it. The one exception is `https://slice.internal/history/...`, which that Worker passes to Slice OS so the code can read [Slice's history](history.md#reading-it). The outbound Worker holds no secrets.
 - **Limits.** 50 ms of processing and 50 subrequests per request, and at most 1 MB in a request.
 - **One Worker per publish.** Each version's code is uploaded under a name of its own, so putting an earlier version live runs exactly what was published then. The database is not versioned: an earlier version runs against today's data.
 - **The answer is cleaned.** Slice OS removes any cookie the code tries to set and applies the same browser rules as on every other response.
@@ -151,7 +155,7 @@ An app's code cannot be run on a developer's computer: Cloudflare's local runtim
 
 ## Tools for a member's AI
 
-An app with server code can also offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Tools are answered by the app's server code, so they are off for as long as server code is. Built on November 26, 2026; none of it has run in production.
+An app with server code can also offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Tools are answered by the app's server code. Built on November 26, 2026 and in use since December 1, 2026, when the Alumni directory's nine tools were approved; what has and has not been checked is under [what has not been verified](#what-has-not-been-verified).
 
 **Declaring them.** A publish can list up to 12 tools. Each has a name (up to 30 lower-case letters, digits and underscores), a description of up to 600 characters written for the AI that will call it, whether it only reads, the extra power a person needs (or none: anyone who can open the app), and a description of its input as JSON Schema. Slice OS keeps only the keywords it knows (`type`, `description`, `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `properties`, `required`, `items`, `minItems`, `maxItems`), accepts only the fields an input names, and refuses anything else in a sentence the builder's AI can act on. A version with tools and no `worker.js` is refused.
 
@@ -255,13 +259,13 @@ After the steps above, and only once Workers for Platforms is bought on the Clou
 **Done on December 1, 2026.** Workers for Platforms was bought that day, and steps 1 to 4 were carried out: the namespace `slice-apps` exists, the outbound Worker `slice-apps-outbound` is deployed, both secrets are stored (the maintainer stored the token himself), and the namespace is bound in `platform/wrangler.jsonc`. Steps 5 and 6 were run as far as one member can run them; see [what has not been verified](#what-has-not-been-verified).
 
 1. **Create the dispatch namespace:** `pnpm --filter @slice/launcher exec wrangler dispatch-namespace create slice-apps`.
-2. **Deploy the outbound Worker:** `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. It refuses every request and holds nothing.
+2. **Deploy the outbound Worker:** `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. It refuses every request but one, a read of Slice's history, which it passes to the launcher's private `AppHistory` entry through its one binding. It holds no secrets. Deploy it after the launcher release that adds or changes that entry.
 3. **Create an API token** limited to this account with _Workers Scripts: Edit_ and _D1: Edit_, and store it and the account ID as secrets of Slice OS: `wrangler secret put APPS_API_TOKEN` and `wrangler secret put APPS_ACCOUNT_ID`. Neither goes in Git.
 4. **Bind the namespace** in `platform/wrangler.jsonc` through a pull request:
 
    ```jsonc
    "dispatch_namespaces": [
-     { "binding": "APPS", "namespace": "slice-apps", "outbound": { "service": "slice-apps-outbound" } },
+     { "binding": "APPS", "namespace": "slice-apps", "outbound": { "service": "slice-apps-outbound", "parameters": ["asking"] } },
    ],
    ```
 
@@ -310,7 +314,7 @@ Still not checked against production:
 - **Sharing an app with another member**, as a viewer, an editor or an owner, and anyone but its first owner opening it.
 - **Asking for Public** and a Slice admin approving it.
 - **Taking an app offline, deleting it**, and the refusals for a member who is not on the app and for a suspended member.
-- **Everything about server code**, which is switched off: see the first paragraph of this section.
+- **Server code with a second member**: see the first paragraphs of this section.
 - **The workspace on the deployed site**, and in Safari and Firefox, which should honour the framing rule the same way but were not tried.
 - **A real AI watched reading a hand change and building on it.**
 

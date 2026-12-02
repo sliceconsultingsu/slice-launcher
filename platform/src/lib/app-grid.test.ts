@@ -23,7 +23,7 @@ const told = (id: string, overrides: Partial<AppView> = {}): AppView => ({
   owners: [],
   ...overrides,
 });
-const catalog = [app("alumni"), app("notes"), app("ledger")];
+const catalog = [app("example"), app("notes"), app("ledger")];
 const render = (
   state: Parameters<typeof AppGridView>[0]["state"],
   props: Partial<Parameters<typeof AppGridView>[0]> = {},
@@ -33,10 +33,10 @@ describe("which tiles a person sees", () => {
   it("keeps the apps they can open or run and hides the rest", () => {
     const shown = visibleApps(catalog, [
       told("ledger", { canOpen: true, visibility: "public" }),
-      told("alumni", { canManage: true }),
+      told("example", { canManage: true }),
       told("notes"),
     ]);
-    expect(shown.map((entry) => entry.app.id)).toEqual(["alumni", "ledger"]);
+    expect(shown.map((entry) => entry.app.id)).toEqual(["example", "ledger"]);
     expect(shown.map((entry) => entry.isPrivate)).toEqual([true, false]);
     expect(shown.map((entry) => entry.canManage)).toEqual([true, false]);
     // Built-in apps are the firm's apps. Running one as a Slice admin does not make it yours.
@@ -45,7 +45,7 @@ describe("which tiles a person sees", () => {
 
   it("puts a built-in app with a person's own apps too when they are named as its owner", () => {
     const [tile] = visibleApps(catalog, [
-      told("alumni", { canOpen: true, canManage: true, role: "owner" }),
+      told("example", { canOpen: true, canManage: true, role: "owner" }),
     ]);
     expect(tile.sections).toEqual(["yours", "firmwide"]);
   });
@@ -59,12 +59,12 @@ describe("the launcher grid", () => {
   it("makes each card one link to its app, under a heading naming the tab that is open", () => {
     const html = render({
       kind: "ready",
-      apps: visibleApps(catalog, [told("alumni", { canOpen: true })]),
+      apps: visibleApps(catalog, [told("example", { canOpen: true })]),
     });
     expect(html).toContain('<h2 id="apps-all" class="sr-only">All apps</h2>');
-    expect(html.match(/href="\/apps\/alumni"/g)).toHaveLength(1);
-    expect(html).toContain(">alumni app</a></h3>");
-    expect(html).not.toContain("/about/alumni");
+    expect(html.match(/href="\/apps\/example"/g)).toHaveLength(1);
+    expect(html).toContain(">example app</a></h3>");
+    expect(html).not.toContain("/about/example");
     expect(html).toContain("Private");
     expect(html).not.toContain("notes app");
   });
@@ -73,12 +73,12 @@ describe("the launcher grid", () => {
     const tiles = visibleApps(catalog, [
       told("notes", { canOpen: true }),
       told("ledger", { canOpen: true }),
-      told("alumni", { canOpen: true }),
+      told("example", { canOpen: true }),
     ]);
     const html = render({ kind: "ready", apps: tiles });
     const at = (name: string) => html.indexOf(`>${name} app</a>`);
-    expect(at("alumni")).toBeGreaterThan(-1);
-    expect(at("alumni")).toBeLessThan(at("ledger"));
+    expect(at("example")).toBeGreaterThan(-1);
+    expect(at("example")).toBeLessThan(at("ledger"));
     expect(at("ledger")).toBeLessThan(at("notes"));
   });
 
@@ -90,26 +90,26 @@ describe("the launcher grid", () => {
 
   it("narrows the apps to a search and says how many it found", () => {
     const tiles = visibleApps(catalog, [
-      told("alumni", { canOpen: true }),
+      told("example", { canOpen: true }),
       told("ledger", { canOpen: true }),
     ]);
     const html = renderToStaticMarkup(
       createElement(AppGridView, { state: { kind: "ready", apps: tiles }, startingQuery: "LEDG" }),
     );
     expect(html).toContain("ledger app");
-    expect(html).not.toContain("alumni app");
+    expect(html).not.toContain("example app");
     expect(html).toContain("1 app matches.");
   });
 
   it("says so when a search finds nothing, without hiding the search box", () => {
-    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const tiles = visibleApps(catalog, [told("example", { canOpen: true })]);
     const html = renderToStaticMarkup(
       createElement(AppGridView, { state: { kind: "ready", apps: tiles }, startingQuery: "zzz" }),
     );
     expect(html).toContain("No apps match “zzz”. Try another word.");
     expect(html).toContain("0 apps match.");
     expect(html).toContain('type="search"');
-    expect(html).not.toContain("alumni app");
+    expect(html).not.toContain("example app");
   });
 
   const mixed = (): Parameters<typeof AppGridView>[0]["state"] => ({
@@ -117,7 +117,7 @@ describe("the launcher grid", () => {
     canMake: true,
     apps: [
       ...visibleApps(catalog, [
-        told("alumni", { canOpen: true, canManage: true, role: "owner" }),
+        told("example", { canOpen: true, canManage: true, role: "owner" }),
         told("ledger", { canOpen: true, visibility: "public" }),
       ]),
       { app: app("p-7k2m9q"), isPrivate: true, canManage: true, sections: ["yours"] },
@@ -137,7 +137,7 @@ describe("the launcher grid", () => {
     expect(html).toContain(count("Shared with you", 0));
     expect(html.match(/aria-current/g)).toHaveLength(1);
     // Under all apps an app on two lists is still shown once.
-    expect(html.match(/>alumni app<\/a>/g)).toHaveLength(1);
+    expect(html.match(/>example app<\/a>/g)).toHaveLength(1);
   });
 
   it("shows only a tab's apps when it is open", () => {
@@ -146,11 +146,11 @@ describe("the launcher grid", () => {
     expect(yours).toMatch(
       /aria-current="true"><span class="app-tab-name"><svg[^]*?<\/svg>Your apps<\/span> <span class="app-tab-count">2<\/span>/,
     );
-    expect(yours).toContain("alumni app");
+    expect(yours).toContain("example app");
     expect(yours).toContain("p-7k2m9q app");
     expect(yours).not.toContain("ledger app");
     const firm = render(mixed(), { startingTab: "firmwide" });
-    expect(firm).toContain("alumni app");
+    expect(firm).toContain("example app");
     expect(firm).toContain("ledger app");
     expect(firm).not.toContain("p-7k2m9q app");
   });
@@ -159,7 +159,7 @@ describe("the launcher grid", () => {
     const shared = render(mixed(), { startingTab: "shared" });
     expect(shared).toContain("No apps have been shared with you yet.");
     expect(shared).not.toContain("empty-catalog");
-    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const tiles = visibleApps(catalog, [told("example", { canOpen: true })]);
     const onNew = () => {};
     const state = { kind: "ready" as const, apps: tiles, canMake: true };
     expect(render(state, { startingTab: "yours", onNew })).toContain(
@@ -180,13 +180,13 @@ describe("the launcher grid", () => {
   });
 
   it("gives a card its three dots only when there is something for them to open", () => {
-    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const tiles = visibleApps(catalog, [told("example", { canOpen: true })]);
     const without = render({ kind: "ready", apps: tiles });
     expect(without).not.toContain("More for");
     const withMenu = renderToStaticMarkup(
       createElement(AppGridView, { state: { kind: "ready", apps: tiles }, onMenu: () => {} }),
     );
-    expect(withMenu).toContain('aria-label="More for alumni app"');
+    expect(withMenu).toContain('aria-label="More for example app"');
     expect(withMenu).toContain('aria-expanded="false"');
   });
 
@@ -197,7 +197,7 @@ describe("the launcher grid", () => {
   it("offers a plus button, beside the search and when there are no apps", () => {
     const plus = "Create a New App</button>";
     const onNew = () => {};
-    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const tiles = visibleApps(catalog, [told("example", { canOpen: true })]);
     const some = render({ kind: "ready", apps: tiles, canMake: true }, { onNew });
     expect(some).toContain(plus);
     expect(some).toContain('aria-expanded="false"');
@@ -242,7 +242,7 @@ describe("the launcher grid", () => {
 
   it("lists skills as a section inside each tab, under the apps", () => {
     const tiles = [
-      ...visibleApps(catalog, [told("alumni", { canOpen: true })]),
+      ...visibleApps(catalog, [told("example", { canOpen: true })]),
       {
         app: { ...app("slides"), name: "Slice slides", description: "Build a deck the Slice way." },
         kind: "skill" as const,
@@ -258,7 +258,7 @@ describe("the launcher grid", () => {
     // Under all apps: the apps, then the skills under a heading of their own.
     const all = render(state);
     expect(all).toContain('<h3 id="skills-all" class="app-section-title">Skills</h3>');
-    expect(all.indexOf("alumni app")).toBeLessThan(all.indexOf("Slice slides"));
+    expect(all.indexOf("example app")).toBeLessThan(all.indexOf("Slice slides"));
     expect(all).toContain('href="/skills/slides"');
     // Under the tab it belongs to, and counted there. A tab with only skills says nothing is missing.
     const shared = render(state, { startingTab: "shared" });
@@ -266,7 +266,7 @@ describe("the launcher grid", () => {
     expect(shared).toContain('<h3 id="skills-shared" class="app-section-title">Skills</h3>');
     expect(shared).toContain("Slice slides");
     expect(shared).not.toContain("No apps have been shared with you yet.");
-    expect(shared).not.toContain("alumni app");
+    expect(shared).not.toContain("example app");
     // A tab it is not on has no Skills section at all.
     const yours = render(state, { startingTab: "yours" });
     expect(yours).not.toContain("app-section-title");
@@ -275,7 +275,7 @@ describe("the launcher grid", () => {
 
   it("searches skills with the apps and says how many of each it found", () => {
     const tiles = [
-      ...visibleApps(catalog, [told("alumni", { canOpen: true })]),
+      ...visibleApps(catalog, [told("example", { canOpen: true })]),
       {
         app: { ...app("slides"), name: "Slice slides", description: "Build a deck." },
         kind: "skill" as const,
@@ -289,7 +289,7 @@ describe("the launcher grid", () => {
     const found = render(state, { startingQuery: "deck" });
     expect(found).toContain("1 skill matches.");
     expect(found).toContain("Slice slides");
-    expect(found).not.toContain("alumni app");
+    expect(found).not.toContain("example app");
     expect(render(state, { startingQuery: "a" })).toContain("1 app and 1 skill match.");
     expect(render(state, { startingQuery: "zzz" })).toContain("0 apps match.");
   });
@@ -313,7 +313,7 @@ describe("the launcher grid", () => {
   });
 
   it("does not offer it while member apps are switched off, or before a person can use Slice", () => {
-    const tiles = visibleApps(catalog, [told("alumni", { canOpen: true })]);
+    const tiles = visibleApps(catalog, [told("example", { canOpen: true })]);
     const states: Parameters<typeof AppGridView>[0]["state"][] = [
       { kind: "ready", apps: tiles },
       { kind: "ready", apps: tiles, canMake: false },

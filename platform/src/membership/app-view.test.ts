@@ -52,20 +52,20 @@ function organization() {
 }
 const settings = (overrides: Record<string, unknown> = {}) => ({
   type: "app.update",
-  id: "alumni",
+  id: "example",
   visibility: "private",
   managers: [],
   people: [],
   ...overrides,
 });
-const alumni = (state: State, name: string) =>
-  memberView(state, `${name}-sub`).apps.find((app) => app.id === "alumni")!;
+const example = (state: State, name: string) =>
+  memberView(state, `${name}-sub`).apps.find((app) => app.id === "example")!;
 
 describe("what each person is told about an app", () => {
   it("lists every catalog app, closed by default to everyone but owners", () => {
     const { state } = organization();
-    expect(alumni(state, "ana")).toEqual({
-      id: "alumni",
+    expect(example(state, "ana")).toEqual({
+      id: "example",
       canOpen: false,
       canManage: false,
       canEdit: false,
@@ -75,7 +75,7 @@ describe("what each person is told about an app", () => {
       owners: [],
     });
     // A Slice admin manages every app without being named on it.
-    expect(alumni(state, "owner")).toMatchObject({
+    expect(example(state, "owner")).toMatchObject({
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -90,8 +90,8 @@ describe("what each person is told about an app", () => {
       settings({ managers: [ids.max], people: [{ memberId: ids.ana, powers: ["admin"] }] }),
     );
     const view = memberView(s, "ana-sub");
-    expect(alumni(s, "ana")).toEqual({
-      id: "alumni",
+    expect(example(s, "ana")).toEqual({
+      id: "example",
       canOpen: true,
       canManage: false,
       canEdit: false,
@@ -101,15 +101,15 @@ describe("what each person is told about an app", () => {
       owners: [{ id: ids.max, name: "max Example", title: "" }],
     });
     expect(view.counts).toBeUndefined();
-    expect(view.permissions).toContain("app.alumni.admin");
+    expect(view.permissions).toContain("app.example.admin");
   });
 
   it("gives the people who run an app its settings and the size of Slice", () => {
     const { state, ids } = organization();
     const s = act(state, settings({ managers: [ids.max] }));
     const view = memberView(s, "max-sub");
-    expect(alumni(s, "max")).toEqual({
-      id: "alumni",
+    expect(example(s, "max")).toEqual({
+      id: "example",
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -118,7 +118,7 @@ describe("what each person is told about an app", () => {
       managers: ["max Example"],
       owners: [{ id: ids.max, name: "max Example", title: "" }],
       settings: {
-        id: "alumni",
+        id: "example",
         visibility: "private",
         managers: [ids.max],
         editors: [],
@@ -133,8 +133,8 @@ describe("what each person is told about an app", () => {
   it("tells a pending person nothing about who runs an app", () => {
     const { state, ids } = organization();
     const s = act(state, settings({ visibility: "public", managers: [ids.max] }));
-    expect(alumni(s, "pat")).toEqual({
-      id: "alumni",
+    expect(example(s, "pat")).toEqual({
+      id: "example",
       canOpen: false,
       canManage: false,
       canEdit: false,
@@ -161,12 +161,12 @@ describe("what each person is told about an app", () => {
     });
     s = act(s, settings({ managers: [ids.max] }));
     expect(memberView(s, "ana-sub").members).toEqual([]);
-    expect(alumni(s, "ana").managers).toEqual([]);
-    expect(alumni(s, "ana").owners).toEqual([]);
+    expect(example(s, "ana").managers).toEqual([]);
+    expect(example(s, "ana").owners).toEqual([]);
     // Once she is on the app she can see who runs it.
     s = act(s, settings({ managers: [ids.max], people: [{ memberId: ids.ana, powers: [] }] }));
-    expect(alumni(s, "ana").managers).toEqual(["max Example"]);
-    expect(alumni(s, "ana").owners.map((owner) => owner.id)).toEqual([ids.max]);
+    expect(example(s, "ana").managers).toEqual(["max Example"]);
+    expect(example(s, "ana").owners.map((owner) => owner.id)).toEqual([ids.max]);
   });
 
   it("says who each owner is, with their role, so a card can show them and link to them", () => {
@@ -174,13 +174,13 @@ describe("what each person is told about an app", () => {
     let s = act(state, { type: "profile.update", name: "Max Example", title: "Analyst" }, "max");
     s = act(s, settings({ visibility: "public", managers: [ids.max, ids.ana] }));
     // In the order the members joined, the same as the names.
-    expect(alumni(s, "owner").owners).toEqual([
+    expect(example(s, "owner").owners).toEqual([
       { id: ids.ana, name: "ana Example", title: "" },
       { id: ids.max, name: "Max Example", title: "Analyst" },
     ]);
-    expect(alumni(s, "owner").managers).toEqual(["ana Example", "Max Example"]);
+    expect(example(s, "owner").managers).toEqual(["ana Example", "Max Example"]);
     // A built-in app was started by nobody in particular.
-    expect(alumni(s, "owner").owners.some((owner) => owner.made)).toBe(false);
+    expect(example(s, "owner").owners.some((owner) => owner.made)).toBe(false);
   });
 
   it("marks the owner who started an app a member made, and nobody else", () => {
@@ -231,7 +231,7 @@ describe("what each person is told about an app", () => {
     const today = { today: new Date("2026-11-30T12:00:00Z") };
     // Ana can see the member directory: the owner, the directory and the position all carry it.
     const ana = memberView(state, "ana-sub", today);
-    expect(ana.apps.find((app) => app.id === "alumni")!.owners).toEqual([
+    expect(ana.apps.find((app) => app.id === "example")!.owners).toEqual([
       { id: ids.max, name: "max Example", title: "Consultant", photo: where },
     ]);
     expect(ana.members.find((m) => m.id === ids.max)).toMatchObject({ photo: where });
@@ -307,22 +307,23 @@ describe("what each person is told about an app", () => {
       expect(told).not.toContain("-sub");
     }
     // An invited manager has no name to show yet.
-    expect(alumni(s, "ana").managers).toEqual(["max Example"]);
-    expect(alumni(s, "ana").owners.map((owner) => owner.id)).toEqual([ids.max]);
+    expect(example(s, "ana").managers).toEqual(["max Example"]);
+    expect(example(s, "ana").owners.map((owner) => owner.id)).toEqual([ids.max]);
   });
 
-  it("tells nobody about a built-in app that has moved to a member app", () => {
+  it("tells nobody about a built-in app that is not served here", () => {
     const { state } = organization();
     const before = memberView(state, "owner-sub").apps.map((app) => app.id);
-    expect(before).toContain("alumni");
-    const moved = new Map([["alumni", "alumni-directory"]]);
-    const after = memberView(state, "owner-sub", { moved }).apps.map((app) => app.id);
-    expect(after).not.toContain("alumni");
-    // Nothing else is hidden, and with nothing moved the view is as it was.
-    expect(after).toEqual(before.filter((id) => id !== "alumni"));
-    expect(memberView(state, "owner-sub", { moved: new Map() }).apps.map((app) => app.id)).toEqual(
-      before,
-    );
+    expect(before).toContain("example");
+    // Moved to a member app, or switched off: either way it is in this set.
+    const unserved = new Set(["example"]);
+    const after = memberView(state, "owner-sub", { unserved }).apps.map((app) => app.id);
+    expect(after).not.toContain("example");
+    // Nothing else is hidden, and with nothing in the set the view is as it was.
+    expect(after).toEqual(before.filter((id) => id !== "example"));
+    expect(
+      memberView(state, "owner-sub", { unserved: new Set() }).apps.map((app) => app.id),
+    ).toEqual(before);
   });
 
   it("offers organization permissions only to the level and member editors", () => {

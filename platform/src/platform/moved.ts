@@ -19,8 +19,28 @@ export function parseMoved(setting: unknown): ReadonlyMap<string, string> {
   return moved;
 }
 
-/** Everything in a catalog that has not moved. */
+/**
+ * From "example, other" to the built-in apps that are switched off: the example app that Slice
+ * OS's own checks use is one, on the live site. Anything that is not a plain app ID is ignored.
+ */
+export function parseHidden(setting: unknown): ReadonlySet<string> {
+  if (typeof setting !== "string") return new Set();
+  return new Set(
+    setting
+      .split(",")
+      .map((part) => part.trim())
+      .filter((id) => validAppId(id)),
+  );
+}
+
+/** The built-in apps Slice OS does not serve, list or offer to an AI: moved ones and hidden ones. */
+export const notServed = (
+  moved: ReadonlyMap<string, string>,
+  hidden: ReadonlySet<string>,
+): ReadonlySet<string> => new Set([...moved.keys(), ...hidden]);
+
+/** Everything in a catalog that is still served. */
 export const staying = <App extends { id: string }>(
   catalog: readonly App[],
-  moved: ReadonlyMap<string, string>,
-): App[] => catalog.filter((app) => !moved.has(app.id));
+  unserved: ReadonlySet<string>,
+): App[] => catalog.filter((app) => !unserved.has(app.id));

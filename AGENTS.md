@@ -4,7 +4,7 @@ Applies throughout this repository. Read this before planning or editing. Read a
 
 ## Goal and scope
 
-Build useful, maintainable internal tools for Slice Consulting while helping consultants learn to deliver reliable software. Favor clear code that the next student team can understand and operate. Prioritize the shared platform and approved app requirements; the alumni directory is a synthetic learning starter, not a production alumni database. See `docs/team/README.md` for the five contributor areas and shared integration ownership. Do not expand a task into unrelated features, dependencies, rewrites, scraping, or new services without agreement.
+Build useful, maintainable internal tools for Slice Consulting while helping consultants learn to deliver reliable software. Favor clear code that the next student team can understand and operate. Prioritize the shared platform and approved app requirements; no app with real records is built into this repository. The Alumni directory moved to a member app on Slice OS on December 1, 2026. The former team guide described five contributor areas and shared integration ownership. Do not expand a task into unrelated features, dependencies, rewrites, scraping, or new services without agreement.
 
 This is a public repository. Source, documentation, fixtures, PRs, and build artifacts must be safe to publish. Private membership and business data stay in approved private storage.
 
@@ -12,9 +12,9 @@ This is a public repository. Source, documentation, fixtures, PRs, and build art
 
 Member apps are the main way to make an app on Slice (the maintainer's decision, November 24, 2026). When a consultant asks you for a new app, tool, tracker, calculator or page, **do not create it in this repository**: no `pnpm app:create`, no new folder under `platform/apps/`, no pull request here. Read [making an app](docs/building-an-app.md) and follow its steps for agents. In short: tell the consultant it will be a member app, [connect to Slice](docs/connect-your-ai.md), call `slice_app_guide`, and build and publish through the `slice_app_*` tools from a folder outside this repository.
 
-Before you build, say plainly what a member app cannot do today. It is made of screens, so it cannot save anything between visits or share data between people, and it cannot call outside services, send email, read Slice's data or offer AI tools. If the request depends on one of those, stop and have the consultant ask the maintainer. Do not build it here as a way round the limit.
+Before you build, say plainly what a member app cannot do today. It cannot call outside services, send email, run on a schedule or read Slice's data. Saving something between visits, sharing data between people and offering AI tools need server code, which has been on since December 1, 2026 and which one app uses so far; an app's tools reach other people's AI only after a Slice admin approves them. If the request depends on something a member app cannot do, stop and have the consultant ask the maintainer. Do not build it here as a way round the limit.
 
-Work in this repository is on the platform itself and on a built-in app the maintainer has agreed to. The alumni directory is the only one.
+Work in this repository is on the platform itself. No app is built in today: the Alumni directory, the only one there has been, became the member app `alumni-directory` on December 1, 2026, and its code left this repository. A built-in app needs the maintainer's agreement before the work starts.
 
 ## Communicate as a business partner and teacher
 

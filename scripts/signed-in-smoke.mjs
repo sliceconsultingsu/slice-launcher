@@ -106,12 +106,12 @@ export async function checkSignedIn(baseUrl, { sessions, emails }) {
   assert.match(mine.headers.get("cache-control") ?? "", /no-store/);
   const view = await mine.json();
   assert.equal(view.me.email, emails.owner);
-  assert.ok(view.permissions.includes("app.alumni.open"), "An owner holds every permission");
-  const records = await call("/api/apps/alumni/records", sessions.owner);
+  assert.ok(view.permissions.includes("app.example.open"), "An owner holds every permission");
+  const records = await call("/api/apps/example/records", sessions.owner);
   assert.equal(records.status, 200, "A permitted member must reach the app API");
   assert.match(records.headers.get("cache-control") ?? "", /no-store/);
   await records.body?.cancel();
-  const page = await call("/apps/alumni", sessions.owner);
+  const page = await call("/apps/example", sessions.owner);
   assert.equal(page.status, 200, "A permitted member must reach the app page");
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
   // Every built-in app is shown under the one bar that leads back to the launcher and holds
@@ -138,19 +138,19 @@ export async function checkSignedIn(baseUrl, { sessions, emails }) {
   );
   await icon.body?.cancel();
   assert.ok(
-    view.apps?.some((app) => app.id === "alumni" && app.canOpen && app.canManage),
+    view.apps?.some((app) => app.id === "example" && app.canOpen && app.canManage),
     "An owner must be told they can open and manage every app",
   );
   // Each app has one page for its guide and settings; old guide links lead there.
-  const about = await call("/about/alumni", sessions.owner);
+  const about = await call("/about/example", sessions.owner);
   assert.equal(about.status, 200, "An app's own page must load");
   assert.match(about.headers.get("content-type") ?? "", /text\/html/);
   await about.body?.cancel();
-  const oldGuide = await call("/guides/alumni", sessions.owner);
+  const oldGuide = await call("/guides/example", sessions.owner);
   await oldGuide.body?.cancel();
   assert.ok(
     [301, 302, 303, 307, 308].includes(oldGuide.status) &&
-      new URL(oldGuide.headers.get("location") ?? "", baseUrl).pathname === "/about/alumni",
+      new URL(oldGuide.headers.get("location") ?? "", baseUrl).pathname === "/about/example",
     "An old guide link must lead to the app's page",
   );
 
@@ -166,11 +166,11 @@ export async function checkSignedIn(baseUrl, { sessions, emails }) {
     "A pending member must not be shown any app",
   );
   assert.equal(
-    await status("/api/apps/alumni/records", sessions.pending),
+    await status("/api/apps/example/records", sessions.pending),
     403,
     "A pending member must not reach the app API",
   );
-  const refused = await call("/apps/alumni", sessions.pending);
+  const refused = await call("/apps/example", sessions.pending);
   await refused.body?.cancel();
   assert.ok(
     [302, 303, 307, 308].includes(refused.status) &&

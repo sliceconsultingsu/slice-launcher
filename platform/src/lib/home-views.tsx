@@ -1,5 +1,6 @@
 // The views behind the home page: the launcher for signed-in people, the front page for
 // everyone else, and a placeholder while that is being checked.
+import { TourOnFirstVisit } from "../connect-ai/connect-ai-tour";
 import { SignInCard } from "../membership/sign-in-card";
 import { AppGrid } from "./app-grid";
 import { SiteHeader } from "./site-header";
@@ -64,6 +65,7 @@ export function Launcher() {
           <AppGrid />
         </section>
       </main>
+      <TourOnFirstVisit />
     </>
   );
 }

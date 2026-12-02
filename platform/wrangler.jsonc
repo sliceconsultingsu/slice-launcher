@@ -49,10 +49,13 @@
     // Switched on November 24, 2026. Set it back to "false" to switch off; apps are kept.
     "MEMBER_APPS_ENABLED": "true",
     // Built-in apps that have moved to a member app, as "old:new" pairs with commas between
-    // (docs/member-apps.md, "A built-in app that has moved"). A moved app is no longer served,
-    // listed or offered to an AI from Slice OS; its old addresses lead to the new app. The
-    // Alumni directory moved on December 1, 2026. Remove the pair to bring the built-in app back.
+    // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
+    // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.
     "MOVED_APPS": "alumni:alumni-directory",
+    // Built-in apps that are switched off here, with commas between: not served, listed or
+    // offered to an AI. The example app is the one Slice OS's own checks use; nobody needs it
+    // on the live site.
+    "HIDDEN_APPS": "example",
     "FORMER_HOSTS": "slice-launcher.ivan27chen.workers.dev",
   },
   // Server code for member apps (docs/member-apps.md, "Switching server code on"). Each app's
@@ -64,7 +67,9 @@
     {
       "binding": "APPS",
       "namespace": "slice-apps",
-      "outbound": { "service": "slice-apps-outbound" },
+      // "asking" is what the launcher tells the outbound Worker about each request it hands to
+      // an app: which app, and for which member (src/history/for-apps.ts).
+      "outbound": { "service": "slice-apps-outbound", "parameters": ["asking"] },
     },
   ],
   // Grants, passes and AI activity records for Slice's own AI sign-in (namespace

@@ -3,7 +3,7 @@
 // every request, and serves the live version's files itself, with the browser rules it chooses.
 import { editsApp } from "../membership/app-access";
 import type { State, VersionRecord } from "../membership/contracts";
-import { effectivePermissions, organizationView } from "../membership/domain";
+import { appSeesFirm, effectivePermissions, organizationView } from "../membership/domain";
 import { appAddress } from "../platform/address";
 import { cookie } from "../membership/session";
 import { appIdentity, redeemPass, startState, STATE_COOKIE } from "./app-sessions";
@@ -13,6 +13,10 @@ import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
 import { seenScript } from "../usage/usage";
+import { askedAt } from "../history/history";
+import type { HistoryAnswer, HistoryAsk, HistoryReader } from "../history/history";
+import { appReader, HISTORY_PATH, PICTURE_PATH, pictureFor, REFUSED } from "../history/for-apps";
+import type { Asking } from "../history/for-apps";
 import { KIT, KIT_FILES, screenName } from "../app-shape/rules";
 
 export type FrontDoorDeps = {
@@ -26,7 +30,10 @@ export type FrontDoorDeps = {
    * The Worker a version's server code was uploaded as, by name, or null if there is none by
    * that name. Left out while server code is switched off.
    */
-  server?: (script: string) => { fetch(request: Request): Promise<Response> } | null;
+  server?: (
+    script: string,
+    asking: Asking,
+  ) => { fetch(request: Request): Promise<Response> } | null;
   /**
    * Where a person's use of an app is counted (src/usage/usage.ts): an opening of one of its
    * pages, and a page's word that it is still in use. Neither ever fails. Left out, nothing is
@@ -36,6 +43,16 @@ export type FrontDoorDeps = {
     open(memberId: string, appId: string): Promise<void>;
     seen(memberId: string, appId: string): Promise<void>;
   };
+  /**
+   * Answers a question about Slice's history (src/history/history.ts). Left out, an app's page
+   * is told there is none for it.
+   */
+  history?: (ask: () => HistoryAsk, reader: HistoryReader) => Promise<HistoryAnswer>;
+  /**
+   * One person's picture by the name it is stored under (src/membership/photo-api.ts), for an
+   * app that is told people's details. Left out, no app is shown a picture.
+   */
+  picture?: (key: string) => Promise<Response>;
   /**
    * One file of what every app in the shape loads from Slice OS: React, the kit and Slice's look
    * (scripts/build-kit.mjs), by name. Null when there is no such file. Left out, an app in the
@@ -284,6 +301,34 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
       return json(200, organizationView(state, member, appId));
     }
+    // Slice's history: past members, offices, clients and teams. Like the organization above,
+    // a page is told it only when the person using the app and everyone who runs the app are
+    // shown the member directory. It is by name only, unless a Slice admin has said this app is
+    // told people's details; even then a page is told only what people offered, never the rest
+    // (src/history/for-apps.ts).
+    if (url.pathname === HISTORY_PATH || url.pathname.startsWith(`${HISTORY_PATH}/`)) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      if (!deps.history || !appSeesFirm(state, member, appId)) return json(403, { error: REFUSED });
+      const told = await deps.history(
+        () => askedAt(url.pathname.slice(HISTORY_PATH.length), url.searchParams),
+        appReader(state, app, "page"),
+      );
+      return json(told.status, told.body);
+    }
+    // A member's Slice OS picture, for an app that is told people's details and under the same
+    // rule as the history. It is asked for by the member's ID, so the app never learns the name
+    // the picture is stored under, and it is not kept long: a person can change or remove it.
+    if (url.pathname.startsWith(`${PICTURE_PATH}/`)) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      const key = appSeesFirm(state, member, appId)
+        ? pictureFor(state, app, url.pathname.slice(PICTURE_PATH.length + 1))
+        : null;
+      const found = key && deps.picture ? await deps.picture(key) : null;
+      if (!found?.ok) return text(404, "Not found");
+      const headers = new Headers(found.headers);
+      headers.set("Cache-Control", "private, max-age=3600");
+      return new Response(request.method === "HEAD" ? null : found.body, { status: 200, headers });
+    }
     // A page saying it is still in use, and the script that says so. Both are for someone who
     // may open the app, which is everyone who reaches this point.
     if (url.pathname === SEEN_PATH) {
@@ -327,7 +372,8 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       // The live version's own Worker, if that version was published with server code.
       const version = await record(appId, shown);
       if (!version?.server) return json(404, { error: "This app has no server code." });
-      const worker = deps.server?.(version.server.script) ?? null;
+      const worker =
+        deps.server?.(version.server.script, { app: appId, member: member.id }) ?? null;
       if (!worker) return json(503, { error: "This app's server code is switched off." });
       // What the app's code is told comes from the launcher, never from the browser: no cookie,
       // no credentials, and none of the identity headers as the browser sent them.

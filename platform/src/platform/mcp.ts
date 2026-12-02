@@ -10,6 +10,7 @@ import type { State, Identity } from "../membership/contracts";
 import { errorResponse } from "../membership/api";
 import { MAX_PUBLISH_REQUEST_BYTES, registerMemberAppTools } from "../member-apps/tools";
 import { registerSkillTools } from "../skills/tools";
+import { registerHistoryTool } from "../history/tool";
 import { authorizeApp, authorizeMember } from "./access";
 import type { AppDescriptor, AppTool } from "./contracts";
 import type { PlatformDependencies } from "./dispatch";
@@ -123,6 +124,9 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
         registerMemberAppTools(server, dependencies.memberApps, identity);
       // The tools an AI uses to read a skill its person added, and to write the person's own.
       if (dependencies.skills) registerSkillTools(server, dependencies.skills, identity);
+      // Slice's own history, for an AI answering a question or following a skill that needs it.
+      if (dependencies.history)
+        registerHistoryTool(server, dependencies.history, identity, dependencies.loadState);
       for (const { app, tool, name } of registeredTools(dependencies)) {
         if (!canUse(state, identity, app, tool)) continue;
         server.registerTool(
@@ -173,7 +177,7 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
             annotations: {
               readOnlyHint: offered.tool.readOnly,
               destructiveHint: !offered.tool.readOnly,
-              // An app's server code can reach only its own database.
+              // An app's server code can reach only its own database and Slice's history.
               openWorldHint: false,
             },
           },

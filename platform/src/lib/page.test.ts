@@ -18,7 +18,7 @@ it("renders only the shell until it knows whether someone is signed in", () => {
   entries.push(...catalog);
   const html = renderToStaticMarkup(createElement(Home));
   expect(html).toContain('aria-busy="true"');
-  expect(html).not.toContain("Alumni directory");
+  expect(html).not.toContain("Example app");
   expect(html).not.toContain("Sign in with Google");
 });
 it("front page shows the logo, whose apps these are, and Google sign-in only", () => {
@@ -43,8 +43,8 @@ it("shows no tiles until it knows which apps this person can open", () => {
   const html = renderToStaticMarkup(createElement(Launcher));
   expect(html).toContain("Applications");
   expect(html).toContain('aria-busy="true"');
-  expect(html).not.toContain("Alumni directory");
-  expect(html).not.toContain('href="/apps/alumni"');
+  expect(html).not.toContain("Example app");
+  expect(html).not.toContain('href="/apps/example"');
 });
 it("points people from the footer to making an app, not to adding one to the launcher's code", () => {
   const html = renderToStaticMarkup(createElement(Footer));

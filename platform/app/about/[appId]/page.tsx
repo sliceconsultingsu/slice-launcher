@@ -7,7 +7,7 @@ import { findGuide } from "../../../src/lib/guides";
 import { MemberAboutView } from "../../../src/lib/member-about-view";
 import { validAppId } from "../../../src/member-apps/rules";
 import { SiteHeader } from "../../../src/lib/site-header";
-import { movedApps } from "../../../src/platform/moved-runtime";
+import { movedApps, unservedApps } from "../../../src/platform/moved-runtime";
 
 // One page per app: its guide for everyone who can open it, and its settings for the people who
 // run it. The page shell is public catalog information, like app.json; what it shows a person
@@ -36,6 +36,8 @@ export default async function AboutPage({ params }: { params: Promise<{ appId: s
   // A built-in app that has moved: its page is the page of the app that replaced it.
   const movedTo = movedApps().get(appId);
   if (movedTo) redirect(`/about/${movedTo}`);
+  // A built-in app that is switched off has no page.
+  if (unservedApps().has(appId)) notFound();
   const guide = findGuide(appId);
   if (!guide && !validAppId(appId)) notFound();
   return (

@@ -11,7 +11,7 @@ import { identityToken } from "./identity";
 
 // App settings end to end, with invented people: an owner, Morgan (who comes to run the app)
 // and Olive (an ordinary member).
-const POWER = "Manage alumni data and review proposed changes";
+const POWER = "Manage the example records";
 
 async function signIn(browser: Browser, email: string) {
   const context = await browser.newContext({
@@ -76,7 +76,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     // Start from an app nobody has been given.
     await send(owner.context, {
       type: "app.update",
-      id: "alumni",
+      id: "example",
       visibility: "private",
       managers: [],
       people: [],
@@ -87,7 +87,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await expect(olive.page.getByText("No apps have been shared with you yet.")).toBeVisible();
     await expect(olive.page.getByRole("link", { name: /^Open/ })).toHaveCount(0);
     await accessible(olive.page);
-    await olive.page.goto("/about/alumni");
+    await olive.page.goto("/about/example");
     await expect(olive.page.getByText("This app is private.")).toBeVisible();
     await expect(olive.page.getByText("Ask a Slice admin for access.")).toBeVisible();
     await expect(olive.page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
@@ -95,7 +95,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     expect((await olive.context.request.get("/api/membership")).status()).toBe(200);
 
     // The owner opens it to everyone, after being told how many people that reaches.
-    await owner.page.goto("/about/alumni");
+    await owner.page.goto("/about/example");
     await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await accessible(owner.page);
     await owner.page.screenshot({
@@ -105,7 +105,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await owner.page.getByRole("radio", { name: /^Public/ }).check();
     await owner.page.getByRole("button", { name: "Save changes" }).click();
     await expect(owner.page.getByRole("alert")).toContainText(
-      /This opens Alumni directory to all \d+ active members/,
+      /This opens Example app to all \d+ active members/,
     );
     await accessible(owner.page);
     await owner.page.getByRole("button", { name: "Cancel" }).click();
@@ -116,17 +116,17 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await expect(owner.page.getByText(/^Public · Managed by Slice's admins/)).toBeVisible();
 
     await olive.page.goto("/");
-    await expect(olive.page.getByRole("heading", { name: "Alumni directory" })).toBeVisible();
+    await expect(olive.page.getByRole("heading", { name: "Example app" })).toBeVisible();
     await expect(
-      olive.page.getByRole("link", { name: "Alumni directory", exact: true }),
-    ).toHaveAttribute("href", "/apps/alumni");
+      olive.page.getByRole("link", { name: "Example app", exact: true }),
+    ).toHaveAttribute("href", "/apps/example");
     // Its guide is behind the card's three dots; she does not run it, so there are no settings.
-    await olive.page.getByRole("button", { name: "More for Alumni directory" }).click();
-    await expect(
-      olive.page.getByRole("button", { name: "Settings for Alumni directory" }),
-    ).toHaveCount(0);
-    await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
-    const details = olive.page.getByRole("dialog", { name: "Alumni directory" });
+    await olive.page.getByRole("button", { name: "More for Example app" }).click();
+    await expect(olive.page.getByRole("button", { name: "Settings for Example app" })).toHaveCount(
+      0,
+    );
+    await olive.page.getByRole("button", { name: "Details for Example app" }).click();
+    const details = olive.page.getByRole("dialog", { name: "Example app" });
     await expect(
       details.getByText("Public · Managed by Slice's admins · Open to every member."),
     ).toBeVisible();
@@ -141,7 +141,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
 
     // The app's own pages carry the bar a member app's workspace has. A member is offered the
     // way back and the app's details; nothing about sharing it or where its code is.
-    await olive.page.goto("/apps/alumni");
+    await olive.page.goto("/apps/example");
     const olivesBar = olive.page.getByRole("banner");
     // The Slice OS logo is on an app's pages too, small, at the start of the bar.
     await expect(olivesBar.getByRole("link", { name: "Slice OS home" })).toHaveAttribute(
@@ -155,14 +155,14 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
       "href",
       "/",
     );
-    await expect(olivesBar.getByText("Alumni directory", { exact: true })).toBeVisible();
+    await expect(olivesBar.getByText("Example app", { exact: true })).toBeVisible();
     await expect(olivesBar.getByText("Public", { exact: true })).toBeVisible();
     await expect(olivesBar.getByRole("button", { name: "Share" })).toHaveCount(0);
     await expect(olivesBar.getByText(/on GitHub/)).toHaveCount(0);
     await expect(olivesBar.getByRole("button", { name: /^(History|Code) of/ })).toHaveCount(0);
-    await olivesBar.getByRole("button", { name: "More for Alumni directory" }).click();
-    await olive.page.getByRole("button", { name: "Details for Alumni directory" }).click();
-    const fromBar = olive.page.getByRole("dialog", { name: "Alumni directory" });
+    await olivesBar.getByRole("button", { name: "More for Example app" }).click();
+    await olive.page.getByRole("button", { name: "Details for Example app" }).click();
+    const fromBar = olive.page.getByRole("dialog", { name: "Example app" });
     await expect(fromBar.getByText(/^Public · Managed by Slice's admins/)).toBeVisible();
     // Already in the app, so its details offer no way into it.
     await expect(fromBar.getByRole("link", { name: /^Open/ })).toHaveCount(0);
@@ -171,7 +171,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
 
     // Whoever runs the app gets the buttons a member app's bar has: History, Share and Code, in
     // that order. A built-in app's history and code are on GitHub, and the bar says so.
-    await owner.page.goto("/apps/alumni/alumni/example");
+    await owner.page.goto("/apps/example/example/example");
     const ownersBar = owner.page.getByRole("banner");
     await expect(
       ownersBar.getByText("Built into Slice, so its code and history are on GitHub."),
@@ -182,15 +182,15 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
       "Code",
     ]);
     await expect(
-      ownersBar.getByRole("button", { name: "History of Alumni directory, on GitHub" }),
+      ownersBar.getByRole("button", { name: "History of Example app, on GitHub" }),
     ).toBeVisible();
     await expect(
-      ownersBar.getByRole("button", { name: "Code of Alumni directory, on GitHub" }),
+      ownersBar.getByRole("button", { name: "Code of Example app, on GitHub" }),
     ).toBeVisible();
     await accessible(owner.page);
     await owner.page.screenshot({ path: test.info().outputPath("built-in-bar-desktop.png") });
     await ownersBar.getByRole("button", { name: "Share" }).click();
-    const sharing = owner.page.getByRole("dialog", { name: "Settings for Alumni directory" });
+    const sharing = owner.page.getByRole("dialog", { name: "Settings for Example app" });
     await expect(sharing.getByRole("radio", { name: /^Public/ })).toBeChecked();
     await accessible(owner.page);
     await sharing.getByRole("button", { name: "Close" }).click();
@@ -198,7 +198,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await accessible(owner.page);
     await owner.page.screenshot({ path: test.info().outputPath("built-in-bar-mobile.png") });
     await owner.page.setViewportSize({ width: 1280, height: 720 });
-    await owner.page.goto("/about/alumni");
+    await owner.page.goto("/about/example");
     await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
 
     // Back to private: Olive is added by name with one extra power, and Morgan owns the app.
@@ -266,7 +266,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     // On the app's launcher card the note stays inside the card, and the card still opens
     // the app from its name.
     await owner.page.goto("/");
-    const tile = owner.page.locator(".app-card", { hasText: "Alumni directory" });
+    const tile = owner.page.locator(".app-card", { hasText: "Example app" });
     const onTile = tile.locator(".private-hint");
     await onTile.hover();
     await expect.poll(async () => (await noteBox(onTile)).width).toBeGreaterThan(100);
@@ -277,11 +277,11 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await accessible(owner.page);
     await owner.page.screenshot({ path: test.info().outputPath("private-note-card.png") });
     await owner.page.mouse.move(0, 0);
-    await expect(tile.getByRole("link", { name: "Alumni directory" })).toHaveAttribute(
+    await expect(tile.getByRole("link", { name: "Example app" })).toHaveAttribute(
       "href",
-      "/apps/alumni",
+      "/apps/example",
     );
-    await owner.page.goto("/about/alumni");
+    await owner.page.goto("/about/example");
     await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await owner.page.setViewportSize({ width: 390, height: 844 });
     await accessible(owner.page);
@@ -291,13 +291,13 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     });
     await owner.page.setViewportSize({ width: 1280, height: 720 });
     const olivesView = await (await olive.context.request.get("/api/membership")).json();
-    expect(olivesView.permissions).toContain("app.alumni.admin");
-    expect(olivesView.permissions).not.toContain("app.alumni.refresh.run");
+    expect(olivesView.permissions).toContain("app.example.admin");
+    expect(olivesView.permissions).not.toContain("app.example.refresh.run");
 
     // Olive sees the guide and the way in, with no settings. Morgan sees the settings.
-    await olive.page.goto("/about/alumni");
+    await olive.page.goto("/about/example");
     await expect(olive.page.getByText(/^Private\..* · Owned by Morgan Example/)).toBeVisible();
-    await expect(olive.page.getByRole("link", { name: "Open Alumni directory" })).toBeVisible();
+    await expect(olive.page.getByRole("link", { name: "Open Example app" })).toBeVisible();
     await expect(olive.page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
     await olive.page.setViewportSize({ width: 390, height: 844 });
     await accessible(olive.page);
@@ -312,7 +312,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     const directory = (page: Page, name: string) =>
       page
         .getByRole("region", { name, exact: true })
-        .getByRole("link", { name: "Alumni directory", exact: true });
+        .getByRole("link", { name: "Example app", exact: true });
     await morgan.page.goto("/");
     for (const name of ["Your apps", "Slice apps"]) {
       await tabs(morgan.page).filter({ hasText: name }).click();
@@ -325,7 +325,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await expect(owner.page.getByRole("region", { name: "Your apps" })).toBeVisible();
     await expect(directory(owner.page, "Your apps")).toHaveCount(0);
 
-    await morgan.page.goto("/about/alumni");
+    await morgan.page.goto("/about/example");
     await expect(morgan.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await accessible(morgan.page);
     // An owner sees names, never addresses.
@@ -346,7 +346,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
         revision: current.revision,
         command: {
           type: "app.update",
-          id: "alumni",
+          id: "example",
           visibility: "public",
           managers: [morganId],
           people: [],
@@ -356,11 +356,11 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     expect(attempt.status()).toBe(403);
 
     // A save made from an out-of-date page is refused and says to reload.
-    await owner.page.goto("/about/alumni");
+    await owner.page.goto("/about/example");
     await expect(owner.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await send(morgan.context, {
       type: "app.update",
-      id: "alumni",
+      id: "example",
       visibility: "private",
       managers: [morganId],
       people: [],
@@ -370,7 +370,7 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await owner.page.getByRole("button", { name: "Open to everyone" }).click();
     await expect(owner.page.getByRole("alert")).toContainText("Reload");
     const after = await (await owner.context.request.get("/api/membership")).json();
-    expect(after.apps.find((app: { id: string }) => app.id === "alumni").visibility).toBe(
+    expect(after.apps.find((app: { id: string }) => app.id === "example").visibility).toBe(
       "private",
     );
   } finally {
@@ -389,10 +389,10 @@ test("someone with no profile, or not yet approved, is sent to their account", a
     await expect(
       newcomer.page.getByText("Finish setting up your account to see your apps."),
     ).toBeVisible();
-    await newcomer.page.goto("/about/alumni");
+    await newcomer.page.goto("/about/example");
     await expect(newcomer.page.getByText(/membership is not active yet/)).toBeVisible();
     await send(newcomer.context, { type: "join" });
-    await newcomer.page.goto("/about/alumni");
+    await newcomer.page.goto("/about/example");
     await expect(newcomer.page.getByText(/membership is not active yet/)).toBeVisible();
     await expect(newcomer.page.getByRole("link", { name: "Go to your account" })).toBeVisible();
     await accessible(newcomer.page);
@@ -404,7 +404,7 @@ test("someone with no profile, or not yet approved, is sent to their account", a
 });
 
 test("a signed-out visitor to an app's page is offered sign-in", async ({ page }) => {
-  await page.goto("/about/alumni");
+  await page.goto("/about/example");
   await expect(page.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Manage this app" })).toHaveCount(0);
 });

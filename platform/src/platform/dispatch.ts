@@ -6,6 +6,7 @@ import { authorizeApp } from "./access";
 import type { AppDescriptor, AppModule, AppPageProps } from "./contracts";
 import type { MemberApps } from "../member-apps/service";
 import type { Skills } from "../skills/service";
+import type { AskHistory } from "../history/tool";
 
 export interface PlatformDependencies {
   catalog: readonly AppDescriptor[];
@@ -16,6 +17,8 @@ export interface PlatformDependencies {
   memberApps?: MemberApps;
   /** Skills (docs/skills.md). Left out while member apps are switched off. */
   skills?: Skills;
+  /** Slice's history (docs/history.md). Left out, no AI is offered the tool that reads it. */
+  history?: AskHistory;
   /**
    * Counts a person opening one of a built-in app's pages (src/usage/usage.ts). It never fails.
    * Left out, nothing is counted.

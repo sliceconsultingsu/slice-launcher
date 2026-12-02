@@ -40,8 +40,8 @@ export type MembershipDeps = {
   appHost?: string | null;
   /** Whether a member app can include server code and a database of its own. */
   appServer?: boolean;
-  /** Built-in apps that have moved to a member app; they are told to nobody. */
-  moved?: ReadonlyMap<string, string>;
+  /** Built-in apps that are not served here; they are told to nobody. */
+  unserved?: ReadonlySet<string>;
   /** One person's use of each app lately (src/usage/usage.ts). Left out, there is none to show. */
   usage?: (memberId: string) => Promise<AppUse[]>;
   /** Deletes what is on record about a removed person's use of apps. It never fails. */
@@ -117,7 +117,7 @@ export async function membershipRequest(
   const view = {
     appHost: deps.appHost ?? null,
     appServer: deps.appServer === true,
-    moved: deps.moved,
+    unserved: deps.unserved,
   };
   if (request.method === "GET") {
     const member = state.members.find((m) => m.subject === identity.subject);

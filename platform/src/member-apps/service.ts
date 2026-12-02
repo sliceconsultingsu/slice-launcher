@@ -48,6 +48,7 @@ import { appsOnly, memberAppDescriptor, shownVersion, toolsApproved } from "./re
 import { isShaped, readShaped, shapedFiles } from "../app-shape/build";
 import { SHAPE } from "../app-shape/rules";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
+import type { Asking } from "../history/for-apps";
 
 export { CREATES_PER_DAY };
 
@@ -64,7 +65,10 @@ export type MemberAppsDeps = {
    * The Worker a version's server code was uploaded as, by name. An app's tools are answered by
    * it. Left out while server code is switched off.
    */
-  server?: (script: string) => { fetch(request: Request): Promise<Response> } | null;
+  server?: (
+    script: string,
+    asking: Asking,
+  ) => { fetch(request: Request): Promise<Response> } | null;
   /** A saved version record. Records never change, so this may remember them between requests. */
   version?: (appId: string, version: number) => Promise<VersionRecord | null>;
   /** How long a tool has to answer, in milliseconds. Left out except in tests. */
@@ -524,7 +528,8 @@ export class MemberApps {
     const found = app ? await this.toolsOf(state, member, app) : null;
     const tool = found?.tools.find((item) => item.name === name);
     if (!found || !tool) throw new MembershipError(403, "You can no longer use this tool.");
-    const worker = this.deps.server?.(found.server.script) ?? null;
+    const worker =
+      this.deps.server?.(found.server.script, { app: appId, member: member.id }) ?? null;
     if (!worker) throw new MembershipError(503, "This app's server code is switched off.");
     const body = JSON.stringify(input ?? {});
     if (new TextEncoder().encode(body).byteLength > MAX_TOOL_INPUT_BYTES)

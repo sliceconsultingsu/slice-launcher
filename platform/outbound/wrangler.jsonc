@@ -7,4 +7,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // The launcher's private entry for an app's server code reading Slice's history
+  // (platform/worker/index.ts). It is the only thing this Worker can reach.
+  "services": [{ "binding": "OS", "service": "slice-launcher", "entrypoint": "AppHistory" }],
 }

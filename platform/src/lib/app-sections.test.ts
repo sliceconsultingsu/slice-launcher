@@ -82,7 +82,7 @@ describe("the tabs", () => {
   const tiles = [
     tile("Zebra", ["firmwide"]),
     tile("notes", ["yours"], "Shared notes for the team"),
-    tile("Alumni directory", ["yours", "firmwide"], "Find Slice alumni"),
+    tile("Example app", ["yours", "firmwide"], "Find Slice example"),
     tile("Deal tracker", ["shared"]),
     tile("Budget", ["yours"]),
   ];
@@ -102,13 +102,13 @@ describe("the tabs", () => {
   });
 
   it("list their apps alphabetically, ignoring capitals", () => {
-    expect(names("yours")).toEqual(["Alumni directory", "Budget", "notes"]);
-    expect(names("firmwide")).toEqual(["Alumni directory", "Zebra"]);
+    expect(names("yours")).toEqual(["Budget", "Example app", "notes"]);
+    expect(names("firmwide")).toEqual(["Example app", "Zebra"]);
     expect(names("shared")).toEqual(["Deal tracker"]);
   });
 
   it("show an app on every list it is on, and once under all apps", () => {
-    expect(names("all")).toEqual(["Alumni directory", "Budget", "Deal tracker", "notes", "Zebra"]);
+    expect(names("all")).toEqual(["Budget", "Deal tracker", "Example app", "notes", "Zebra"]);
   });
 
   it("keep a tab that has nothing on it, so it can say so", () => {
@@ -126,7 +126,7 @@ describe("the tabs", () => {
 describe("searching the tabs", () => {
   const tiles = [
     tile("Notes", ["yours"], "Shared notes for the team"),
-    tile("Alumni directory", ["firmwide"], "Find Slice alumni"),
+    tile("Example app", ["firmwide"], "Find Slice example"),
     tile("Deal tracker", ["shared"], "Follow each deal"),
   ];
   const found = (query: string, id: TabId = "all") =>
@@ -135,7 +135,7 @@ describe("searching the tabs", () => {
       .tiles.map((item) => item.app.name);
 
   it("matches the name in any case", () => {
-    expect(found("ALUMNI")).toEqual(["Alumni directory"]);
+    expect(found("EXAMPLE")).toEqual(["Example app"]);
   });
 
   it("matches the description as well", () => {
@@ -143,8 +143,8 @@ describe("searching the tabs", () => {
   });
 
   it("needs every word typed, in any order", () => {
-    expect(found("directory alumni")).toEqual(["Alumni directory"]);
-    expect(found("alumni deal")).toEqual([]);
+    expect(found("app example")).toEqual(["Example app"]);
+    expect(found("example deal")).toEqual([]);
   });
 
   it("treats an empty or blank search as no search", () => {

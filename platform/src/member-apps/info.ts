@@ -38,6 +38,11 @@ export interface AppInfo {
    * fingerprint an owner's OK is given for.
    */
   tools?: { list: ToolInfo[]; approved: boolean; digest?: string };
+  /**
+   * How much of people's details in Slice's history this app is told (docs/history.md), for the
+   * app's owners and editors. Null: none. Left out for a skill.
+   */
+  history?: { details: "offered" | "all" | null };
 }
 
 /** How many versions an app's History lists. Every version is kept; older ones are not listed. */
@@ -94,6 +99,7 @@ export async function appInfo(
   return {
     guide,
     ...tools,
+    ...(app.kind === "skill" ? {} : { history: { details: app.historyDetails?.level ?? null } }),
     versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({
       version: record.version,
       at: record.at,

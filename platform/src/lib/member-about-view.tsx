@@ -36,6 +36,8 @@ export type MemberAppInfo = {
     approved: boolean;
     digest?: string;
   };
+  /** How much of people's details in Slice's history the app is told (docs/history.md). */
+  history?: { details: "offered" | "all" | null };
 };
 export type MemberAboutLoad =
   | { kind: "loading" }
@@ -138,6 +140,68 @@ function MemberAppTools({
         >
           Stop offering these tools
         </button>
+      )}
+    </div>
+  );
+}
+
+const TOLD = {
+  none: "This app is told Slice's history by name only: who was a member, who held which office, and who was on which team.",
+  offered:
+    "This app is also told what people offered so members could reach them, and their studies and work: alumni email, LinkedIn, college, majors, employer and the like. Anyone using the app can be shown these.",
+  all: "This app is told everything Slice's history says about people, including phone numbers, birthdays, personal email addresses and standing. Those go to the app's server code only, never to its pages, and the app decides who is shown them.",
+};
+/**
+ * How much of what Slice's history says about people this app is told (docs/history.md). The
+ * people who run the app are told where it stands; only a Slice admin can change it.
+ */
+function MemberAppHistory({
+  told,
+  info,
+  admin,
+  save,
+  busy,
+}: {
+  told: AppView;
+  info: MemberAppInfo;
+  admin: boolean;
+  save: (command: Command) => void;
+  busy: boolean;
+}) {
+  const level = info.history?.details ?? "none";
+  const [pick, setPick] = useState<"none" | "offered" | "all">(level);
+  if (!info.history || !told.canEdit) return null;
+  return (
+    <div className="member-panel">
+      <h3>People's details</h3>
+      <p>{TOLD[level]}</p>
+      {!admin ? (
+        <p>Only a Slice admin can change this.</p>
+      ) : (
+        <div className="manage-add">
+          <label>
+            What this app is told about people
+            <select value={pick} onChange={(event) => setPick(event.target.value as typeof pick)}>
+              <option value="none">Names only</option>
+              <option value="offered">What people offered, and their studies and work</option>
+              <option value="all">Everything, private details to its server code only</option>
+            </select>
+          </label>
+          <button
+            className="secondary-button"
+            type="button"
+            disabled={busy || pick === level}
+            onClick={() =>
+              save({
+                type: "memberapp.history",
+                id: told.id,
+                details: pick === "none" ? null : pick,
+              })
+            }
+          >
+            Save
+          </button>
+        </div>
       )}
     </div>
   );
@@ -358,6 +422,7 @@ export function MemberAboutContent({
       }
     >
       <MemberAppTools told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppHistory told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );

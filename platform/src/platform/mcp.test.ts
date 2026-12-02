@@ -237,6 +237,64 @@ it("offers no tools for an app the person is not on; owner status does not bless
   expect((await invalid(request())).status).toBe(500);
   expect(run).not.toHaveBeenCalled();
 });
+it("offers Slice's history to someone who sees the member directory, and details to a Slice admin only", async () => {
+  await grant("notes", null);
+  const asked: unknown[] = [];
+  const deps = dependencies();
+  deps.history = async (ask, reader) => {
+    try {
+      const question = ask();
+      asked.push([question, reader.details, reader.members.length]);
+      return question.about === "notes"
+        ? { status: 404, body: { error: "Slice's history has not been loaded yet." } }
+        : { status: 200, body: { loaded: null } };
+    } catch (error) {
+      return { status: 400, body: { error: (error as Error).message } };
+    }
+  };
+  const call = (args: unknown) =>
+    createMcpAdapter(deps)(
+      request({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "slice_history", arguments: args },
+      }),
+    ).then(rpc);
+  const listed = await rpc(await createMcpAdapter(deps)(request()));
+  expect(listed.result?.tools?.map((tool) => tool.name)).toEqual(["slice_apps", "slice_history"]);
+  // Without it, the tool is not offered at all.
+  const without = await rpc(await createMcpAdapter(dependencies())(request()));
+  expect(without.result?.tools?.map((tool) => tool.name)).toEqual(["slice_apps"]);
+
+  expect((await call({ about: "overview" })).result?.structuredContent).toEqual({ loaded: null });
+  await updateMember({ owner: true });
+  await call({ about: "overview" });
+  expect(asked).toEqual([
+    [{ about: "overview" }, "none", 1],
+    [{ about: "overview" }, "all", 1],
+  ]);
+  await updateMember({ owner: false });
+  // A refusal is told in its own words: one from the records, one from the question, one from
+  // a call that does not fit the tool.
+  expect((await call({ about: "notes" })).result?.isError).toBe(true);
+  expect((await call({ about: "person" })).result?.isError).toBe(true);
+  expect((await call({ about: "people", extra: true })).result?.isError ?? true).toBe(true);
+
+  await updateMember({ deny: ["members.read"] });
+  const refused = await call({ about: "overview" });
+  expect(refused.result?.isError).toBe(true);
+  // It was refused before anything was asked.
+  expect(asked).toHaveLength(3);
+  // A failure that is not a refusal says nothing about what went wrong.
+  await updateMember({ deny: [] });
+  deps.history = async () => {
+    throw new Error("D1 is down");
+  };
+  expect((await call({ about: "overview" })).result?.isError).toBe(true);
+  await updateMember({ status: "suspended" });
+  expect((await call({ about: "overview" })).result?.isError ?? true).toBe(true);
+});
 it("rechecks authorization after discovery even within the same request", async () => {
   const deps = dependencies();
   let loads = 0;

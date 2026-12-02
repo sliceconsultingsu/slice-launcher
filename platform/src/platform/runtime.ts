@@ -6,12 +6,12 @@ import { modules } from "./registry.generated";
 import { createPlatform } from "./dispatch";
 import { recordOpen } from "../usage/usage";
 import { staying } from "./moved";
-import { movedApps } from "./moved-runtime";
+import { unservedApps } from "./moved-runtime";
 
 export function platform() {
   const dependencies = {
-    // An app that has moved to a member app is no longer served from here.
-    catalog: staying(apps, movedApps()),
+    // An app that has moved to a member app, or is switched off, is not served from here.
+    catalog: staying(apps, unservedApps()),
     modules,
     verify: identify,
     loadState: () => new Repository(env.MEMBERSHIP_DB).load(),

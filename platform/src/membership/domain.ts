@@ -439,7 +439,8 @@ export function applyCommand(
     command.type === "memberapp.live" ||
     command.type === "memberapp.preview" ||
     command.type === "memberapp.delete" ||
-    command.type === "memberapp.tools"
+    command.type === "memberapp.tools" ||
+    command.type === "memberapp.history"
   ) {
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
@@ -511,6 +512,14 @@ export function applyCommand(
           fail(409, "This app's tools changed. Reload and read them again.");
         made.toolsApproved = { digest: command.approve, by: actor.id, at: meta.now };
       }
+    } else if (command.type === "memberapp.history") {
+      // What the history says about people beyond their place in Slice is told to Slice's
+      // admins. An app's code is written by the people who run it, so whatever it is told they
+      // could keep: a Slice admin decides, app by app, and nobody else can.
+      if (!actor.owner) fail(403, "Only a Slice admin can say what an app is told about people.");
+      if (made.kind === "skill") fail(400, "A skill runs nothing, so it is told nothing.");
+      made.historyDetails =
+        command.details === null ? null : { level: command.details, by: actor.id, at: meta.now };
     } else {
       if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;
@@ -754,6 +763,25 @@ const seesDirectory = (permissions: readonly string[]) =>
   permissions.includes("members.manage") ||
   permissions.includes("projects.manage");
 /**
+ * Whether one app's page may be told about the whole firm for the person using it: only when
+ * that person is shown the member directory, and so is everyone who runs the app. The app's code
+ * is written by the people who run it, so anything its page is told, they could keep.
+ */
+export function appSeesFirm(state: State, me: Member, appId: string): boolean {
+  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
+  // has left counts as not shown the directory until they are taken off the app.
+  const sees = (member: Member) =>
+    member.status === "active" && seesDirectory(effectivePermissions(state, member));
+  const settings = settingsFor(state, appId);
+  const runners = state.members.filter(
+    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
+  );
+  return sees(me) && runners.every(sees);
+}
+/** Whether a person is shown the member directory, and so may read Slice's history. */
+export const readsHistory = (state: State, member: Member): boolean =>
+  member.status === "active" && seesDirectory(effectivePermissions(state, member));
+/**
  * Positions and project teams as one app's page is told them for the person using it: what
  * their own account shows them (firmView), without anyone's picture. An app cannot load a
  * picture from another site, and a person's picture address is not an app's to keep.
@@ -768,15 +796,7 @@ export function organizationView(
   appId: string,
   today: Date = new Date(),
 ): OrganizationView {
-  // Someone who is not active is shown nothing, so an owner or editor who has been suspended or
-  // has left counts as not shown the directory until they are taken off the app.
-  const sees = (member: Member) =>
-    member.status === "active" && seesDirectory(effectivePermissions(state, member));
-  const settings = settingsFor(state, appId);
-  const runners = state.members.filter(
-    (member) => settings.managers.includes(member.id) || settings.editors.includes(member.id),
-  );
-  const firm = firmView(state, me, sees(me) && runners.every(sees), semesterOf(today));
+  const firm = firmView(state, me, appSeesFirm(state, me, appId), semesterOf(today));
   return {
     semester: firm.semester,
     positionNames: Object.fromEntries(POSITIONS.map((item) => [item.id, item.name])),
@@ -803,8 +823,8 @@ export function memberView(
     appHost?: string | null;
     appServer?: boolean;
     today?: Date;
-    /** Built-in apps that have moved to a member app (src/platform/moved.ts): told to nobody. */
-    moved?: ReadonlyMap<string, string>;
+    /** Built-in apps that are not served here (src/platform/moved.ts): told to nobody. */
+    unserved?: ReadonlySet<string>;
   } = {},
 ): View {
   const me = subjectMember(state, subject);
@@ -846,7 +866,7 @@ export function memberView(
     };
   };
   const appViews: AppView[] = apps
-    .filter((app) => !options.moved?.has(app.id))
+    .filter((app) => !options.unserved?.has(app.id))
     .map((app) => describe(app.id));
   // A member app is mentioned only to the people who can open it or who work on it.
   for (const made of memberApps(state)) {

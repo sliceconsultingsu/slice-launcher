@@ -353,6 +353,30 @@ describe("a member app's page", () => {
       expect(asOwner).not.toContain("Stop offering these tools");
     });
 
+    it("tells the people who run an app what it is told about people, and lets only a Slice admin change it", () => {
+      const told = (details: "offered" | "all" | null): MemberAppInfo => ({
+        ...info,
+        history: { details },
+      });
+      const manager = shown(notes(), {}, told(null));
+      expect(manager).toContain("<h3>People&#x27;s details</h3>");
+      expect(manager).toContain("by name only");
+      expect(manager).toContain("Only a Slice admin can change this.");
+      expect(manager).not.toContain("What this app is told about people");
+      const asOwner = shown(notes(), owner, told("offered"));
+      expect(asOwner).toContain("Anyone using the app can be shown these.");
+      expect(asOwner).toContain("What this app is told about people");
+      expect(asOwner).toContain('<option value="offered" selected="">');
+      // Nothing changes until another choice is made.
+      expect(asOwner).toMatch(/<button class="secondary-button" type="button" disabled="">Save/);
+      expect(shown(notes(), owner, told("all"))).toContain("never to its pages");
+      // A skill, and someone who only opens the app, are shown nothing about it.
+      expect(shown(notes(), owner, info)).not.toContain("People&#x27;s details");
+      expect(shown(notes({}, null), { id: "max" }, told("all"))).not.toContain(
+        "People&#x27;s details",
+      );
+    });
+
     it("says once they are approved, and lets a Slice admin take that back", () => {
       const manager = shown(notes({}, summary(true)), {}, withTools(true));
       expect(manager).toContain("A Slice admin approved these tools.");
@@ -654,8 +678,8 @@ describe("an app's pop-ups", () => {
   });
 
   it("shows a built-in app its own guide and route, and settings without versions", () => {
-    const alumni: AppView = {
-      id: "alumni",
+    const example: AppView = {
+      id: "example",
       canOpen: true,
       canManage: true,
       canEdit: true,
@@ -663,15 +687,15 @@ describe("an app's pop-ups", () => {
       visibility: "public",
       managers: [],
       owners: [],
-      settings: { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
+      settings: { id: "example", visibility: "public", managers: [], editors: [], people: [] },
     };
     const tile = {
       app: {
-        id: "alumni",
-        name: "Alumni directory",
-        description: "Find Slice alumni.",
+        id: "example",
+        name: "Example app",
+        description: "Find Slice example.",
         permissions: [],
-        icon: "/app-icons/alumni.svg",
+        icon: "/app-icons/example.svg",
       },
       isPrivate: false,
       canManage: true,
@@ -682,9 +706,9 @@ describe("an app's pop-ups", () => {
         createElement(AppPopup, {
           kind,
           tile,
-          told: alumni,
-          view: view([alumni]),
-          guide: "# Alumni directory\n\n## Find someone\n\nSearch by name.",
+          told: example,
+          view: view([example]),
+          guide: "# Example app\n\n## Find someone\n\nSearch by name.",
           member: null,
           address: null,
           save: () => {},
@@ -697,8 +721,8 @@ describe("an app's pop-ups", () => {
       "Public · Managed by Slice&#x27;s admins · You manage it as a Slice admin.",
     );
     expect(details).toContain("<h3>Find someone</h3>");
-    expect(details).not.toContain("<h3>Alumni directory</h3>");
-    expect(details).toMatch(/class="primary-button" href="\/apps\/alumni">Open/);
+    expect(details).not.toContain("<h3>Example app</h3>");
+    expect(details).toMatch(/class="primary-button" href="\/apps\/example">Open/);
     expect(details).not.toContain("Its address");
     const settings = render("settings");
     expect(settings).toContain("Save changes");

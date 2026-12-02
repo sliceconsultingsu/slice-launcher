@@ -279,7 +279,7 @@ it("counts one member's recent actions of one kind", async () => {
 
 const appUpdate = (overrides: Record<string, unknown> = {}) => ({
   type: "app.update",
-  id: "alumni",
+  id: "example",
   visibility: "private",
   managers: [],
   people: [],
@@ -298,10 +298,10 @@ it("keeps an app's settings across a save and reload", async () => {
   await repo.commit(before, saved);
   const after = await repo.load();
   expect(after.apps).toEqual([
-    { id: "alumni", visibility: "public", managers: ["owner-member"], editors: [], people: [] },
+    { id: "example", visibility: "public", managers: ["owner-member"], editors: [], people: [] },
   ]);
   expect((await repo.history()).filter((entry) => entry.action === "app.update")).toMatchObject([
-    { id: "app-one", targetId: "alumni", before: null },
+    { id: "app-one", targetId: "example", before: null },
   ]);
 });
 it("writes an app's settings only when they change", async () => {
@@ -341,7 +341,7 @@ it("refuses the second of two saves made from the same starting point", async ()
   await repo.commit(before, first);
   await expect(repo.commit(before, second)).rejects.toMatchObject({ status: 409 });
   expect((await repo.load()).apps).toEqual([
-    { id: "alumni", visibility: "public", managers: [], editors: [], people: [] },
+    { id: "example", visibility: "public", managers: [], editors: [], people: [] },
   ]);
 });
 
