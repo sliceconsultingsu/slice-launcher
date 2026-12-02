@@ -38,6 +38,8 @@ export type MemberAppInfo = {
   };
   /** How much of people's details in Slice's history the app is told (docs/history.md). */
   history?: { details: "offered" | "all" | null };
+  /** Whether a Slice admin has let this app's server code ask the outside model. */
+  model?: { allowed: boolean };
 };
 export type MemberAboutLoad =
   | { kind: "loading" }
@@ -202,6 +204,49 @@ function MemberAppHistory({
             Save
           </button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whether this app's server code may ask the outside model (docs/models.md). The people who run
+ * the app are told where it stands; only a Slice admin can change it.
+ */
+function MemberAppModel({
+  told,
+  info,
+  admin,
+  save,
+  busy,
+}: {
+  told: AppView;
+  info: MemberAppInfo;
+  admin: boolean;
+  save: (command: Command) => void;
+  busy: boolean;
+}) {
+  if (!info.model || !told.canEdit) return null;
+  const allowed = info.model.allowed;
+  return (
+    <div className="member-panel">
+      <h3>Outside model</h3>
+      <p>
+        {allowed
+          ? "This app's server code may ask the model Slice OS is connected to. Whatever the code sends leaves Slice and goes to that model's provider."
+          : "This app cannot ask an outside model. Nothing it holds leaves Slice."}
+      </p>
+      {!admin ? (
+        <p>Only a Slice admin can change this.</p>
+      ) : (
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={busy}
+          onClick={() => save({ type: "memberapp.model", id: told.id, allow: !allowed })}
+        >
+          {allowed ? "Stop this app asking the model" : "Let this app ask the model"}
+        </button>
       )}
     </div>
   );
@@ -423,6 +468,7 @@ export function MemberAboutContent({
     >
       <MemberAppTools told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppHistory told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppModel told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );

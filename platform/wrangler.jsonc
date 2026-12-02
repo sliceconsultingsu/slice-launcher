@@ -52,6 +52,9 @@
     // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
     // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.
     "MOVED_APPS": "alumni:alumni-directory",
+    // The outside model a chosen member app's server code may ask (docs/models.md). The key is
+    // a Worker secret (OPENAI_API_KEY), never in Git; until it is set no app can ask.
+    "APP_MODEL": "gpt-6.2-astra",
     // Built-in apps that are switched off here, with commas between: not served, listed or
     // offered to an AI. The example app is the one Slice OS's own checks use; nobody needs it
     // on the live site.
@@ -105,6 +108,12 @@
       "name": "WRITE_LIMITER",
       "namespace_id": "1003",
       "simple": { "limit": 30, "period": 60 },
+    },
+    // Per app: questions for the outside model (MODEL_LIMITER), 120 a minute.
+    {
+      "name": "MODEL_LIMITER",
+      "namespace_id": "1004",
+      "simple": { "limit": 120, "period": 60 },
     },
   ],
   "observability": {

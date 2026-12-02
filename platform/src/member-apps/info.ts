@@ -43,6 +43,11 @@ export interface AppInfo {
    * app's owners and editors. Null: none. Left out for a skill.
    */
   history?: { details: "offered" | "all" | null };
+  /**
+   * Whether a Slice admin has let this app's server code ask the outside model (docs/models.md),
+   * for the app's owners and editors. Left out for a skill.
+   */
+  model?: { allowed: boolean };
 }
 
 /** How many versions an app's History lists. Every version is kept; older ones are not listed. */
@@ -100,6 +105,7 @@ export async function appInfo(
     guide,
     ...tools,
     ...(app.kind === "skill" ? {} : { history: { details: app.historyDetails?.level ?? null } }),
+    ...(app.kind === "skill" ? {} : { model: { allowed: Boolean(app.modelAccess) } }),
     versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({
       version: record.version,
       at: record.at,

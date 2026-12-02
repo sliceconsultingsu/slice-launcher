@@ -59,6 +59,7 @@ const DID: Record<string, (what: string) => string> = {
   "memberapp.live": (what) => `Changed what is live for ${what}`,
   "memberapp.tools": (what) => `Approved the AI tools of ${what}`,
   "memberapp.history": (what) => `Changed what ${what} is told about people`,
+  "memberapp.model": (what) => `Changed whether ${what} may ask an outside model`,
   "memberapp.delete": () => "Deleted an app",
   "skill.add": (what) => `Changed whether your AI can read ${what}`,
   "member.add": () => "Added a member",
