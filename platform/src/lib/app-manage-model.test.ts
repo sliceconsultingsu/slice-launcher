@@ -156,6 +156,10 @@ describe("editing an app's settings", () => {
     expect(publicConfirmation("Notes", { active: 2, invited: 0 })).toBe(
       "This opens Notes to all 2 active members.",
     );
+    // An app's owner who is not shown the member count is told it plainly.
+    expect(publicConfirmation("Notes", null)).toBe(
+      "This opens Notes to every active member of Slice.",
+    );
   });
 });
 

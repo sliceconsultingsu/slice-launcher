@@ -233,7 +233,9 @@ describe("a member app's page", () => {
     // Its versions are in History, in the app's own view, not listed here.
     expect(html).not.toContain("Make version 1 live");
     expect(html).toContain('choose <strong>History</strong> in <a href="/build/notes">');
-    expect(html).toContain("needs a Slice admin&#x27;s OK");
+    // Making it Public is its owners' own choice: nothing says a Slice admin has to agree.
+    expect(html).toContain("Every active member of Slice");
+    expect(html).not.toContain("Slice admin&#x27;s OK");
   });
 
   it("says an offline app is offline, and where to bring a version back", () => {
@@ -297,11 +299,12 @@ describe("a member app's page", () => {
     expect(html).toContain("slice_app_publish");
   });
 
-  it("tells an owner their request is waiting, and a Slice admin how to agree", () => {
-    const waiting = notes({}, { publicRequestedBy: "Ana Example" });
-    expect(shown(waiting)).toContain("Waiting for a Slice admin&#x27;s OK");
-    const owner = shown(waiting, { id: "owner", name: "Owner", owner: true });
-    expect(owner).toContain("Ana Example asked for this");
+  it("says nothing about waiting for a Slice admin, to an owner or to an admin", () => {
+    // A record left by the earlier rule, in which an owner had asked.
+    const asked = notes({}, { publicRequestedBy: "Ana Example" });
+    expect(shown(asked)).not.toContain("Waiting for a Slice admin");
+    const owner = shown(asked, { id: "owner", name: "Owner", owner: true });
+    expect(owner).not.toContain("asked for this");
   });
 
   describe("with tools for a member's AI", () => {
@@ -341,16 +344,15 @@ describe("a member app's page", () => {
       expect(html).toContain("&quot;query&quot;");
     });
 
-    it("tells an owner the tools are waiting, and gives only a Slice admin the way to approve", () => {
-      const manager = shown(notes({}, summary(false)), {}, withTools(false));
-      expect(manager).toContain("Waiting for a Slice admin&#x27;s OK.");
-      expect(manager).toContain("only the person who published these tools is offered them");
-      expect(manager).toContain("Ask a Slice admin to open this page");
-      expect(manager).not.toContain("Approve these tools");
-      const asOwner = shown(notes({}, summary(false)), owner, withTools(false));
-      expect(asOwner).toContain("Approve these tools");
-      expect(asOwner).toContain("says what its tool does and nothing else");
-      expect(asOwner).not.toContain("Stop offering these tools");
+    it("says the tools are offered to everyone on the app, with nothing for anyone to approve", () => {
+      for (const viewer of [{}, owner]) {
+        const html = shown(notes({}, summary(true)), viewer, withTools(true));
+        expect(html).toContain("The AI of everyone this app is shared with is offered these tools");
+        expect(html).toContain("read by other members&#x27; AI");
+        expect(html).not.toContain("Waiting for a Slice admin");
+        expect(html).not.toContain("Approve these tools");
+        expect(html).not.toContain("Stop offering these tools");
+      }
     });
 
     it("tells the people who run an app what it is told about people, and lets only a Slice admin change it", () => {
@@ -375,16 +377,6 @@ describe("a member app's page", () => {
       expect(shown(notes({}, null), { id: "max" }, told("all"))).not.toContain(
         "People&#x27;s details",
       );
-    });
-
-    it("says once they are approved, and lets a Slice admin take that back", () => {
-      const manager = shown(notes({}, summary(true)), {}, withTools(true));
-      expect(manager).toContain("A Slice admin approved these tools.");
-      expect(manager).not.toContain("Stop offering these tools");
-      expect(manager).not.toContain("Approve these tools");
-      const asOwner = shown(notes({}, summary(true)), owner, withTools(true));
-      expect(asOwner).toContain("Stop offering these tools");
-      expect(asOwner).not.toContain("Approve these tools");
     });
 
     it("shows someone on the app what their AI can do there, and nothing to manage", () => {

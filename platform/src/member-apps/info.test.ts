@@ -152,7 +152,7 @@ describe("what the app's page in the launcher shows", () => {
     expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
   });
 
-  it("lists the live version's tools: in full for the people who run the app, and for others once agreed", async () => {
+  it("lists the live version's tools: in full for the people who run the app, and for everyone on it", async () => {
     const { repository, save } = await setup();
     const apps = new MemberApps({
       repository,
@@ -180,7 +180,7 @@ describe("what the app's page in the launcher shows", () => {
     const digest = (await repository.load()).memberApps[0].tools!.digest;
     const forAna = await appInfo(who("ana"), repository, "notes");
     expect(forAna.tools).toEqual({
-      approved: false,
+      approved: true,
       digest,
       list: [
         {
@@ -200,11 +200,9 @@ describe("what the app's page in the launcher shows", () => {
         },
       ],
     });
-    // An owner reads the same before agreeing.
+    // A Slice admin reads the same.
     expect((await appInfo(who("owner"), repository, "notes")).tools).toEqual(forAna.tools);
-    // Someone on the app is told nothing until an owner has agreed.
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# With tools" });
-    await save("owner-sub", { type: "memberapp.tools", id: "notes", approve: digest });
+    // Someone on the app is told of them at once: nobody has to agree first.
     expect((await appInfo(who("max"), repository, "notes")).tools).toEqual({
       approved: true,
       list: [

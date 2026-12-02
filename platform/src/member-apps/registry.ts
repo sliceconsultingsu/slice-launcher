@@ -36,11 +36,12 @@ export function shownVersion(app: MemberApp, runs: boolean): number | null {
 }
 
 /**
- * Whether a Slice admin has agreed to the tools the live version offers. Until then they are
- * offered only to the person who published them (src/member-apps/service.ts).
+ * Whether the tools the live version offers reach the people the app is shared with. They do
+ * as soon as they are live. A Slice admin once had to agree to them first; nobody does now, so
+ * this is true for every app that offers tools.
  */
 export function toolsApproved(app: MemberApp): boolean {
-  return Boolean(app.tools && app.toolsApproved?.digest === app.tools.digest);
+  return Boolean(app.tools);
 }
 
 /** Every app there is: the built-in ones, then member apps. */

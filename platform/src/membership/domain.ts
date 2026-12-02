@@ -240,6 +240,16 @@ export function applyCommand(
   if (!parsed.success) fail(400, parsed.error.issues[0]?.message ?? "Invalid request.");
   const command = parsed.data;
   const state = structuredClone(original);
+  // Making an app Public once needed a Slice admin's OK, and an owner who asked waited for it.
+  // It no longer does: an app still waiting is Public from the next change anyone saves.
+  for (const waiting of state.memberApps) {
+    if (!waiting.publicRequestedBy || waiting.deletedAt) continue;
+    waiting.publicRequestedBy = null;
+    waiting.publicApproved = true;
+    state.apps = state.apps.map((settings) =>
+      settings.id === waiting.id ? { ...settings, visibility: "public" as const } : settings,
+    );
+  }
   const actor = subjectMember(state, subject);
   const access = effectivePermissions(state, actor);
   const requirePermission = (p: string) => {
@@ -326,18 +336,14 @@ export function applyCommand(
     if (new Set(command.people.map((p) => p.memberId)).size !== command.people.length)
       fail(400, "A person is listed twice.");
     const before = structuredClone(saved ?? null);
-    // A member app is shown to every member only after a Slice admin has agreed once. Until then
-    // an owner who saves it as Public has asked: the rest of the save applies and it stays Private.
-    let visibility = command.visibility;
-    if (made && command.visibility === "public") {
-      if (actor.owner) {
-        made.publicApproved = true;
-        made.publicRequestedBy = null;
-      } else if (!made.publicApproved) {
-        visibility = "private";
-        made.publicRequestedBy = actor.id;
-      }
-    } else if (made && !made.publicApproved) made.publicRequestedBy = null;
+    // Who sees a member app is its owners' decision, every member included: saving it as Public
+    // takes effect at once. No Slice admin has to agree first. `publicApproved` records that it
+    // has been Public at some point; nothing waits on it.
+    const visibility = command.visibility;
+    if (made) {
+      if (command.visibility === "public") made.publicApproved = true;
+      made.publicRequestedBy = null;
+    }
     // A person has one role on an app: the highest they were named with.
     const higher = new Set(command.managers);
     const settings: AppSettings = {
@@ -503,10 +509,10 @@ export function applyCommand(
         fail(400, "That version was never published.");
       made.preview = command.version;
     } else if (command.type === "memberapp.tools") {
-      // Tools put words from the app's maker in front of other members' AI, which also holds
-      // their other Slice tools. So a Slice admin reads them first, and agrees to exactly what
-      // was read: a publish in between changes the fingerprint and the OK is refused.
-      if (!actor.owner) fail(403, "Only a Slice admin can approve an app's tools.");
+      // An app's tools reach the people it is shared with as soon as they are live: nobody has
+      // to agree to them first (see toolsApproved). This records that a Slice admin read them,
+      // which a page loaded before that change may still send. It decides nothing.
+      if (!actor.owner) fail(403, "Only a Slice admin can record having read an app's tools.");
       if (command.approve === null) made.toolsApproved = null;
       else {
         if (made.live === null || !made.tools || made.tools.digest !== command.approve)

@@ -375,15 +375,13 @@ describe("making a member app Public", () => {
       member: { name: "Notes", description: "", live: true, manage: { ...manage, ...overrides } },
     });
 
-  it("is free for a built-in app and for a member app a Slice admin has approved", () => {
+  it("is free for every app: an owner makes it Public and nothing waits on a Slice admin", () => {
     expect(publicRule(builtIn, false)).toBe("free");
     expect(publicRule(app({ publicApproved: true }), false)).toBe("free");
     expect(publicRule(app({ publicApproved: true }), true)).toBe("free");
-  });
-
-  it("is a request from an owner and an approval from a Slice admin", () => {
-    expect(publicRule(app({}), false)).toBe("ask");
-    expect(publicRule(app({}), true)).toBe("approve");
+    // An app that has never been Public is free as well, for its owner and for an admin.
+    expect(publicRule(app({}), false)).toBe("free");
+    expect(publicRule(app({}), true)).toBe("free");
   });
 
   it("says under Public what saving will do", () => {
