@@ -145,6 +145,13 @@ export function newPhotoKey(): string {
 }
 
 /**
+ * How a Google picture is asked for: no redirect is followed, so the request never leaves
+ * Google's picture hosts. It is "manual" and not "error" because the Worker runtime refuses
+ * "error" outright, which once left every sign-in without a picture.
+ */
+export const GOOGLE_PHOTO_FETCH = { redirect: "manual" } as const;
+
+/**
  * Copies a Google account picture into the store and answers its name, or null when it could not
  * be had: Google did not answer in time, or answered with something that is not a picture, or
  * with one too large, or it could not be stored. Never throws; a person without a picture is
@@ -160,9 +167,10 @@ export async function copyGooglePhoto(
   let bytes: Uint8Array;
   try {
     const response = await fetcher(photoAt(from, PHOTO_PIXELS), {
-      redirect: "error",
+      ...GOOGLE_PHOTO_FETCH,
       signal: AbortSignal.timeout(4000),
     });
+    // A redirect is not followed, so it arrives as an answer that is not a picture.
     if (!response.ok) return null;
     if (Number(response.headers.get("Content-Length") ?? 0) > MAX_PHOTO_BYTES) return null;
     bytes = new Uint8Array(await response.arrayBuffer());

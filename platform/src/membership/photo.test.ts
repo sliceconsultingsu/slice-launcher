@@ -1,3 +1,4 @@
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
 import { pagePolicy } from "../platform/security-headers";
 import {
@@ -5,6 +6,7 @@ import {
   carryPhoto,
   copyGooglePhoto,
   discardPhoto,
+  GOOGLE_PHOTO_FETCH,
   googlePhoto,
   imageType,
   kvPhotos,
@@ -184,12 +186,67 @@ describe("copying a Google account picture", () => {
     expect(asked).toEqual([
       {
         url: "https://lh3.googleusercontent.com/a/ACg8ocInvented-Example_1=s256-c",
-        redirect: "error",
+        redirect: "manual",
       },
     ]);
     expect(photos.keys()).toEqual([key]);
     expect(await photos.get(key!)).toEqual({ body: png.buffer, type: "image/png" });
   });
+
+  it("stores nothing when Google answers with a redirect, which is not followed", async () => {
+    const photos = memoryPhotos();
+    const { fetcher } = from(
+      () =>
+        new Response(null, { status: 302, headers: { Location: "https://evil.example/a.jpg" } }),
+    );
+    expect(await copyGooglePhoto(picture, photos, fetcher)).toBeNull();
+    expect(photos.keys()).toEqual([]);
+  });
+
+  // The tests above stand in for fetch, so they cannot tell whether the real one accepts how it
+  // is called. This asks the Worker runtime itself.
+  it("asks in a way the Worker runtime accepts", async () => {
+    const runtime = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        compatibilityDate: "2026-10-02",
+        script: `export default { async fetch(request) {
+          const options = ${JSON.stringify(GOOGLE_PHOTO_FETCH)};
+          const tried = {};
+          for (const [name, redirect] of [["ours", options.redirect], ["error", "error"]]) {
+            try {
+              const answer = await fetch(new URL(request.url).searchParams.get("to"), {
+                redirect,
+                signal: AbortSignal.timeout(4000),
+              });
+              tried[name] = answer.status;
+            } catch (error) {
+              tried[name] = String(error);
+            }
+          }
+          return Response.json(tried);
+        } }`,
+        outboundService: (request: Request) =>
+          request.url.includes("moved")
+            ? new Response(null, { status: 302, headers: { Location: "https://evil.example/" } })
+            : new Response("picture"),
+      }),
+    );
+    try {
+      const ask = async (to: string) =>
+        (await (
+          await runtime.dispatchFetch(`http://slice.example/?to=${encodeURIComponent(to)}`)
+        ).json()) as { ours: number | string; error: number | string };
+      const plain = await ask("https://lh3.googleusercontent.com/a/invented=s256-c");
+      expect(plain.ours).toBe(200);
+      // What the first release used, and why it kept no picture for anyone.
+      expect(plain.error).toMatch(/Invalid redirect value/);
+      // A redirect comes back as it is, and is not followed.
+      expect((await ask("https://lh3.googleusercontent.com/moved")).ours).toBe(302);
+    } finally {
+      await runtime.dispose();
+    }
+  }, 30_000);
 
   it("stores nothing, and asks nothing, for an address that is not Google's", async () => {
     const photos = memoryPhotos();
