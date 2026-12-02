@@ -174,7 +174,8 @@ describe("tiles for apps members made", () => {
       ],
       "slice.example",
     );
-    expect(tile).toMatchObject({ sections: ["shared"], href: "/build/notes" });
+    // It is someone else's and private, so an admin has it only with the other people's apps.
+    expect(tile).toMatchObject({ sections: ["others"], href: "/build/notes" });
     // Someone who can only open it gets the same address, and nothing while it is offline.
     const viewer = (live: boolean) =>
       memberTiles(
@@ -200,10 +201,11 @@ describe("tiles for apps members made", () => {
     expect(shelf(told("mine", { ...owned, visibility: "public" }))).toEqual(["yours", "firmwide"]);
     expect(shelf(told("notes", { visibility: "public", role: null }))).toEqual(["firmwide"]);
     expect(shelf(told("notes"))).toEqual(["shared"]);
-    // A Slice admin, who may change an app's settings without being one of its owners.
+    // A Slice admin, who may change an app's settings without being one of its owners: it is
+    // not theirs, and a private one is kept off their own lists.
     const theirs = { ...mine, managers: ["ana"] };
     expect(shelf(told("notes", { canManage: true, role: null, settings: theirs }))).toEqual([
-      "shared",
+      "others",
     ]);
   });
 

@@ -2,7 +2,7 @@
 // where things stand. Every call starts from current membership, and every change goes through
 // the same commands and history as a change made in the launcher.
 import { iconPath, iconType, readIcon } from "./app-icon";
-import { editsApp, managesApp, settingsFor } from "../membership/app-access";
+import { editsApp, settingsFor, workingRole } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type {
   AppToolDeclaration,
@@ -992,7 +992,7 @@ export class MemberApps {
     const last = app.latest ? await this.deps.repository.version(id, app.latest) : null;
     return {
       ...this.summary(app),
-      yourRole: managesApp(state, member, id) ? "owner" : "editor",
+      yourRole: workingRole(state, member, id),
       liveVersion: app.live,
       previewVersion: app.preview ?? null,
       latestVersion: app.latest,
@@ -1010,7 +1010,10 @@ export class MemberApps {
     };
   }
 
-  /** The member apps the caller owns or edits, and how many more they can create (null: no limit). */
+  /**
+   * The member apps the caller owns or edits, and how many more they can create (null: no limit).
+   * A Slice admin is also told the apps that are other people's, each marked "admin".
+   */
   async list(identity: Identity) {
     const state = await this.load(identity);
     const member = authorizeMember(state, identity);
@@ -1020,7 +1023,7 @@ export class MemberApps {
         .filter((app) => editsApp(state, member, app.id))
         .map((app) => ({
           ...this.summary(app),
-          yourRole: managesApp(state, member, app.id) ? "owner" : "editor",
+          yourRole: workingRole(state, member, app.id),
         })),
       canCreate: member.owner
         ? null

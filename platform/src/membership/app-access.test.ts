@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AppDescriptor } from "../platform/contracts";
-import { appPermissions, editsApp, managesApp, roleOn, settingsFor } from "./app-access";
+import {
+  appPermissions,
+  editsApp,
+  managesApp,
+  roleOn,
+  settingsFor,
+  workingRole,
+} from "./app-access";
 import type { AppSettings, Member, State } from "./contracts";
 import { effectivePermissions } from "./domain";
 
@@ -192,6 +199,11 @@ describe("the three roles on an app", () => {
     expect(roleOn(s, sam, "notes")).toBeNull();
     expect(roleOn(s, olu, "notes")).toBeNull();
     expect(roleOn(s, max, "ledger")).toBeNull();
+    // Someone who works on it is told what they were named as. A Slice admin who was not named
+    // as its owner or editor runs it as an admin: it is not their app.
+    expect(workingRole(s, max, "notes")).toBe("owner");
+    expect(workingRole(s, eve, "notes")).toBe("editor");
+    expect(workingRole(s, olu, "notes")).toBe("admin");
   });
 
   it("lets an editor change the app but not manage it, with every power it has", () => {

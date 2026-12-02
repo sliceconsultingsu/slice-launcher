@@ -1160,6 +1160,60 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       fullPage: true,
     });
 
+    // The owner is a Slice admin, who can open and change every app. That does not make them
+    // hers: none of the three is on her own tabs, private as they are, and all are on a tab of
+    // other people's apps, under whoever made them.
+    await owner.page.setViewportSize({ width: 1280, height: 900 });
+    await owner.page.goto("/");
+    const everything = owner.page.getByRole("region", { name: "All apps", exact: true });
+    await expect(everything.getByRole("link", { name: "Example app", exact: true })).toBeVisible();
+    for (const name of ["Field notes", "Budget check", "Deal tracker"])
+      await expect(owner.page.getByRole("link", { name, exact: true })).toHaveCount(0);
+    for (const name of ["Your apps", "Shared with you"])
+      await expect((await tab(owner.page, name)).getByText(/Field notes|Deal tracker/)).toHaveCount(
+        0,
+      );
+    const others = await tab(owner.page, "Other people's apps");
+    await expect(others.getByText("they are not yours")).toBeVisible();
+    // Each section is headed by the person and how many they have, then their apps by name.
+    const of = (person: string) =>
+      others.getByRole("region", { name: person, exact: true }).getByRole("heading", { level: 3 });
+    await expect(of("Noor Example")).toHaveText(["Noor Example 1", "Deal tracker"]);
+    await expect(of("Riley Example")).toHaveText([
+      "Riley Example 2",
+      "Budget check",
+      "Field notes",
+    ]);
+    // Each person's name leads to their page, and an admin still gets an app's settings there.
+    await expect(of("Noor Example").getByRole("link", { name: "Noor Example" })).toHaveAttribute(
+      "href",
+      `/people/${await me(noor.context)}`,
+    );
+    await owner.page.getByRole("button", { name: "More for Budget check" }).click();
+    await expect(
+      owner.page.getByRole("button", { name: "Settings for Budget check" }),
+    ).toBeVisible();
+    await owner.page.keyboard.press("Escape");
+    // A search started on this tab stays on it.
+    await owner.page.getByRole("searchbox", { name: "Search apps" }).fill("budget");
+    await expect(of("Riley Example")).toHaveText(["Riley Example 1", "Budget check"]);
+    await expect(others.getByRole("region", { name: "Noor Example", exact: true })).toHaveCount(0);
+    await owner.page.getByRole("searchbox", { name: "Search apps" }).fill("");
+    await accessible(owner.page);
+    await owner.page.screenshot({
+      path: test.info().outputPath("launcher-other-people-desktop.png"),
+      fullPage: true,
+    });
+    await owner.page.setViewportSize({ width: 390, height: 844 });
+    await accessible(owner.page);
+    expect(
+      await owner.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await owner.page.screenshot({
+      path: test.info().outputPath("launcher-other-people-mobile.png"),
+      fullPage: true,
+    });
+
     // Tidy up, so later tests start as they did before.
     for (const id of ["field-notes", "budget-check"])
       await send(riley.context, { type: "memberapp.delete", id });

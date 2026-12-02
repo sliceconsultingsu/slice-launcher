@@ -1,15 +1,16 @@
 "use client";
 // The launcher's tiles for one person: only the apps they can open or run, with a list beside
-// them that narrows the tiles to their own apps, the firm's, or the ones shared with them.
+// them that narrows the tiles to their own apps, the firm's, or the ones shared with them. A
+// Slice admin has one more list, of the apps that are other people's, grouped by person.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AppCard } from "@slice/ui";
 import type { AppView } from "../membership/contracts";
 import { OwnerChips } from "../people/owner-chips";
-import { ownersOf } from "../people/owners";
+import { ownersOf, profileUrl } from "../people/owners";
 import { AppCardMenu } from "./app-card-menu";
-import { browse, builtInSections, type TabId, type VisibleApp } from "./app-sections";
+import { browse, builtInSections, byPerson, type TabId, type VisibleApp } from "./app-sections";
 import { getAboutUrl, getAppUrl, type LauncherApp } from "./apps";
 import { SIDE_SLOT } from "./site-header";
 
@@ -123,6 +124,7 @@ const NOTHING: Record<TabId, string> = {
   yours: "You have no apps of your own yet.",
   firmwide: "No Slice apps are open to you yet.",
   shared: "No apps have been shared with you yet.",
+  others: "Nobody else has an app yet.",
 };
 
 /** What the plus button can start (docs/skills.md). */
@@ -180,7 +182,57 @@ const TAB_ICONS: Record<TabId, ReactNode> = {
       <path d="M16 5a3.5 3.5 0 0 1 0 7M18 14a7 7 0 0 1 4 6" />
     </TabIcon>
   ),
+  others: (
+    <TabIcon>
+      <circle cx="6" cy="6" r="2.5" />
+      <path d="M12 6h9" />
+      <circle cx="6" cy="17" r="2.5" />
+      <path d="M12 17h9" />
+    </TabIcon>
+  ),
 };
+
+/**
+ * The apps that are other people's, for a Slice admin: one section for each person, with their
+ * apps and then their skills. An admin can open and change all of them, and none of them is the
+ * admin's own.
+ */
+function ByPerson({
+  apps,
+  onMenu,
+}: {
+  apps: VisibleApp[];
+  onMenu?: (kind: AppPopupKind, id: string) => void;
+}) {
+  return (
+    <>
+      <p className="grid-note">
+        Every app and skill that is someone else&apos;s, private ones included. You can open and
+        change them as a Slice admin; they are not yours.
+      </p>
+      {byPerson(apps).map(({ person, tiles, skills }) => {
+        const key = person?.id ?? "nobody";
+        const count = tiles.length + skills.length;
+        return (
+          <section key={key} className="app-section" aria-labelledby={`person-${key}`}>
+            {/* The section is named by the person alone; the number beside them is how many. */}
+            <h3 className="app-section-title">
+              {person ? (
+                <a id={`person-${key}`} href={profileUrl(person.id)}>
+                  {person.name}
+                </a>
+              ) : (
+                <span id={`person-${key}`}>No owner named</span>
+              )}{" "}
+              <span className="app-tab-count">{count}</span>
+            </h3>
+            <Tiles apps={[...tiles, ...skills]} onMenu={onMenu} />
+          </section>
+        );
+      })}
+    </>
+  );
+}
 
 /**
  * The plus button: it asks which kind of thing to start, an app or a skill, and starts it.
@@ -330,7 +382,8 @@ export function AppGridView({
     .join(" and ");
   const search = (next: string) => {
     // A search looks through every app, so it starts from all of them; a tab then narrows it.
-    if (next.trim() && !searching) setTab("all");
+    // The apps that are other people's are only on their own tab, so a search there stays there.
+    if (next.trim() && !searching && tab !== "others") setTab("all");
     setQuery(next);
   };
   const main = (
@@ -396,7 +449,9 @@ export function AppGridView({
             <h2 id={`apps-${current.id}`} className="sr-only">
               {current.title}
             </h2>
-            {found > 0 ? (
+            {found > 0 && current.id === "others" ? (
+              <ByPerson apps={[...current.tiles, ...current.skills]} onMenu={onMenu} />
+            ) : found > 0 ? (
               <>
                 {apps > 0 && <Tiles apps={current.tiles} onMenu={onMenu} />}
                 {skills > 0 && (

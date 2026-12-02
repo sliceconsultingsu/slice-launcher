@@ -1023,6 +1023,14 @@ describe("an editor working on someone else's app", () => {
     expect((await repository.load()).memberApps[0].live).toBe(1);
   });
 
+  it("tells a Slice admin the app is someone else's, not that they own it", async () => {
+    const { apps } = await shared();
+    expect(await apps.status(who("owner"), "notes")).toMatchObject({ yourRole: "admin" });
+    expect(await apps.list(who("owner"))).toMatchObject({
+      apps: [{ id: "notes", yourRole: "admin" }],
+    });
+  });
+
   it("is told it is an editor, and finds the app among its own", async () => {
     const { apps } = await shared();
     expect(await apps.status(who("max"), "notes")).toMatchObject({ yourRole: "editor" });

@@ -51,6 +51,7 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
       sections: memberSections(view),
+      owners: ownersOf(view),
       href: openable ? skillUrl(view.id) : null,
       ...(openable
         ? manage?.latest === 0
