@@ -82,16 +82,16 @@ describe("the builder's guide", () => {
     expect(withServer.starter.map((file) => file.path)).toContain("worker.js");
   });
 
-  it("explains tools, and the owner's OK, only once server code can answer them", () => {
+  it("explains tools, and that they reach people at once, only once server code can answer them", () => {
     expect(screens.guide).not.toContain("/__slice/tools/");
     expect(screens).not.toHaveProperty("starterTools");
     for (const fact of [
       "/__slice/tools/<name>",
       `up to ${MAX_TOOLS}`,
       "<app id>__<name>",
-      "A Slice admin has to agree first",
+      "They reach people at once",
       "64 KB within 10 seconds",
-      "You cannot approve tools for them",
+      "Nobody reads them first",
     ])
       expect(withServer.guide).toContain(fact);
   });

@@ -1,6 +1,8 @@
 // The tools a member's connected AI uses to make an app (docs/member-apps.md). Their
 // descriptions are the instructions the AI works from, so they say exactly what an app can be.
-// Sharing is not here on purpose: who can open an app is decided by a person, on the app's page.
+// A member's AI can do what the member can: make an app, publish it, put a version live or take
+// it offline, and make it Public or Private. Naming the particular people an app is shared with
+// is still done on the app's page, where the member list is.
 // The tools an app itself offers to a member's AI are in app-tools.ts and service.ts.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
@@ -18,7 +20,7 @@ const GUIDE = `Read this first when a member asks for an app. It returns the bui
 
 const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id" (and with "replaces" if the member changed the app by hand), to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
 
-const CREATE = `Create a new Slice app for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of an app they already started with Slice OS's plus button: that app exists, so publish to it instead. The app is private to them until they share it from Slice OS; you cannot share it for them. Slice's admins can see and open every app, private ones included, so say so if they ask who can see it.
+const CREATE = `Create a new Slice app for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of an app they already started with Slice OS's plus button: that app exists, so publish to it instead. The app is private to them until it is shared: slice_app_share makes it Public, and they name particular people on its page in Slice OS. Slice's admins can see and open every app, private ones included, so say so if they ask who can see it.
 
 The ID is permanent and becomes the app's address (https://<id>.<Slice's host>): 3 to 32 lower-case letters, digits and single hyphens, starting with a letter. Ask the member what to call the app if they have not said. Then call slice_app_publish.
 
@@ -33,7 +35,7 @@ const WITH_SERVER = `- Screens (HTML, CSS, JavaScript and images, sent here as f
 - worker.js cannot call any other service (fetch to another address is refused, except https://slice.internal/history/... for Slice's history; slice_app_guide gives its shape), holds no secrets, gets 50 ms of processing per request, and receives at most 1 MB per request. Changes (POST, PUT, DELETE) are accepted only from the app's own pages.
 - An app with nothing to save needs no worker.js. Do not use localStorage as if it were shared storage.
 - An app with worker.js can also offer tools to the AI of the people it is shared with: list them in "tools" (up to ${MAX_TOOLS}). Slice OS offers each as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers; answer with a JSON object, or with a 4xx status and { "error": "..." } to refuse in words the AI will see. No page can reach /__slice/tools/, so a request there is always a tool call. Check in worker.js who may do what, exactly as for /api/.
-- Until a Slice admin agrees to an app's tools on its page in Slice OS, only the person who published them is offered them. Changing a tool's name, description, input or power needs that OK again, so settle the words before asking. Tell the member this. slice_app_guide has an example.`;
+- An app's tools are offered to the people it is shared with as soon as the version that has them is live. slice_app_guide has an example.`;
 
 const publish = (
   server: boolean,
@@ -65,6 +67,10 @@ slice_app_guide has a starter app and the way to work with the member; read it b
 const STATUS = `Where one app stands, for a member who owns or edits it: whether they are its owner or an editor, whether it is live, its address, its versions, who it is shared with in numbers, and whether it is waiting for a Slice admin's OK to be shown to every member.`;
 
 const FILES = `The files of an app the member owns or edits, as its owners and editors see it now. The member can change an app's text files by hand on Slice, or go back to an earlier version, so call this before changing an app you did not publish in this conversation, and whenever slice_app_publish says the app was changed by hand or is showing an earlier version. With no "paths" it lists every file and returns the text of those changed by hand since an AI last published; give "paths" for the text of others, up to ${MAX_READ_BYTES / 1000} KB a call. Build on what it returns, then publish with "replaces" set to its "version". It changes nothing.`;
+
+const SHARE = `Make an app the member owns Public or Private. Public: every Slice member can open it from Slice OS. Private: only the people the member has named on its page. It takes effect at once; no one else has to agree. Do this when the member asks you to, and tell them which it now is. You cannot name particular people here: the member does that under Share on the app's page.`;
+
+const LIVE = `Put one of an app's published versions live for the people it is shared with, or take the app offline. Give "version" a number slice_app_status lists to make it live (a preview becomes what everyone gets), or null to take the app offline, which keeps every version. An editor can change which version is live; only an owner can put an app live when nothing is, or take it offline.`;
 
 const LIST = `The Slice apps the signed-in member owns or edits, with their addresses and whether the member is an owner or an editor of each, and how many more they can create.`;
 
@@ -252,6 +258,39 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
       annotations: reads,
     },
     ({ id }) => run(() => service.status(identity, id)),
+  );
+  server.registerTool(
+    "slice_app_share",
+    {
+      description: SHARE,
+      inputSchema: z
+        .object({
+          id: z.string().describe("The ID of an app the member owns."),
+          visibility: z.enum(["private", "public"]),
+        })
+        .strict(),
+      annotations: writes,
+    },
+    ({ id, visibility }) => run(() => service.setVisibility(identity, id, visibility)),
+  );
+  server.registerTool(
+    "slice_app_live",
+    {
+      description: LIVE,
+      inputSchema: z
+        .object({
+          id: z.string().describe("The ID of an app the member owns or edits."),
+          version: z
+            .number()
+            .int()
+            .positive()
+            .nullable()
+            .describe("The version to make live, or null to take the app offline."),
+        })
+        .strict(),
+      annotations: writes,
+    },
+    ({ id, version }) => run(() => service.setLive(identity, id, version)),
   );
   server.registerTool(
     "slice_app_list",

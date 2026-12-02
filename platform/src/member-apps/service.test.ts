@@ -466,7 +466,6 @@ describe("asking about apps", () => {
       previewVersion: null,
       latestVersion: 0,
       visibility: "private",
-      waitingForAdmin: false,
       people: 0,
       tools: null,
       lastPublished: null,
@@ -483,8 +482,8 @@ describe("asking about apps", () => {
       live: true,
       liveVersion: 1,
       latestVersion: 1,
-      visibility: "private",
-      waitingForAdmin: true,
+      // Public the moment its owner says so: nothing waits on a Slice admin.
+      visibility: "public",
       people: 1,
       lastPublished: { version: 1, by: "Ana" },
     });
@@ -1145,7 +1144,7 @@ describe("tools a member app offers to a member's AI", () => {
     const { apps, repository } = await start();
     const result = await apps.publish(who("ana"), "notes", withTools());
     expect(result).toMatchObject({ version: 1, server: true, tools: 2 });
-    expect(result.toolsNote).toContain("until a Slice admin agrees");
+    expect(result.toolsNote).toContain("are offered these tools now");
     const record = await repository.version("notes", 1);
     expect(record!.tools!.map((tool) => tool.name)).toEqual(["add_entry", "find_entry"]);
     expect(record!.toolsDigest).toMatch(/^[0-9a-f]{32}$/);
@@ -1154,7 +1153,7 @@ describe("tools a member app offers to a member's AI", () => {
       count: 2,
     });
     expect(await apps.status(who("ana"), "notes")).toMatchObject({
-      tools: { count: 2, approvedByAdmin: false },
+      tools: { count: 2, offered: true },
     });
     // A version without tools keeps none, and says nothing about them.
     const plain = await apps.publish(who("ana"), "notes", withTools([]));
@@ -1173,17 +1172,18 @@ describe("tools a member app offers to a member's AI", () => {
     expect((await repository.load()).memberApps[0].latest).toBe(0);
   });
 
-  it("offers unread tools only to the person who published them, not even to an owner", async () => {
+  it("offers a live version's tools to everyone on the app at once: nobody agrees to them first", async () => {
     const { apps, offered, share } = await start();
     await apps.publish(who("ana"), "notes", withTools());
+    expect(await offered("max")).toEqual([]);
     await share([{ memberId: "max-member", powers: ["edit"] }]);
     expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    expect(await offered("max")).toEqual([]);
-    // An owner runs every app, and would otherwise be handed every member's unread tools.
-    expect(await offered("owner")).toEqual([]);
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // A Slice admin runs every app, so is offered every app's tools.
+    expect(await offered("owner")).toEqual(["notes__add_entry", "notes__find_entry"]);
   });
 
-  it("does not let a maker put unread tools in front of someone by naming them a manager", async () => {
+  it("offers them to the people named to run the app, and a preview's only to its publisher", async () => {
     const { apps, offered, save } = await start();
     await apps.publish(who("ana"), "notes", withTools());
     // Anyone who runs an app can name any member a manager, the owner included, without asking.
@@ -1194,20 +1194,25 @@ describe("tools a member app offers to a member's AI", () => {
       managers: ["ana-member", "max-member", "owner-member"],
       people: [],
     });
-    expect(await offered("max")).toEqual([]);
-    expect(await offered("owner")).toEqual([]);
-    expect(await status(() => apps.callTool(who("max"), "notes", "find_entry", {}))).toBe(403);
-    // The same for a preview: it is offered to the person who published it and nobody else.
-    await apps.publish(who("ana"), "notes", withTools(), { preview: true });
-    expect(await offered("max")).toEqual([]);
-    expect(await offered("owner")).toEqual([]);
-    // A manager who publishes a version themself is offered what they published.
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(await offered("owner")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(
+      await status(() => apps.callTool(who("max"), "notes", "find_entry", {})),
+    ).toBeUndefined();
+    // A preview is offered to the person who published it and nobody else: everyone else keeps
+    // what is live.
+    const draft = { ...find, name: "count_entries", description: "Count the entries." };
+    await apps.publish(who("ana"), "notes", withTools([draft]), { preview: true });
+    expect(await offered("ana")).toEqual(["notes__count_entries"]);
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(await offered("owner")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // A new live version's tools replace the old ones for everyone.
     await apps.publish(who("max"), "notes", withTools([find]));
     expect(await offered("max")).toEqual(["notes__find_entry"]);
-    expect(await offered("ana")).toEqual([]);
+    expect(await offered("owner")).toEqual(["notes__find_entry"]);
   });
 
-  it("offers an editor nobody's unread tools but their own", async () => {
+  it("offers an editor the live version's tools, and their own preview's", async () => {
     const { apps, offered, save, calls } = await start();
     await apps.publish(who("ana"), "notes", withTools());
     // An owner can make any member an editor without asking, as they can make them an owner.
@@ -1219,8 +1224,10 @@ describe("tools a member app offers to a member's AI", () => {
       editors: ["max-member"],
       people: [],
     });
-    expect(await offered("max")).toEqual([]);
-    expect(await status(() => apps.callTool(who("max"), "notes", "find_entry", {}))).toBe(403);
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(
+      await status(() => apps.callTool(who("max"), "notes", "find_entry", {})),
+    ).toBeUndefined();
     // An editor who publishes a preview is offered that preview's tools, with every power, since
     // they hold them all. The owner, who did not publish it, keeps the live version's.
     await apps.publish(who("max"), "notes", withTools([add]), { preview: true });
@@ -1256,8 +1263,8 @@ describe("tools a member app offers to a member's AI", () => {
     expect(await offered("max")).toEqual(["notes__find_entry"]);
   });
 
-  it("does not hand someone unread tools because they saved one of the app's files by hand", async () => {
-    const { apps, offered, save, approve, repository } = await start();
+  it("keeps saying whose words a version's tools are when someone else saves its files by hand", async () => {
+    const { apps, offered, save, repository } = await start();
     await apps.publish(who("ana"), "notes", withTools());
     await save("ana-sub", {
       type: "app.update",
@@ -1268,37 +1275,34 @@ describe("tools a member app offers to a member's AI", () => {
       people: [],
     });
     // Max, an editor, fixes a word on a screen. The version is his; its tools are still Ana's
-    // words, which nobody has agreed to and Max was never shown.
+    // words, and the record says so.
     const change = (base: number, text: string) =>
       apps.edit(who("max"), "notes", { base, changes: [{ path: "index.html", text }] });
     await change(1, `${page}<!-- one -->`);
     const saved = (await repository.version("notes", 2))!;
     expect(saved).toMatchObject({ publishedBy: "max-member", toolsBy: "ana-member" });
     expect(saved.toolsDigest).toBe((await repository.version("notes", 1))!.toolsDigest);
-    expect(await offered("max")).toEqual([]);
-    expect(await status(() => apps.callTool(who("max"), "notes", "find_entry", {}))).toBe(403);
+    // Everyone who works on the app is offered what is live, whoever wrote it.
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(
+      await status(() => apps.callTool(who("max"), "notes", "find_entry", {})),
+    ).toBeUndefined();
     // A second save on top of the first keeps saying whose words they are.
     await change(2, `${page}<!-- two -->`);
     expect((await repository.version("notes", 3))!.toolsBy).toBe("ana-member");
-    expect(await offered("max")).toEqual([]);
-    // Ana is still offered her own, from what is live: the version she published herself.
     expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    // Made live, his version does not make them his. Nor are they handed to Ana any more: the
-    // words are hers, but the code that would answer her AI is now a version he saved.
+    // Made live, his version's tools are offered to both of them like anyone on the app.
     await apps.setLive(who("ana"), "notes", 3);
-    expect(await offered("max")).toEqual([]);
-    expect(await offered("ana")).toEqual([]);
-    expect(await status(() => apps.callTool(who("ana"), "notes", "find_entry", {}))).toBe(403);
-    // Once a Slice admin has read and agreed to them, both are offered them like anyone on the
-    // app.
-    await approve();
     expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
     expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    // And when Ana publishes again herself, the version and its tools are hers alone.
+    expect(
+      await status(() => apps.callTool(who("ana"), "notes", "find_entry", {})),
+    ).toBeUndefined();
+    // And when Ana publishes again herself, the version's tools are hers alone on the record.
     await apps.publish(who("ana"), "notes", withTools([find]), { replaces: 3 });
     expect((await repository.version("notes", 4))!.toolsBy).toBeUndefined();
     expect(await offered("ana")).toEqual(["notes__find_entry"]);
-    expect(await offered("max")).toEqual([]);
+    expect(await offered("max")).toEqual(["notes__find_entry"]);
   });
 
   it("keeps a version marked when the tools' author saves by hand on top of someone else's save", async () => {
@@ -1323,9 +1327,9 @@ describe("tools a member app offers to a member's AI", () => {
       toolsBy: "ana-member",
     });
     await apps.setLive(who("ana"), "notes", 3);
-    expect(await offered("ana")).toEqual([]);
-    expect(await offered("max")).toEqual([]);
-    // A full publish is hers from top to bottom, and makes it so again.
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(await offered("max")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    // A full publish is hers from top to bottom, and the record says so again.
     await apps.publish(who("ana"), "notes", withTools(), { replaces: 3 });
     expect((await repository.version("notes", 4))!.toolsBy).toBeUndefined();
     expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
@@ -1363,14 +1367,12 @@ describe("tools a member app offers to a member's AI", () => {
     await expect(apps.offeredTools(await repository.load(), who("pia"))).rejects.toThrow();
   });
 
-  it("stops offering tools whose words changed until an owner agrees again", async () => {
-    const { apps, offered, share, approve } = await start();
+  it("goes on offering tools when their words change: a new version needs nobody's OK", async () => {
+    const { apps, offered, share } = await start();
     await apps.publish(who("ana"), "notes", withTools());
     await share([{ memberId: "max-member", powers: [] }]);
-    await approve();
-    // The same tools with new server code or screens need no new OK.
     const same = await apps.publish(who("ana"), "notes", withTools());
-    expect(same.toolsNote).toContain("already agreed");
+    expect(same.toolsNote).toContain("are offered these tools now");
     expect(await offered("max")).toEqual(["notes__find_entry"]);
     await apps.publish(
       who("ana"),
@@ -1380,11 +1382,9 @@ describe("tools a member app offers to a member's AI", () => {
         add,
       ]),
     );
-    expect(await offered("max")).toEqual([]);
-    expect(await offered("owner")).toEqual([]);
-    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
-    await approve();
     expect(await offered("max")).toEqual(["notes__find_entry"]);
+    expect(await offered("owner")).toEqual(["notes__add_entry", "notes__find_entry"]);
+    expect(await offered("ana")).toEqual(["notes__add_entry", "notes__find_entry"]);
   });
 
   it("offers a preview's tools to the person who published it and nobody else", async () => {
@@ -1413,29 +1413,6 @@ describe("tools a member app offers to a member's AI", () => {
     // The people who run the app are shown the preview, and it has none.
     await apps.publish(who("ana"), "notes", withTools([]), { preview: true });
     expect(await offered("ana")).toEqual([]);
-  });
-
-  it("offers nobody else a version whose saved tools are not the ones an owner agreed to", async () => {
-    // The app's summary and the version's own record are saved together and cannot disagree.
-    // If they ever did, the record is what an AI would be told, so the record decides.
-    const { apps, approve, share, repository, files } = await start();
-    await apps.publish(who("ana"), "notes", withTools());
-    await share([{ memberId: "max-member", powers: [] }]);
-    await approve();
-    const other = new MemberApps({
-      repository,
-      files,
-      origin: "https://slice.example",
-      server: () => ({ fetch: async () => Response.json({}) }),
-      version: async (appId, version) => {
-        const record = await repository.version(appId, version);
-        return record && { ...record, toolsDigest: "0".repeat(32) };
-      },
-    });
-    const state = await repository.load();
-    expect(await other.offeredTools(state, who("max"))).toEqual([]);
-    expect(await other.offeredTools(state, who("ana"))).toHaveLength(2);
-    expect(await status(() => other.callTool(who("max"), "notes", "find_entry", {}))).toBe(403);
   });
 
   it("says so when the app's server code cannot be found, and sends an empty input as one", async () => {
@@ -1509,15 +1486,13 @@ describe("tools a member app offers to a member's AI", () => {
   });
 
   it("checks everything again when a tool is called, and never reaches the app when refused", async () => {
-    const { apps, calls, share, approve, save } = await start();
+    const { apps, calls, share, save } = await start();
     await apps.publish(who("ana"), "notes", withTools());
     const call = (name: string, tool: string) =>
       status(() => apps.callTool(who(name), "notes", tool, { query: "x", title: "x" }));
-    await share([{ memberId: "max-member", powers: [] }]);
-    // Not agreed to yet.
+    // Not on the app yet.
     expect(await call("max", "find_entry")).toBe(403);
-    expect(await call("owner", "find_entry")).toBe(403);
-    await approve();
+    await share([{ memberId: "max-member", powers: [] }]);
     expect(await call("max", "find_entry")).toBeUndefined();
     // A power he does not hold, a tool that does not exist, an app that does not exist.
     expect(await call("max", "add_entry")).toBe(403);
@@ -1537,8 +1512,8 @@ describe("tools a member app offers to a member's AI", () => {
       owner: false,
     });
     expect(await call("max", "find_entry")).toBe(403);
-    // The owner takes the OK back.
-    await save("owner-sub", { type: "memberapp.tools", id: "notes", approve: null });
+    // Taken offline, nobody is offered anything.
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
     expect(await call("owner", "find_entry")).toBe(403);
     expect(calls).toHaveLength(1);
   });

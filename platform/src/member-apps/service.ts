@@ -44,7 +44,7 @@ import {
   type Bundle,
   type SentFile,
 } from "./publish";
-import { appsOnly, memberAppDescriptor, shownVersion, toolsApproved } from "./registry";
+import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
 import { isShaped, readShaped, shapedFiles } from "../app-shape/build";
 import { SHAPE } from "../app-shape/rules";
 import { APP_LIMIT, CREATES_PER_DAY } from "./rules";
@@ -425,9 +425,7 @@ export class MemberApps {
             tools: tools.count,
             toolsNote: preview
               ? "Only you, who published this preview, are offered its tools."
-              : toolsApproved(app)
-                ? "A Slice admin already agreed to these tools, so the people this app is shared with are offered them."
-                : "Only you, who published this version, are offered its tools until a Slice admin agrees to them on the app's page. Changing a tool's name, description, input or power needs that OK again.",
+              : "The people this app is shared with are offered these tools now.",
           }
         : {}),
     };
@@ -471,9 +469,6 @@ export class MemberApps {
     const record = own ? drafted : await this.version(app.id, app.live!);
     if (!record?.server || !record.tools?.length) return null;
     const mine = wrote(record);
-    // The record is what an AI would be told, so the admin's OK is checked against it too.
-    if (!mine && !(toolsApproved(app) && record.toolsDigest === app.toolsApproved?.digest))
-      return null;
     return {
       record,
       server: record.server,
@@ -961,6 +956,31 @@ export class MemberApps {
     return this.summary(this.find(mutation.state, id));
   }
 
+  /**
+   * Makes an app Public (every member can open it) or Private (only the people it is shared
+   * with by name), for one of its owners. Who is named on it stays as it is.
+   */
+  async setVisibility(identity: Identity, id: string, visibility: "private" | "public") {
+    const state = await this.load(identity);
+    this.find(state, id);
+    const settings = settingsFor(state, id);
+    const mutation = applyCommand(
+      state,
+      identity.subject,
+      {
+        type: "app.update",
+        id,
+        visibility,
+        managers: settings.managers,
+        editors: settings.editors,
+        people: settings.people,
+      },
+      meta(),
+    );
+    await this.deps.repository.commit(state, mutation);
+    return { ...this.summary(this.find(mutation.state, id)), visibility };
+  }
+
   /** Where one app stands, for its owners and editors. */
   async status(identity: Identity, id: string) {
     const state = await this.load(identity);
@@ -977,10 +997,9 @@ export class MemberApps {
       previewVersion: app.preview ?? null,
       latestVersion: app.latest,
       visibility: settings.visibility,
-      waitingForAdmin: app.publicRequestedBy !== null,
       people: settings.people.length,
-      // Until an owner agrees, an app's tools are offered only to the person who published them.
-      tools: app.tools ? { count: app.tools.count, approvedByAdmin: toolsApproved(app) } : null,
+      // An app's tools are offered to the people it is shared with as soon as they are live.
+      tools: app.tools ? { count: app.tools.count, offered: app.live !== null } : null,
       lastPublished: last
         ? {
             version: last.version,

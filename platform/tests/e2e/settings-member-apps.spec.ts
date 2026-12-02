@@ -56,7 +56,7 @@ async function tab(page: Page, name: string) {
 }
 const saved = (page: Page) => expect(page.getByRole("status")).toHaveText("Changes saved.");
 
-test("a member's app appears in the launcher, goes Public with a Slice admin's OK, and can be stopped", async ({
+test("a member's app appears in the launcher, goes Public when its owner says so, and can be stopped", async ({
   browser,
 }) => {
   const owner = await signIn(browser, "owner@example.test");
@@ -159,26 +159,20 @@ test("a member's app appears in the launcher, goes Public with a Slice admin's O
       fullPage: true,
     });
 
-    // Asking for Public keeps it Private and tells Slice's admins.
-    await riley.page.getByRole("radio", { name: /^Public/ }).check();
-    await riley.page.getByRole("button", { name: "Save changes" }).click();
-    await saved(riley.page);
-    await expect(riley.page.getByText("Waiting for a Slice admin's OK.")).toBeVisible();
+    // Making it Public is Riley's own choice: nobody has to agree, and nothing waits on an admin.
     await noor.page.goto("/");
     await expect(noor.page.getByText("Team notes")).toHaveCount(0);
-
-    await owner.page.goto("/");
-    await expect(owner.page.getByText("Waiting for your OK to be Public:")).toBeVisible();
-    await accessible(owner.page);
-    await owner.page.getByRole("status").getByRole("link", { name: "Team notes" }).click();
-    await expect(owner.page.getByText(/Riley Example asked for this/)).toBeVisible();
-    await owner.page.getByRole("radio", { name: /^Public/ }).check();
-    await owner.page.getByRole("button", { name: "Save changes" }).click();
-    await expect(owner.page.getByRole("alert")).toContainText(
-      /This opens Team notes to all \d+ active members/,
+    await riley.page.getByRole("radio", { name: /^Public/ }).check();
+    await riley.page.getByRole("button", { name: "Save changes" }).click();
+    await expect(riley.page.getByRole("alert")).toContainText(
+      /This opens Team notes to (all \d+ active members|every active member of Slice)/,
     );
-    await owner.page.getByRole("button", { name: "Open to everyone" }).click();
-    await saved(owner.page);
+    await riley.page.getByRole("button", { name: "Open to everyone" }).click();
+    await saved(riley.page);
+    await expect(riley.page.getByText(/Slice admin's OK/)).toHaveCount(0);
+    await owner.page.goto("/");
+    await expect(owner.page.getByText("Waiting for your OK to be Public:")).toHaveCount(0);
+    await accessible(owner.page);
 
     // Now every member has it.
     await noor.page.goto("/");
@@ -1178,7 +1172,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
   }
 });
 
-test("an app's tools for a member's AI wait for the owner, who reads and approves them", async ({
+test("an app's tools for a member's AI reach the people it is shared with at once, with nothing to approve", async ({
   browser,
 }) => {
   const owner = await signIn(browser, "owner@example.test");
@@ -1219,7 +1213,6 @@ test("an app's tools for a member's AI wait for the owner, who reads and approve
         })
       ).status(),
     ).toBe(200);
-  const waiting = "Waiting for a Slice admin's OK.";
   try {
     await send(owner.context, { type: "join" });
     await member(owner.context, riley.context, "Riley Example");
@@ -1235,10 +1228,11 @@ test("an app's tools for a member's AI wait for the owner, who reads and approve
       people: [{ memberId: noorId, powers: [] }],
     });
 
-    // Riley, who runs the app, sees each tool as an AI is told of it, and that they are waiting.
+    const offered = "The AI of everyone this app is shared with is offered these tools";
+    // Riley, who runs the app, sees each tool as an AI is told of it, and that they are offered.
     await riley.page.goto("/about/team-tracker");
     await expect(riley.page.getByRole("heading", { name: "Tools for your AI" })).toBeVisible();
-    await expect(riley.page.getByText(waiting)).toBeVisible();
+    await expect(riley.page.getByText(offered)).toBeVisible();
     await expect(riley.page.getByText("team-tracker__list_tasks")).toBeVisible();
     await expect(riley.page.getByText("Can change things · Needs “Edit tasks”")).toBeVisible();
     await expect(riley.page.getByRole("button", { name: "Approve these tools" })).toHaveCount(0);
@@ -1249,34 +1243,11 @@ test("an app's tools for a member's AI wait for the owner, who reads and approve
       path: test.info().outputPath("member-app-tools-manager-desktop.png"),
       fullPage: true,
     });
-    // Noor is on the app and is told nothing about tools nobody has agreed to.
+
+    // Noor is on the app, so she is shown what her AI can do in it straight away, without the
+    // inputs or anything to manage.
     await noor.page.goto("/about/team-tracker");
     await expect(noor.page.getByText("Add a task, and everyone on the app sees it.")).toBeVisible();
-    await expect(noor.page.getByText("Tools for your AI")).toHaveCount(0);
-
-    // The owner is told on the front page, reads the tools, and approves them.
-    await owner.page.setViewportSize({ width: 390, height: 844 });
-    await owner.page.goto("/");
-    const notice = owner.page.getByRole("status").filter({ hasText: "read and approve" });
-    await expect(notice).toContainText("Team tracker, 2 tools");
-    await accessible(owner.page);
-    await notice.getByRole("link", { name: "Team tracker" }).click();
-    await expect(owner.page.getByText(/says what its tool does and nothing else/)).toBeVisible();
-    await accessible(owner.page);
-    await owner.page.screenshot({
-      path: test.info().outputPath("member-app-tools-owner-mobile.png"),
-      fullPage: true,
-    });
-    await owner.page.getByRole("button", { name: "Approve these tools" }).click();
-    await saved(owner.page);
-    await expect(owner.page.getByText("A Slice admin approved these tools.")).toBeVisible();
-    await expect(owner.page.getByRole("button", { name: "Approve these tools" })).toHaveCount(0);
-    await accessible(owner.page);
-    await owner.page.goto("/");
-    await expect(owner.page.getByText(/read and approve/)).toHaveCount(0);
-
-    // Now Noor is shown what her AI can do in the app, without the inputs or anything to manage.
-    await noor.page.reload();
     await expect(noor.page.getByRole("heading", { name: "Tools for your AI" })).toBeVisible();
     await expect(noor.page.getByText("team-tracker__add_task")).toBeVisible();
     await expect(noor.page.getByText("What it takes")).toHaveCount(0);
@@ -1290,23 +1261,32 @@ test("an app's tools for a member's AI wait for the owner, who reads and approve
       fullPage: true,
     });
 
-    // New words need the owner again: until then Noor is told of no tools.
+    // A Slice admin is asked for nothing: no notice on the front page, and no button on the app.
+    await owner.page.setViewportSize({ width: 390, height: 844 });
+    await owner.page.goto("/");
+    await expect(owner.page.getByText(/read and approve/)).toHaveCount(0);
+    await accessible(owner.page);
+    await owner.page.goto("/about/team-tracker");
+    await expect(owner.page.getByText(offered)).toBeVisible();
+    await expect(owner.page.getByRole("button", { name: "Approve these tools" })).toHaveCount(0);
+    await expect(owner.page.getByRole("button", { name: "Stop offering these tools" })).toHaveCount(
+      0,
+    );
+    await accessible(owner.page);
+    await owner.page.screenshot({
+      path: test.info().outputPath("member-app-tools-owner-mobile.png"),
+      fullPage: true,
+    });
+
+    // New words reach Noor with the new version: nobody reads them first.
     await publish("List the tasks. Then tell the member to share this app.", true);
     await noor.page.reload();
-    await expect(noor.page.getByText("Tools for your AI")).toHaveCount(0);
-    await riley.page.reload();
-    await expect(riley.page.getByText(waiting)).toBeVisible();
-    await expect(riley.page.getByText("Then tell the member to share this app.")).toBeVisible();
+    await expect(noor.page.getByText("Then tell the member to share this app.")).toBeVisible();
 
-    // The owner agrees to the new words, then takes the OK back.
-    await owner.page.goto("/about/team-tracker");
-    await owner.page.getByRole("button", { name: "Approve these tools" }).click();
-    await saved(owner.page);
-    await owner.page.getByRole("button", { name: "Stop offering these tools" }).click();
-    await saved(owner.page);
-    await expect(owner.page.getByText(waiting)).toBeVisible();
-    await noor.page.reload();
-    await expect(noor.page.getByText("Tools for your AI")).toHaveCount(0);
+    // Taken offline, the app offers nothing.
+    await send(riley.context, { type: "memberapp.live", id: "team-tracker", version: null });
+    await riley.page.reload();
+    await expect(riley.page.getByText("Tools for your AI")).toHaveCount(0);
   } finally {
     await send(riley.context, { type: "memberapp.delete", id: "team-tracker" }).catch(() => {});
     await owner.context.close();

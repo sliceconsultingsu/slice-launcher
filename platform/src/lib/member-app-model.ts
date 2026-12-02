@@ -187,9 +187,11 @@ export function toolsWaitingForAdmin(told: readonly AppView[], admin: boolean) {
  */
 export type PublicRule = "free" | "ask" | "approve";
 export function publicRule(view: AppView, admin: boolean): PublicRule {
-  const manage = view.member?.manage;
-  if (!manage || manage.publicApproved) return "free";
-  return admin ? "approve" : "ask";
+  void view;
+  void admin;
+  // An app's owners make it Public themselves; nothing waits on a Slice admin. The other two
+  // rules are kept for the wording they once chose, and no app is under them now.
+  return "free";
 }
 
 /** The line under the Public choice. */

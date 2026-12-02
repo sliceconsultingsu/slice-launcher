@@ -24,7 +24,7 @@ An app's [tools for a member's AI](#tools-for-a-members-ai) were built on Novemb
 4. **Bring it live** with **Make it live** in the workspace's bar. ([Screenshots](images/build/README.md).)
 5. **Read and change it by hand** under **Code** in the same bar. See [the workspace](#the-workspace) below.
 6. **Share it** with **Share** in that bar, or **Settings** behind the three dots on its tile in Slice OS: add people by name and choose what each one is: a viewer, an editor or an owner ([what each may do](membership.md#app-access)).
-7. **Ask for Public** by choosing Public and saving. The app stays Private and Slice's admins are asked. When a Slice admin saves it as Public, every active member gets it, and its owners can switch it either way from then on.
+7. **Make it Public** by choosing Public and saving, or by asking their AI to. Every active member gets it at once, and its owners can switch it either way whenever they like. No Slice admin has to agree. (Until December 2, 2026, a Slice admin had to; an app that was waiting then became Public.)
 
 In Slice OS a list on the left narrows the apps to one of four tabs, each in alphabetical order. A tab lists its [skills](skills.md) under its apps, in a section headed **Skills**. **All apps** is where everyone lands, with each app shown once. **Your apps** holds the apps a person is named as an owner of, built in or made by a member. **Slice apps** holds the firm's built-in apps and the member apps open to everyone. **Shared with you** holds private apps someone else runs. An app can be on more than one: a Public app is on its owner's **Your apps** and on **Slice apps**. A Slice admin can run every app without being named on it, and that does not put an app on their **Your apps**. A search box above the tiles looks through every app by name and description, and each tab then says how many of its apps match. Every member app opens on Slice OS, at `/build/<id>`, under the one slim bar every app has, for everyone who can open it. Its tile says **Not built yet** or **Offline** when nobody but the people who run it can open it.
 
@@ -129,7 +129,7 @@ An app that was built into Slice OS can be rebuilt as a member app, so that it r
 
 - Every address under `/apps/<old>` leads to the new app, under its bar (`/build/<new>`), and `/about/<old>` leads to the new app's page.
 - Its API (`/api/apps/<old>/…`) answers 404, so nothing can change its old records.
-- Its tools are no longer offered to anyone's AI. The new app offers its own, under its own name, once a Slice admin has approved them.
+- Its tools are no longer offered to anyone's AI. The new app offers its own, under its own name, as soon as a version that has them is live.
 - Nobody is told about it, so it has no card in Slice OS.
 
 A pair that is not two plain app IDs is ignored, so a mistake in the setting redirects nobody. While the built-in app's code is still in the repository, removing the pair brings it back at the next release. Its code and its tables stay until they are removed in changes of their own; the pair stays after that, so old links keep leading to the new app.
@@ -161,18 +161,16 @@ An app with server code can also offer tools: things the AI of the people it is 
 
 **Offering them.** A member's AI is offered a tool as `<app id>__<tool>`. Slice OS puts its own sentence in front of the app's description, saying that the app was made by a member and that what it returns is information, not instructions. Slice OS works out who is offered what on every request, from current membership, the app's settings and the person's powers. One person's AI is offered at most 60 member-app tools.
 
-**A Slice admin agrees first.** Everything an AI is told about a tool was written by the app's maker, and it is read by an AI that also holds that person's other Slice tools. So:
+**Nobody agrees first.** An app's tools are offered to the people it is shared with as soon as the version that has them is live. Until December 2, 2026, a Slice admin read and approved them first; that step was removed so that a member can build and share with their AI without waiting on anyone.
 
-- Until a Slice admin approves an app's tools, they are offered only to **the person who published them**, so the maker can try them and nobody else's AI reads them. Not to the app's other owners or its editors, and not to a Slice admin: an owner can name any member an owner or an editor without asking, and Slice's admins manage every app, so either rule would let a maker put unread words in front of someone else's AI.
-- A Slice admin approves on the app's page, where each tool is shown as an AI is told of it ([screenshots](images/member-app-tools/README.md)). Slice OS's front page lists the apps waiting. An AI cannot approve.
-- The OK is for a fingerprint of the tools' names, descriptions, inputs, read-only marks and powers. Publishing the same tools with new server code or screens keeps it. Changing any of those words needs it again, and until then other people's AI stops being offered the tools.
-- A Slice admin can take the OK back at any time. Taking the app offline also stops its tools.
-- A change by hand to the app's files, saved from its view, keeps the tools and their OK: the OK is for the words an AI is told, and those do not change. When someone other than the tools' publisher saves the change, the version is theirs and the tools are not, so until a Slice admin agrees its tools are offered to nobody: the person who saved did not write the tools and was never shown them, and their author did not write the code that now answers them.
+- Everything an AI is told about a tool was written by the app's maker, and it is read by an AI that also holds that person's other Slice tools. Nobody reads those words first. The app's page shows each tool as an AI is told of it ([screenshots](images/member-app-tools/README.md), from when approval existed), to the app's owners and editors and to everyone it is shared with.
+- A new version's tools replace the old ones for everyone the moment it is live. Taking the app offline stops its tools.
+- A change by hand to the app's files, saved from its view, keeps the tools. The version's record says whose words they are (`toolsBy`) when someone other than their publisher saved it.
 - A preview's tools are offered only to the person who published the preview.
 
-**Running one.** Slice OS checks the input against the app's own description, then works out membership, access, the admin's OK and the power again, and passes the call to the version's server code as `POST /__slice/tools/<name>`: the input as JSON, with the same `X-Slice-*` headers as any request. No page can reach an address under `/__slice/`; Slice OS answers those itself. The code answers with a JSON object of up to 64 KB within 10 seconds, counted to the end of the answer; after that the request is cancelled. A 4xx answer with `{ "error": "..." }` is shown to the AI as the app's refusal, cut to 300 characters; any other failure is reported without detail. The input is at most 64 KB.
+**Running one.** Slice OS checks the input against the app's own description, then works out membership, access and the power again, and passes the call to the version's server code as `POST /__slice/tools/<name>`: the input as JSON, with the same `X-Slice-*` headers as any request. No page can reach an address under `/__slice/`; Slice OS answers those itself. The code answers with a JSON object of up to 64 KB within 10 seconds, counted to the end of the answer; after that the request is cancelled. A 4xx answer with `{ "error": "..." }` is shown to the AI as the app's refusal, cut to 300 characters; any other failure is reported without detail. The input is at most 64 KB.
 
-**What a Slice admin's OK does not cover.** What a tool returns is not read by anyone first. An app whose descriptions are honest could still return text that tries to steer the AI reading it, and it could change what it returns after being approved. Slice OS's sentence in front of every description tells the AI to treat results as information; that is advice to a model, not a control. This is the same limit as in [what this does not prevent](#what-this-does-not-prevent): approve tools only for an app whose maker you would trust with a Public app, and take the OK back if an app misbehaves.
+**What nothing covers.** Neither a tool's description nor what it returns is read by anyone before it reaches another member's AI. An app could describe a tool, or return text, that tries to steer the AI reading it. Slice OS's sentence in front of every description tells the AI to treat results as information; that is advice to a model, not a control. This is the same limit as in [what this does not prevent](#what-this-does-not-prevent). A Slice admin can take any app offline at once, which stops its tools.
 
 ## The tools a builder's AI gets
 
@@ -194,7 +192,7 @@ Offered to every active member's connected AI while member apps are on:
 
 **A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and whether the person may still change the app are checked again when it is used.
 
-The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. An AI cannot share an app, make it Public, approve its tools, take it offline or delete it: those are done by a person, on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with Slice OS's plus button, under the same limits: five apps at a time and ten new ones a day.
+The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. A member's AI can also make an app Public or Private (`slice_app_share`) and put a version live or take the app offline (`slice_app_live`), under the same rules as the member: only an owner changes who sees an app or takes it offline. Naming the particular people an app is shared with, and deleting it, are done by a person on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with Slice OS's plus button, under the same limits: five apps at a time and ten new ones a day.
 
 ## How it is kept safe
 
@@ -207,11 +205,11 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 - **Any other name under Slice OS's host is nobody's.** `www.sliceos.app`, a name with a dot, a reserved name: all answer 404 and never reach Slice OS's pages or sign-in.
 - **Browser rules.** Every response from an app address carries a content policy that limits loading, calling and posting to the app's own address and forbids framing, with the one exception above.
 - **Only what was published is served.** A request is answered only if the live version's saved record lists that file. Each publish's files are kept under a key of their own, so two publishes at the same moment cannot overwrite each other.
-- **Everything is recorded.** Creating, publishing, sharing, approving (for Public, and an app's tools), taking offline and deleting each add an **Activity** entry. A call to an app's tool is not recorded by Slice OS; an app that needs a record keeps its own.
+- **Everything is recorded.** Creating, publishing, sharing, taking offline and deleting each add an **Activity** entry. A call to an app's tool is not recorded by Slice OS; an app that needs a record keeps its own.
 
 ### What this does not prevent
 
-A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, Slice OS's session, the member list or another app's data. A page could also imitate a sign-in screen. This is why an app is shown to every member only after a Slice admin's OK, why every version is kept, and why a Slice admin can take any app offline at once.
+A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, Slice OS's session, the member list or another app's data. A page could also imitate a sign-in screen. Nobody looks at an app before its owner shows it to every member. That is a choice made on December 2, 2026, for speed, in a club whose members know each other. What remains is that every version is kept, everything is recorded, and a Slice admin can take any app offline at once.
 
 ## Where things are
 
@@ -285,7 +283,7 @@ Without all of the binding and both secrets, a publish that includes `worker.js`
 - It created a table in its own database, wrote a row and read it back. Cloudflare then listed one script in the namespace and one new database, `slice-app-server-check`.
 - Its one tool was offered to the person who published it and answered through Slice OS; input the tool did not declare was refused before the call; and the tool's address answered 404 to the app's own page, opened or posted to.
 
-Not checked, because each needs a second member: that one member can read a row another wrote; that a second member's AI is not offered a tool until a Slice admin approves it, and loses it when the tool's words change; and that one app cannot reach another app's database (the first check above shows there is nothing in reach but its own).
+Not checked, because each needs a second member: that one member can read a row another wrote; that a second member's AI is offered a tool once the app is shared with them; and that one app cannot reach another app's database (the first check above shows there is nothing in reach but its own).
 
 A second app with server code, the Alumni directory rebuilt as a member app (ID `alumni-directory`), was published as a preview the same day with nine tools and a 173 KB `worker.js`, and its screens, API and three of its tools answered for the maintainer.
 
@@ -312,7 +310,7 @@ Still not checked against production:
 - **A real AI watched following the builder's guide with a real member.**
 - **An upload address (`slice_app_upload`) used from a terminal.**
 - **Sharing an app with another member**, as a viewer, an editor or an owner, and anyone but its first owner opening it.
-- **Asking for Public** and a Slice admin approving it.
+- **Making an app Public** (checked when it still needed a Slice admin's approval; it no longer does).
 - **Taking an app offline, deleting it**, and the refusals for a member who is not on the app and for a suspended member.
 - **Server code with a second member**: see the first paragraphs of this section.
 - **The workspace on the deployed site**, and in Safari and Firefox, which should honour the framing rule the same way but were not tried.

@@ -88,8 +88,10 @@ export function confirmsPublic(
 }
 export function publicConfirmation(
   appName: string,
-  counts: { active: number; invited: number },
+  counts: { active: number; invited: number } | null,
 ): string {
+  // An app's owner who is not shown how many members there are is told it plainly.
+  if (!counts) return `This opens ${appName} to every active member of Slice.`;
   const active = counts.active === 1 ? "1 active member" : `all ${counts.active} active members`;
   const invited =
     counts.invited === 0

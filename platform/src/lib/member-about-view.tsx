@@ -49,29 +49,15 @@ export type MemberAboutLoad =
   | { kind: "loaded"; view: View | NeedsProfile; info: MemberAppInfo | null };
 
 /**
- * The tools an app offers to a member's AI, and where they stand. The app's owners and editors
- * see each tool as an AI is told of it; a Slice admin can agree to them, or take that back.
+ * The tools an app offers to a member's AI. The app's owners and editors see each tool as an AI
+ * is told of it. They are offered to the people the app is shared with as soon as they are live:
+ * nobody agrees to them first.
  */
-function MemberAppTools({
-  told,
-  info,
-  admin,
-  save,
-  busy,
-}: {
-  told: AppView;
-  info: MemberAppInfo;
-  /** Whether the person looking is a Slice admin, who is the one that approves tools. */
-  admin: boolean;
-  save: (command: Command) => void;
-  busy: boolean;
-}) {
+function MemberAppTools({ told, info }: { told: AppView; info: MemberAppInfo }) {
   const tools = info.tools;
   if (!tools || tools.list.length === 0) return null;
-  // An editor is told where the tools stand, as an owner is; only what they may do differs.
+  // An editor is told what the tools are, as an owner is.
   const manages = told.canEdit && tools.digest !== undefined;
-  const approve = (digest: string | null) =>
-    save({ type: "memberapp.tools", id: told.id, approve: digest });
   const Heading = manages ? "h3" : "h2";
   return (
     <div className={manages ? "member-panel member-tools" : "member-tools"}>
@@ -81,28 +67,12 @@ function MemberAppTools({
           If your AI is <a href="/connect-ai">connected to Slice</a>, it can use these in this app
           for you.
         </p>
-      ) : tools.approved ? (
-        <p>
-          A Slice admin approved these tools. The AI of everyone this app is shared with is offered
-          them. Changing a tool&apos;s name, description, input or power needs a Slice admin&apos;s
-          OK again.
-        </p>
       ) : (
-        <div className="notice">
-          <p>
-            <strong>Waiting for a Slice admin&apos;s OK.</strong> Until then only the person who
-            published these tools is offered them.
-          </p>
-          {admin ? (
-            <p>
-              Each description below was written by the app&apos;s maker and will be read by other
-              members&apos; AI, which also holds their other Slice tools. Approve only if each one
-              says what its tool does and nothing else.
-            </p>
-          ) : (
-            <p>Ask a Slice admin to open this page and approve them.</p>
-          )}
-        </div>
+        <p>
+          The AI of everyone this app is shared with is offered these tools, as soon as the version
+          that has them is live. Each description below was written by the app&apos;s maker and is
+          read by other members&apos; AI.
+        </p>
       )}
       <ul className="manage-list">
         {tools.list.map((tool) => (
@@ -123,26 +93,6 @@ function MemberAppTools({
           </li>
         ))}
       </ul>
-      {manages && admin && !tools.approved && (
-        <button
-          className="primary-button"
-          type="button"
-          disabled={busy}
-          onClick={() => approve(tools.digest ?? null)}
-        >
-          Approve these tools
-        </button>
-      )}
-      {manages && admin && tools.approved && (
-        <button
-          className="secondary-button"
-          type="button"
-          disabled={busy}
-          onClick={() => approve(null)}
-        >
-          Stop offering these tools
-        </button>
-      )}
     </div>
   );
 }
@@ -458,15 +408,13 @@ export function MemberAboutContent({
               {/* Raw HTML is never rendered; react-markdown also strips unsafe link protocols. */}
               <Markdown skipHtml>{info.guide}</Markdown>
               {/* The app's owners see its tools with the rest of what they manage. */}
-              {!told.canManage && (
-                <MemberAppTools told={told} info={info} admin={false} save={save} busy={busy} />
-              )}
+              {!told.canManage && <MemberAppTools told={told} info={info} />}
             </>
           )}
         </>
       }
     >
-      <MemberAppTools told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppTools told={told} info={info} />
       <MemberAppHistory told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppModel told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppPanel told={told} address={address} save={save} busy={busy} />

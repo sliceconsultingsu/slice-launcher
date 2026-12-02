@@ -439,10 +439,10 @@ describe("sharing a member app", () => {
     expect(permissionsOf(s, ids.sam)).not.toContain("app.notes.open");
   });
 
-  it("keeps it private and records the request when a manager asks for Public", () => {
+  it("goes Public the moment an owner of the app saves it as Public: no Slice admin has to agree", () => {
     const { state, ids } = organization();
     let s = act(state, create(), "ana");
-    const asked = applyCommand(
+    const saved = applyCommand(
       s,
       "ana-sub",
       settings("notes", {
@@ -452,46 +452,53 @@ describe("sharing a member app", () => {
       }),
       meta(),
     );
-    s = asked.state;
+    s = saved.state;
     expect(s.apps.find((item) => item.id === "notes")).toMatchObject({
-      visibility: "private",
+      visibility: "public",
       people: [{ memberId: ids.max, powers: [] }],
     });
-    expect(app(s)).toMatchObject({ publicApproved: false, publicRequestedBy: ids.ana });
-    expect(asked.audit.after).toMatchObject({ visibility: "private", publicRequested: true });
-    expect(permissionsOf(s, ids.sam)).not.toContain("app.notes.open");
+    expect(app(s)).toMatchObject({ publicApproved: true, publicRequestedBy: null });
+    expect(saved.audit.after).toMatchObject({ visibility: "public", publicRequested: false });
+    // Every member can open it, not only the people named on it.
+    expect(permissionsOf(s, ids.sam)).toContain("app.notes.open");
   });
 
-  it("goes Public when an owner saves it as Public, and stays approved", () => {
+  it("switches either way whenever its owner says, and a Slice admin can too", () => {
     const { state, ids } = organization();
     let s = act(state, create(), "ana");
     s = act(s, settings("notes", { visibility: "public", managers: [ids.ana] }), "ana");
-    const approved = applyCommand(
-      s,
-      "owner-sub",
-      settings("notes", { visibility: "public", managers: [ids.ana] }),
-      meta(),
-    );
-    s = approved.state;
-    expect(app(s)).toMatchObject({ publicApproved: true, publicRequestedBy: null });
-    expect(approved.audit.after).toMatchObject({ visibility: "public", publicApproved: true });
     expect(permissionsOf(s, ids.sam)).toContain("app.notes.open");
-    // Its manager can now switch it either way without asking again.
     s = act(s, settings("notes", { managers: [ids.ana] }), "ana");
     expect(permissionsOf(s, ids.sam)).not.toContain("app.notes.open");
-    s = act(s, settings("notes", { visibility: "public", managers: [ids.ana] }), "ana");
+    s = act(s, settings("notes", { visibility: "public", managers: [ids.ana] }));
     expect(permissionsOf(s, ids.sam)).toContain("app.notes.open");
     expect(app(s).publicRequestedBy).toBeNull();
   });
 
-  it("drops the request when an owner saves it as Private, or the asker saves Private", () => {
+  it("makes an app that was waiting for a Slice admin's OK Public from the next change anyone saves", () => {
     const { state, ids } = organization();
     let s = act(state, create(), "ana");
-    const asked = act(s, settings("notes", { visibility: "public", managers: [ids.ana] }), "ana");
-    s = act(asked, settings("notes", { managers: [ids.ana] }));
-    expect(app(s)).toMatchObject({ publicApproved: false, publicRequestedBy: null });
-    s = act(asked, settings("notes", { managers: [ids.ana] }), "ana");
-    expect(app(s).publicRequestedBy).toBeNull();
+    s = act(s, settings("notes", { managers: [ids.ana] }), "ana");
+    // As it was left by the earlier rule: asked for, still Private.
+    const waiting = structuredClone(s);
+    waiting.memberApps.find((item) => item.id === "notes")!.publicRequestedBy = ids.ana;
+    expect(permissionsOf(waiting, ids.sam)).not.toContain("app.notes.open");
+    // Until then its owner is still told who asked.
+    expect(
+      memberView(waiting, "ana-sub").apps.find((item) => item.id === "notes")!.member!.manage!
+        .publicRequestedBy,
+    ).toBeTruthy();
+    // Somebody else changes something unrelated.
+    const next = act(waiting, { type: "profile.update", name: "Max", title: "" }, "max");
+    expect(app(next)).toMatchObject({ publicApproved: true, publicRequestedBy: null });
+    expect(next.apps.find((item) => item.id === "notes")!.visibility).toBe("public");
+    expect(permissionsOf(next, ids.sam)).toContain("app.notes.open");
+    // A deleted app that was waiting stays as it is.
+    const gone = structuredClone(waiting);
+    gone.memberApps.find((item) => item.id === "notes")!.deletedAt = "2026-11-19T12:00:00Z";
+    expect(
+      app(act(gone, { type: "profile.update", name: "Max", title: "" }, "max")).publicRequestedBy,
+    ).toBe(ids.ana);
   });
 
   it("does not ask for approval on a built-in app", () => {
@@ -500,7 +507,7 @@ describe("sharing a member app", () => {
     expect(permissionsOf(s, ids.sam)).toContain("app.example.open");
   });
 
-  it("forgets a request from someone who is removed, and keeps their app", () => {
+  it("keeps the app of someone who is removed", () => {
     const { state, ids } = organization();
     let s = act(state, create(), "ana");
     s = act(s, settings("notes", { visibility: "public", managers: [ids.ana, ids.max] }), "ana");
@@ -661,7 +668,7 @@ describe("owners, editors and viewers of a member app", () => {
 
   it("tells an editor what they need to work on it, and nothing about who it is shared with", () => {
     const { state, ids } = shared();
-    // Ana has asked for it to be Public; that is between her and Slice's admins.
+    // Ana has made it Public, which every member is told; who is named on it is her business.
     const s = act(
       state,
       settings("notes", {
@@ -678,7 +685,7 @@ describe("owners, editors and viewers of a member app", () => {
       canManage: false,
       canEdit: true,
       role: "editor",
-      visibility: "private",
+      visibility: "public",
       managers: ["Ana"],
       owners: [{ id: ids.ana, name: "Ana", title: "", made: true }],
       member: {
@@ -691,7 +698,7 @@ describe("owners, editors and viewers of a member app", () => {
           liveVersion: 1,
           preview: null,
           latest: 1,
-          publicApproved: false,
+          publicApproved: true,
           publicRequestedBy: null,
           brief: null,
           tools: null,
@@ -704,7 +711,7 @@ describe("owners, editors and viewers of a member app", () => {
       canEdit: true,
       role: "owner",
       settings: { editors: [ids.max] },
-      member: { manage: { publicRequestedBy: "Ana" } },
+      member: { manage: { publicRequestedBy: null } },
     });
     expect(view(s, "sam")).toMatchObject({ canManage: false, canEdit: false, role: "viewer" });
     expect(view(s, "sam").member!.manage).toBeUndefined();
@@ -827,7 +834,7 @@ describe("a Slice admin's say on whether an app may ask the outside model", () =
   });
 });
 
-describe("an owner's OK for an app's tools", () => {
+describe("an app's tools, which reach people as soon as they are live", () => {
   const one = { digest: "1".repeat(32), count: 2 };
   const two = { digest: "2".repeat(32), count: 2 };
   const approve = (digest: string | null) => ({
@@ -844,15 +851,16 @@ describe("an owner's OK for an app's tools", () => {
     };
   };
 
-  it("records what the live version offers, and that nobody has agreed to it yet", () => {
+  it("records what the live version offers, and offers it without anyone agreeing first", () => {
     const { state } = published();
     expect(app(state).tools).toEqual(one);
-    expect(toolsApproved(app(state))).toBe(false);
+    expect(app(state).toolsApproved ?? null).toBeNull();
+    expect(toolsApproved(app(state))).toBe(true);
     // A version with no tools offers none.
     expect(app(act(state, publish(), "ana")).tools).toBeNull();
   });
 
-  it("lets an owner agree, and nobody else: not even the person who runs the app", () => {
+  it("still lets a Slice admin record having read them, which decides nothing", () => {
     const { state, ids } = published();
     expect(status(() => act(state, approve(one.digest), "ana"))).toBe(403);
     expect(status(() => act(state, approve(one.digest), "max"))).toBe(403);
@@ -876,13 +884,14 @@ describe("an owner's OK for an app's tools", () => {
     expect(status(() => act(state, approve("not-a-fingerprint")))).toBe(400);
   });
 
-  it("needs the OK again once the tools change, and keeps it when they do not", () => {
+  it("goes on offering tools when they change: a new version needs nobody's OK", () => {
     const agreed = act(published().state, approve(one.digest));
     const same = act(agreed, publish("notes", { tools: one }), "ana");
     expect(toolsApproved(app(same))).toBe(true);
     const changed = act(agreed, publish("notes", { tools: two }), "ana");
-    expect(toolsApproved(app(changed))).toBe(false);
-    // Going back to the version that was agreed to brings the OK back with it.
+    expect(app(changed).tools).toEqual(two);
+    expect(toolsApproved(app(changed))).toBe(true);
+    // Going back to an earlier version offers that version's tools.
     const back = act(
       changed,
       {
@@ -903,19 +912,19 @@ describe("an owner's OK for an app's tools", () => {
     expect(toolsApproved(app(previewing))).toBe(true);
   });
 
-  it("lets an owner take the OK back", () => {
+  it("keeps offering them when a Slice admin takes their note back", () => {
     const agreed = act(published().state, approve(one.digest));
     expect(status(() => act(agreed, approve(null), "ana"))).toBe(403);
     const withdrawn = act(agreed, approve(null));
     expect(app(withdrawn).toolsApproved).toBeNull();
-    expect(toolsApproved(app(withdrawn))).toBe(false);
+    expect(toolsApproved(app(withdrawn))).toBe(true);
   });
 
-  it("tells the people who run the app how many tools it offers and whether they are agreed", () => {
+  it("tells the people who run the app how many tools it offers, and that they are offered", () => {
     const { state, ids } = published();
     const told = (from: State) =>
       memberView(from, "ana-sub").apps.find((item) => item.id === "notes")!.member!.manage!.tools;
-    expect(told(state)).toEqual({ ...one, approved: false });
+    expect(told(state)).toEqual({ ...one, approved: true });
     expect(told(act(state, approve(one.digest)))).toEqual({ ...one, approved: true });
     expect(
       told(act(state, { type: "memberapp.live", id: "notes", version: null }, "ana")),
@@ -996,9 +1005,9 @@ describe("what each person is told about member apps", () => {
     expect(memberView(state, "sam-sub").permissions).not.toContain("app.notes.open");
   });
 
-  it("shows an owner every member app, and who is waiting for their OK", () => {
+  it("shows a Slice admin every member app, with nothing waiting for their OK", () => {
     const { state, ids } = shared();
-    const asked = act(
+    const made = act(
       state,
       settings("notes", {
         visibility: "public",
@@ -1007,11 +1016,12 @@ describe("what each person is told about member apps", () => {
       }),
       "ana",
     );
-    expect(told(asked, "owner")).toMatchObject({
+    expect(told(made, "owner")).toMatchObject({
       canManage: true,
-      member: { manage: { publicApproved: false, publicRequestedBy: "Ana" } },
+      visibility: "public",
+      member: { manage: { publicApproved: true, publicRequestedBy: null } },
     });
-    expect(told(asked, "ana")!.member!.manage!.publicRequestedBy).toBe("Ana");
+    expect(told(made, "ana")!.member!.manage!.publicRequestedBy).toBeNull();
   });
 
   it("keeps an offline app in view, marked as not live, and drops a deleted one", () => {

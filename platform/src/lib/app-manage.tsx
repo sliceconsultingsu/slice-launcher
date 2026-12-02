@@ -252,7 +252,7 @@ export function AppManage({
         </div>
         {confirming ? (
           <div className="notice manage-confirm" role="alert">
-            <p>{publicConfirmation(app.name, view.counts ?? { active: 0, invited: 0 })}</p>
+            <p>{publicConfirmation(app.name, view.counts ?? null)}</p>
             <div className="manage-actions">
               <button className="primary-button" type="submit">
                 Open to everyone

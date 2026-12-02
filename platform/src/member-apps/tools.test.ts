@@ -147,7 +147,9 @@ describe("the tools a builder's AI gets", () => {
       "slice_app_files",
       "slice_app_guide",
       "slice_app_list",
+      "slice_app_live",
       "slice_app_publish",
+      "slice_app_share",
       "slice_app_status",
       "slice_app_upload",
       "slice_apps",
@@ -409,6 +411,92 @@ describe("the tools a builder's AI gets", () => {
   });
 });
 
+describe("sharing an app and putting it live, through a member's AI", () => {
+  const made = async () => {
+    const context = await setup();
+    await context.call("ana", "slice_app_create", notes);
+    await context.call("ana", "slice_app_publish", version());
+    const visibility = async () =>
+      (await context.repository.load()).apps.find((item) => item.id === "notes")?.visibility ??
+      "private";
+    return { ...context, visibility };
+  };
+
+  it("lets the owner's AI make the app Public or Private, at once and without anyone's OK", async () => {
+    const { call, visibility, repository } = await made();
+    expect(await visibility()).toBe("private");
+    const shared = await call("ana", "slice_app_share", { id: "notes", visibility: "public" });
+    expect(shared.isError).toBeFalsy();
+    expect(shared.structuredContent).toMatchObject({ id: "notes", visibility: "public" });
+    expect(await visibility()).toBe("public");
+    expect((await repository.load()).memberApps[0]).toMatchObject({
+      publicApproved: true,
+      publicRequestedBy: null,
+    });
+    await call("ana", "slice_app_share", { id: "notes", visibility: "private" });
+    expect(await visibility()).toBe("private");
+  });
+
+  it("keeps the people already named on the app when its visibility changes", async () => {
+    const { call, save, repository } = await made();
+    await save("ana", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    await call("ana", "slice_app_share", { id: "notes", visibility: "public" });
+    expect((await repository.load()).apps.find((item) => item.id === "notes")).toMatchObject({
+      visibility: "public",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+    });
+  });
+
+  it("refuses anyone who does not own the app: an editor, or for an app that is not there", async () => {
+    const { call, save, visibility } = await made();
+    await save("ana", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    for (const [name, id] of [
+      ["max", "notes"],
+      ["ana", "nowhere"],
+    ]) {
+      const refused = await call(name, "slice_app_share", { id, visibility: "public" });
+      expect(refused.isError).toBe(true);
+    }
+    expect(await visibility()).toBe("private");
+    // Only "private" and "public" are understood.
+    const odd = await call("ana", "slice_app_share", { id: "notes", visibility: "everyone" });
+    expect(odd.isError ?? true).toBe(true);
+    expect(await visibility()).toBe("private");
+  });
+
+  it("lets the owner's AI take the app offline and put a version live again", async () => {
+    const { call, repository } = await made();
+    const live = async () => (await repository.load()).memberApps[0].live;
+    expect(await live()).toBe(1);
+    const off = await call("ana", "slice_app_live", { id: "notes", version: null });
+    expect(off.isError).toBeFalsy();
+    expect(await live()).toBeNull();
+    await call("ana", "slice_app_live", { id: "notes", version: 1 });
+    expect(await live()).toBe(1);
+    // A version that was never published, and someone who does not work on the app.
+    expect((await call("ana", "slice_app_live", { id: "notes", version: 9 })).isError).toBe(true);
+    expect((await call("max", "slice_app_live", { id: "notes", version: null })).isError).toBe(
+      true,
+    );
+    expect(await live()).toBe(1);
+  });
+});
+
 describe("the tools an app offers, through a member's AI connection", () => {
   const find = {
     name: "find_entry",
@@ -445,14 +533,20 @@ describe("the tools an app offers, through a member's AI connection", () => {
       )!.description;
     expect(await describe(false)).not.toContain("/__slice/tools/");
     const on = await describe(true);
-    for (const fact of ["/__slice/tools/<name>", "<app id>__<name>", "a Slice admin agrees"])
+    for (const fact of [
+      "/__slice/tools/<name>",
+      "<app id>__<name>",
+      "as soon as the version that has them is live",
+    ])
       expect(on).toContain(fact);
+    // Nothing waits on a Slice admin any more, and the AI is not told that anything does.
+    expect(on).not.toContain("Slice admin agrees");
   });
 
   it("publishes an app's tools and offers them to the person who runs it, as the app described them", async () => {
     const { result, listed } = await published();
     expect(result.structuredContent).toMatchObject({ version: 1, tools: 1 });
-    expect(String(result.structuredContent!.toolsNote)).toContain("until a Slice admin agrees");
+    expect(String(result.structuredContent!.toolsNote)).toContain("are offered these tools now");
     expect(await listed("ana")).toEqual([
       {
         name: "notes__find_entry",
@@ -468,9 +562,10 @@ describe("the tools an app offers, through a member's AI connection", () => {
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       },
     ]);
-    // Nobody else yet: not someone the app is not shared with, and not the owner.
+    // Not someone the app is not shared with.
     expect(await listed("max")).toEqual([]);
-    expect(await listed("owner")).toEqual([]);
+    // A Slice admin runs every app, so is offered its tools like anyone on it.
+    expect((await listed("owner")).map((tool) => tool.name)).toEqual(["notes__find_entry"]);
   });
 
   it("checks a call against the app's own description before the app sees it", async () => {
@@ -484,26 +579,21 @@ describe("the tools an app offers, through a member's AI connection", () => {
     expect(appCalls).toHaveLength(1);
   });
 
-  it("offers them to the people the app is shared with once an owner has agreed", async () => {
-    const { call, save, send, listed, repository } = await published();
-    await save("ana", {
-      type: "app.update",
-      id: "notes",
-      visibility: "private",
-      managers: ["ana-member"],
-      people: [{ memberId: "max-member", powers: [] }],
-    });
-    // Listed for nobody else, and a call by its exact name is refused all the same.
+  it("offers them to the people the app is shared with as soon as it is shared: nobody agrees first", async () => {
+    const { call, save, send, listed } = await published();
+    // Not on the app: listed for nobody else, and a call by its exact name is refused.
     expect(await listed("max")).toEqual([]);
     const early = await send("max", "tools/call", {
       name: "notes__find_entry",
       arguments: { query: "plan" },
     });
     expect(early.body.result?.isError ?? Boolean(early.body.error)).toBe(true);
-    await save("owner", {
-      type: "memberapp.tools",
+    await save("ana", {
+      type: "app.update",
       id: "notes",
-      approve: (await repository.load()).memberApps[0].tools!.digest,
+      visibility: "private",
+      managers: ["ana-member"],
+      people: [{ memberId: "max-member", powers: [] }],
     });
     expect((await listed("max")).map((tool) => tool.name)).toEqual(["notes__find_entry"]);
     expect((await call("max", "notes__find_entry", { query: "plan" })).structuredContent).toEqual({
