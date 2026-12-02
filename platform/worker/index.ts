@@ -9,6 +9,7 @@ import {
   memberAppRequest,
   memberAppsService,
   serverHistory,
+  serverModel,
   skillsService,
 } from "../src/member-apps/runtime";
 import { Repository } from "../src/membership/repository";
@@ -50,5 +51,10 @@ export default createSliceWorker<CloudflareEnv>({
 export class AppHistory extends WorkerEntrypoint<CloudflareEnv> {
   history(asking: unknown, path: string, search: string) {
     return serverHistory(this.env, asking, path, search);
+  }
+
+  /** A chosen app's question for the outside model (docs/models.md), with its answer. */
+  model(asking: unknown, body: unknown) {
+    return serverModel(this.env, asking, body);
   }
 }

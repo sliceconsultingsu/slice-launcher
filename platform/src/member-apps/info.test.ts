@@ -90,6 +90,8 @@ describe("what the app's page in the launcher shows", () => {
       guide: "# Second guide",
       // What the app is told about people in Slice's history: nothing, until a Slice admin says.
       history: { details: null },
+      // Whether it may ask the outside model: not until a Slice admin says.
+      model: { allowed: false },
       versions: [
         { version: 2, at: expect.any(String), by: "Ana", byHand: false },
         { version: 1, at: expect.any(String), by: "Ana", byHand: false },

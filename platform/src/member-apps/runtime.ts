@@ -14,6 +14,7 @@ import { kvDownloads } from "../skills/downloads";
 import { kvSkillStore } from "../skills/store";
 import { answerHistory } from "../history/history";
 import { historyForServer, type Asking } from "../history/for-apps";
+import { modelForServer } from "../models/for-apps";
 import { kvPhotos } from "../membership/photo";
 import { photoFile } from "../membership/photo-api";
 
@@ -33,6 +34,14 @@ type MemberAppsEnv = {
   APPS?: DispatchNamespace;
   APPS_ACCOUNT_ID?: string;
   APPS_API_TOKEN?: string;
+  /**
+   * The outside model a chosen app's server code may ask (docs/models.md): the provider's key,
+   * a secret (wrangler secret put; never in wrangler.jsonc), which model answers, and the limit
+   * on how often one app may ask. Without the key no app can ask, whatever it was allowed.
+   */
+  OPENAI_API_KEY?: string;
+  APP_MODEL?: string;
+  MODEL_LIMITER?: RateLimit;
 };
 
 /** The dispatch namespace's name. It must match the APPS binding in platform/wrangler.jsonc. */
@@ -190,6 +199,23 @@ export function memberAppsService(request: Request, source: MemberAppsEnv): Memb
       startUpload(source.MEMBERSHIP_DB, identity, appId, preview),
   });
 }
+
+/**
+ * Answers an app's server code asking the outside model (src/models/for-apps.ts). Reached the
+ * same way as the history below: only through the outbound Worker and the private entry.
+ */
+export const serverModel = (source: MemberAppsEnv, asking: unknown, body: unknown) =>
+  modelForServer(
+    {
+      loadState: () => new Repository(source.MEMBERSHIP_DB).load(),
+      key: source.OPENAI_API_KEY,
+      model: source.APP_MODEL,
+      limiter: source.MODEL_LIMITER,
+      fetch: (input, init) => fetch(input, init),
+    },
+    asking,
+    body,
+  );
 
 /**
  * Answers an app's server code asking for Slice's history (src/history/for-apps.ts). The

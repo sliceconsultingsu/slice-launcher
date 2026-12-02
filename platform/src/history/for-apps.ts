@@ -70,7 +70,7 @@ export interface Asking {
   app: string;
   member: string;
 }
-const asking = (value: unknown): Asking | null => {
+export const asking = (value: unknown): Asking | null => {
   const said = value as Partial<Asking> | null;
   return said && typeof said.app === "string" && typeof said.member === "string"
     ? { app: said.app, member: said.member }

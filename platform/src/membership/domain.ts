@@ -440,7 +440,8 @@ export function applyCommand(
     command.type === "memberapp.preview" ||
     command.type === "memberapp.delete" ||
     command.type === "memberapp.tools" ||
-    command.type === "memberapp.history"
+    command.type === "memberapp.history" ||
+    command.type === "memberapp.model"
   ) {
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
@@ -520,6 +521,12 @@ export function applyCommand(
       if (made.kind === "skill") fail(400, "A skill runs nothing, so it is told nothing.");
       made.historyDetails =
         command.details === null ? null : { level: command.details, by: actor.id, at: meta.now };
+    } else if (command.type === "memberapp.model") {
+      // What an app's code sends to a model leaves Slice, and the people who run the app decide
+      // what that is. A Slice admin says which apps may, and nobody else can.
+      if (!actor.owner) fail(403, "Only a Slice admin can let an app ask an outside model.");
+      if (made.kind === "skill") fail(400, "A skill runs nothing, so it asks nothing.");
+      made.modelAccess = command.allow ? { by: actor.id, at: meta.now } : null;
     } else {
       if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;

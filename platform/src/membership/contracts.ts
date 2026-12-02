@@ -219,6 +219,13 @@ export interface MemberApp {
    */
   historyDetails?: { level: "offered" | "all"; by: string; at: string } | null;
   /**
+   * Whether this app's server code may ask the outside model Slice OS is connected to
+   * (docs/models.md), with which Slice admin said so and when. What the code sends leaves Slice,
+   * so a Slice admin decides, app by app. Missing or null: it may not, as for every app until an
+   * admin says otherwise.
+   */
+  modelAccess?: { by: string; at: string } | null;
+  /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
@@ -723,6 +730,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     id,
     details: z.enum(["offered", "all"]).nullable(),
   }),
+  // A Slice admin's say on whether an app's server code may ask the outside model (docs/models.md).
+  z.strictObject({ type: z.literal("memberapp.model"), id, allow: z.boolean() }),
   // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
   // skill for someone else.
   z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),
