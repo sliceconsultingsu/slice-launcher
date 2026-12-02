@@ -209,6 +209,14 @@ test("the walkthrough opens once by itself for a member with no AI connected", a
     await expect(tour.getByText("Your AI is connected.", { exact: true })).toBeVisible({
       timeout: 15_000,
     });
+    // Every step is ticked once the connection is there and the person is on the last one. Back
+    // on the first step nothing is ticked, the last one included: it is not marked early.
+    const ticked = tour.locator("li[data-done]");
+    await expect(ticked).toHaveCount(4);
+    for (let step = 0; step < 3; step++)
+      await tour.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(tour.getByText("Step 1 of 4", { exact: true })).toBeVisible();
+    await expect(ticked).toHaveCount(0);
   } finally {
     await context.close();
   }

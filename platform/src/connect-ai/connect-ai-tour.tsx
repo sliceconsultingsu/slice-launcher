@@ -156,19 +156,23 @@ export function ConnectAiTour({ onClose }: { onClose: () => void }) {
             <p>About three minutes. You do it once.</p>
           </div>
           <ol>
-            {TOUR_STEPS.map((item, index) => (
-              <li
-                key={item.id}
-                aria-current={index === at ? "step" : undefined}
-                data-done={
-                  index < at || (connected && index === TOUR_STEPS.length - 1) || undefined
-                }
-              >
-                <span aria-hidden="true">{index < at ? "✓" : index + 1}</span>
-                {item.name}
-                {index < at && <span className="sr-only"> (done)</span>}
-              </li>
-            ))}
+            {TOUR_STEPS.map((item, index) => {
+              // A step is finished once a person has moved past it. The last one is finished
+              // when they are on it and the connection is there, and not before: marked early,
+              // it read as if it were the step being shown.
+              const done = index < at || (connected && last && index === at);
+              return (
+                <li
+                  key={item.id}
+                  aria-current={index === at ? "step" : undefined}
+                  data-done={done || undefined}
+                >
+                  <span aria-hidden="true">{done ? "✓" : index + 1}</span>
+                  {item.name}
+                  {done && <span className="sr-only"> (done)</span>}
+                </li>
+              );
+            })}
           </ol>
           <p className="tour-later">
             You can leave now and come back: this walkthrough is always under{" "}
