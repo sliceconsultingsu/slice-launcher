@@ -64,7 +64,7 @@ The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and t
 - **Which version.** Owners and editors are shown the preview when there is one; everyone else is shown what is live. A skill with nothing live opens only for its owners and editors.
 - **An empty skill** shows the one-line message for its maker's AI.
 
-In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once. A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
+In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once, except that a Slice admin sees a private skill they were not given only on **Other people's apps**, under its owner ([member apps](member-apps.md)). A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
 
 ## How an AI gets a skill
 

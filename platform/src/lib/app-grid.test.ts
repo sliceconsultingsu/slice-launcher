@@ -240,6 +240,51 @@ describe("the launcher grid", () => {
     expect(html).not.toContain("Starting a new");
   });
 
+  it("keeps other people's private apps off a Slice admin's own lists, on a tab by person", () => {
+    const dana = { id: "dana", name: "Dana Reyes", title: "" };
+    const admin = { canOpen: true, canManage: true };
+    const tiles = [
+      ...visibleApps(catalog, [
+        // Their own, a private one of Dana's they were not given, and a Public one of Dana's.
+        told("example", { ...admin, role: "owner" }),
+        told("ledger", { ...admin, owners: [dana] }),
+        told("notes", { ...admin, owners: [dana], visibility: "public" }),
+      ]),
+      {
+        app: { ...app("slides"), name: "Slice slides" },
+        kind: "skill" as const,
+        isPrivate: true,
+        canManage: true,
+        sections: ["others" as const],
+        href: "/skills/slides",
+      },
+    ];
+    const state = { kind: "ready" as const, apps: tiles };
+    const all = render(state);
+    expect(all).toContain('All apps</span> <span class="app-tab-count">2</span>');
+    expect(all).toContain('Other people&#x27;s apps</span> <span class="app-tab-count">3</span>');
+    expect(all).toContain("example app");
+    expect(all).toContain("notes app");
+    expect(all).not.toContain("ledger app");
+    expect(all).not.toContain("Slice slides");
+    // Their tab: one section for each person, then the ones with no owner named.
+    const others = render(state, { startingTab: "others" });
+    expect(others).toContain("they are not yours");
+    expect(others).toContain(
+      '<h3 class="app-section-title"><a id="person-dana" href="/people/dana">Dana Reyes</a> <span class="app-tab-count">2</span></h3>',
+    );
+    expect(others).toContain('<span id="person-nobody">No owner named</span>');
+    expect(others.indexOf("Dana Reyes")).toBeLessThan(others.indexOf("No owner named"));
+    expect(others.indexOf("ledger app")).toBeLessThan(others.indexOf("Slice slides"));
+    expect(others).not.toContain("example app");
+    // Someone who is not an admin has no such tab.
+    const member = render({
+      kind: "ready",
+      apps: visibleApps(catalog, [told("notes", { canOpen: true, visibility: "public" })]),
+    });
+    expect(member).not.toContain("Other people");
+  });
+
   it("lists skills as a section inside each tab, under the apps", () => {
     const tiles = [
       ...visibleApps(catalog, [told("example", { canOpen: true })]),

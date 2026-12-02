@@ -47,6 +47,16 @@ export function editsApp(state: State, member: Member, appId: string): boolean {
   return managesApp(state, member, appId) || roleOn(state, member, appId) === "editor";
 }
 
+/**
+ * What someone who works on an app is on it, as they and their AI are told: an owner or an
+ * editor when they were named as one, and otherwise a Slice admin, who can do what an owner does
+ * on every app without any of them being theirs. Only for someone `editsApp` is true of.
+ */
+export function workingRole(state: State, member: Member, appId: string) {
+  const role = roleOn(state, member, appId);
+  return role === "owner" || role === "editor" ? role : ("admin" as const);
+}
+
 /** The permissions of one app this member holds, as full IDs such as "app.example.open". */
 export function appPermissions(state: State, member: Member, app: AppDescriptor): string[] {
   if (member.status !== "active") return [];

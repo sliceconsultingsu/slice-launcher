@@ -72,7 +72,7 @@ const SHARE = `Make an app the member owns Public or Private. Public: every Slic
 
 const LIVE = `Put one of an app's published versions live for the people it is shared with, or take the app offline. Give "version" a number slice_app_status lists to make it live (a preview becomes what everyone gets), or null to take the app offline, which keeps every version. An editor can change which version is live; only an owner can put an app live when nothing is, or take it offline.`;
 
-const LIST = `The Slice apps the signed-in member owns or edits, with their addresses and whether the member is an owner or an editor of each, and how many more they can create.`;
+const LIST = `The Slice apps the signed-in member owns or edits, with their addresses and whether the member is an owner or an editor of each, and how many more they can create. A Slice admin is also given the apps that are other people's, marked yourRole "admin": the admin can change those, and they are not the admin's own apps.`;
 
 const file = z
   .object({

@@ -24,3 +24,7 @@ The three dots do not appear in the phone picture because the test browser repor
 ## App icons (December 1, 2026)
 
 [An app's own icon](own-icon-desktop.png) shows a made-up member's app with the icon it was published with. [The tabs](tabs-desktop.png) and [the tabs on a phone](tabs-mobile.png) were retaken the same day: apps with no icon of their own are shown as tiles with their initials. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`) with invented people and apps.
+
+## Other people's apps, for a Slice admin (December 2, 2026)
+
+[Other people's apps](other-people-desktop.png) and [the same on a phone](other-people-mobile.png) show the fifth tab a Slice admin has: every app and skill that is someone else's, private ones included, in one section for each person. None of the three apps in the picture is on the admin's **All apps**, **Your apps** or **Shared with you**, because they are private and the admin was not given them. Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "the launcher sorts a person's apps into tabs") with invented people and apps.
