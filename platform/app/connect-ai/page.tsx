@@ -1,4 +1,5 @@
 import { SetupNotice } from "../../src/ai-connections/setup-notice";
+import { TourButton } from "../../src/connect-ai/connect-ai-tour";
 import { CopyField } from "../../src/connect-ai/copy-field";
 import { MakeAnApp } from "../../src/connect-ai/make-an-app";
 import {
@@ -30,6 +31,10 @@ export default function ConnectAiPage() {
             Paste this into your AI and it walks you through connecting. You do the sign-in
             yourself. When it has worked, the top bar here shows <strong>AI connected</strong>.
           </p>
+          <div className="connection-tour">
+            <p>Prefer to be shown? The walkthrough takes you through it one step at a time.</p>
+            <TourButton />
+          </div>
           <CopyField
             id="agent-message"
             label="Message for your AI"

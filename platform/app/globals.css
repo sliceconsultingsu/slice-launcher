@@ -2815,3 +2815,364 @@ a.member-row:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* The walkthrough for connecting an AI (src/connect-ai/connect-ai-tour.tsx): a wide pop-up with
+   the steps down the left and one step's drawing and instructions on the right. */
+.connection-tour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--selected);
+}
+.connection-tour p {
+  flex: 1 1 280px;
+  margin: 0;
+}
+.tour {
+  /* The page's reset takes margins off everything; a dialog needs its own to sit in the middle. */
+  margin: auto;
+  width: min(980px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+.tour::backdrop {
+  background: rgb(41 44 48 / 0.4);
+}
+.tour-panel {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: min(560px, calc(100dvh - 50px));
+}
+.tour-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 26px 20px;
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+.tour-steps h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.tour-steps p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tour-steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tour-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.tour-steps li > span[aria-hidden] {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--field-line);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 12px;
+}
+.tour-steps li[data-done] > span[aria-hidden] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.tour-steps li[aria-current] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink);
+}
+.tour-steps li[aria-current] > span[aria-hidden] {
+  border-color: var(--ink);
+}
+.tour-steps .tour-later {
+  margin-top: auto;
+}
+.tour-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 26px 30px 22px;
+}
+.tour-body > * {
+  margin: 0;
+}
+.tour-count {
+  color: var(--muted);
+  font-size: 13px;
+}
+.tour-body h3 {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.tour-body h3:focus {
+  outline: none;
+}
+.tour-lead {
+  max-width: 60ch;
+  color: var(--ink-soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.tour-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+.tour-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tour-choices label:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--selected);
+}
+.tour-choices label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tour-choices input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+/* A sketch of where to click. Decorative: the numbered lines under it say the same in words. */
+.tour-draw {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--side);
+  font-size: 13px;
+}
+.tour-draw-settings {
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.tour-draw-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tour-draw-menu > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.tour-draw-menu > .tour-draw-hit {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tour-draw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.tour-draw-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tour-draw-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.tour-draw-button,
+.tour-draw-quiet {
+  position: relative;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 600;
+}
+.tour-draw-quiet {
+  border: 1px solid var(--field-line);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+.tour-draw-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.tour-draw-allow .tour-draw-form {
+  width: min(380px, 100%);
+  margin: 0 auto;
+}
+.tour-draw-allow strong {
+  position: relative;
+  font-size: 15px;
+}
+.tour-draw-terminal {
+  position: relative;
+  background: var(--ink);
+  color: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+/* A number on a drawing and beside the line that explains it. Filled with ink, never the accent. */
+.tour-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface);
+  color: var(--surface);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.tour-draw .tour-mark {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+}
+.tour-todo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.tour-todo li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.tour-todo .tour-mark {
+  margin-top: 1px;
+  box-shadow: none;
+}
+.tour-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--selected);
+  font-weight: 500;
+}
+.tour-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--label);
+}
+.tour-result[data-kind="done"] .tour-dot {
+  background: #126b47;
+}
+.tour-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.tour-foot-end {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+@media (max-width: 800px) {
+  .tour-panel {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  /* On a phone the list of steps gives way to "Step 2 of 4" above the step itself. */
+  .tour-steps {
+    gap: 0;
+    padding: 18px 18px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tour-steps ol,
+  .tour-steps .tour-later {
+    display: none;
+  }
+  .tour-body {
+    padding: 18px;
+  }
+  .tour-draw-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tour-draw-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
