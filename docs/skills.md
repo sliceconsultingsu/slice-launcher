@@ -55,7 +55,8 @@ The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and t
 
 `/skills/<id>`, for everyone who can open the skill. It fills the window under one slim bar, like an app's workspace, with no Slice OS header or footer.
 
-- **The bar:** the way back, the skill's name, where it stands (**Not built yet**, **Preview, version N**, **Live, version N** or **Offline**), then **History** and **Share** for the people who have them on an app, then one main button, then three dots with **Download** and **Details**.
+- **The bar:** the way back, the skill's name, where it stands (**Not built yet**, **Preview, version N**, **Live, version N** or **Offline**), its owners' pictures, then **History** and **Share** for the people who have them on an app, then one main button, then three dots with **Download** and **Details**.
+- **Who owns it.** The owners' pictures beside the name each lead to that person's [profile](membership.md#profiles), and hovering or focusing one says who they are and whether they started the skill. A person's profile lists the skills they own that the viewer can open, under **Skills**. Who is told a skill's owners follows the rule for an app: someone who sees the member directory, or who can open or works on the skill. Added December 5, 2026; until then only an app's card showed its owners.
 - **The main button** is **Add to your AI** for someone the skill is shared with; once added it reads **Added to your AI** with **Remove** beside it. For the skill's owners and editors, whose AI can always read it, it is **Make it live** while a preview is showing.
 - **On the left,** what the skill holds, in groups with a count each: Start here (the instructions), References, Examples, Media and Other files. On the right, the chosen file.
 - **Text** is shown as formatted Markdown or as plain characters. **A picture** is shown with its name and size. **A document** is a tile with its kind on it (PPTX, PDF) and, when chosen, a **Download** link. **Browse all media** shows every picture and document as a grid; the same grid sits under the instructions.
@@ -64,7 +65,7 @@ The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and t
 - **Which version.** Owners and editors are shown the preview when there is one; everyone else is shown what is live. A skill with nothing live opens only for its owners and editors.
 - **An empty skill** shows the one-line message for its maker's AI.
 
-In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once. A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
+In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once. A skill's card shows its owners' pictures in its lower corner, as an app's does. A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
 
 ## How an AI gets a skill
 

@@ -2784,6 +2784,21 @@ button.member-row:hover,
   height: 9px;
 }
 
+/* In a page's slim bar the note opens under the icon, where there is room for it. */
+.build-bar .owner-chips {
+  flex: none;
+}
+.build-bar .owner-note {
+  left: 0;
+  right: auto;
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.build-bar .owner-note::after {
+  top: auto;
+  bottom: 100%;
+}
+
 /* One person's page: who they are, beside what this viewer can see of them. */
 .profile-sections {
   display: grid;
