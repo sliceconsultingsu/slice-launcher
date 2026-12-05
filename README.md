@@ -37,7 +37,7 @@ The home page of apps, member approval, access levels, per-app settings (each ap
 
 An ordinary Member can view the member directory by default. Admin permissions come from being a Slice admin or from explicitly assigned permissions. Slice admins have full access even if their **base access level** is called Member. The account screen distinguishes the effective organization role from that base level. See [how access works](docs/membership.md).
 
-Remote MCP clients (AI apps) sign in through Slice's own OAuth and act with consultants' own identities and permissions. Members see connection status in the top bar and manage AI connections on their account page. Live use requires the activation steps in [MCP](docs/mcp.md#activate-remote-sign-in) and a real sign-in check; a successful code deployment does not prove that setup is complete.
+Remote MCP clients (AI apps) sign in through Slice's own OAuth and act with consultants' own identities and permissions. Members see connection status at the foot of the side bar, and that button leads to the page where they connect an AI and manage their AI connections. Live use requires the activation steps in [MCP](docs/mcp.md#activate-remote-sign-in) and a real sign-in check; a successful code deployment does not prove that setup is complete.
 
 ## Where things go
 

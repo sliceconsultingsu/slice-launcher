@@ -45,7 +45,7 @@ describe("connectionStatus", () => {
       kind: "active",
       label: "AI connected",
       detail: "Claude · used 5 min ago",
-      href: "/account#connected-apps",
+      href: "/connect-ai#connected-apps",
     });
   });
 
@@ -106,7 +106,7 @@ describe("connectionStatus", () => {
     expect(connectionStatus(response(connection({ lapsesAt: days(0.5) })), now)).toMatchObject({
       kind: "ending",
       label: "AI token expires in 1 day",
-      href: "/account#connected-apps",
+      href: "/connect-ai#connected-apps",
     });
   });
 

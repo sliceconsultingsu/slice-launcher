@@ -47,15 +47,26 @@ describe("ConnectionStatusView", () => {
           kind: "active",
           label: "AI connected",
           detail: "Claude · used 5 min ago",
-          href: "/account#connected-apps",
+          href: "/connect-ai#connected-apps",
         },
       }),
     );
-    expect(html).toContain('href="/account#connected-apps"');
+    expect(html).toContain('href="/connect-ai#connected-apps"');
+    expect(html).not.toContain("aria-current");
     expect(html).toContain('aria-label="AI connected: Claude · used 5 min ago"');
     expect(html).toContain(">AI connected<");
     expect(html).toContain("Claude · used 5 min ago");
     expect(html).toContain('data-kind="active"');
+  });
+
+  it("is marked as the current page on the page it leads to", () => {
+    const html = renderToStaticMarkup(
+      createElement(ConnectionStatusView, {
+        view: { kind: "connect", label: "Connect your AI", detail: null, href: "/connect-ai" },
+        current: true,
+      }),
+    );
+    expect(html).toContain('aria-current="page"');
   });
 
   it("renders nothing without a view", () => {

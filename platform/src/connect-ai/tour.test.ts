@@ -17,7 +17,7 @@ const status = (kind: StatusView["kind"]): StatusView => ({
   kind,
   label: kind === "connect" ? "Connect your AI" : "AI connected",
   detail: null,
-  href: kind === "connect" ? "/connect-ai" : "/account#connected-apps",
+  href: kind === "connect" ? "/connect-ai" : "/connect-ai#connected-apps",
 });
 
 function memory(initial: Record<string, string> = {}) {

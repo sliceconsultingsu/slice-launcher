@@ -1,27 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
 import { Avatar } from "../people/avatar";
-export function AccountNav() {
-  const [name, setName] = useState("Account");
-  const [photo, setPhoto] = useState<string>();
-  useEffect(() => {
-    let active = true;
-    fetch("/api/membership", { cache: "no-store", redirect: "error" })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const data = (await response.json()) as { me?: { name?: string; photo?: string } };
-        if (!active) return;
-        if (data.me?.name) setName(data.me.name);
-        if (typeof data.me?.photo === "string") setPhoto(data.me.photo);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+import { useMe } from "./me";
+/** The person's own link at the foot of the side bar. `current` marks it on their account page. */
+export function AccountNav({ current = false }: { current?: boolean }) {
+  const me = useMe();
+  const name = me?.name || "Account";
   return (
-    <a className="account-nav" href="/account">
-      <Avatar className="account-avatar" name={name} photo={photo} size={34} />
+    <a className="account-nav" href="/account" aria-current={current ? "page" : undefined}>
+      <Avatar className="account-avatar" name={name} photo={me?.photo} size={34} />
       <span>{name}</span>
     </a>
   );

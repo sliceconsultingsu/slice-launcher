@@ -56,7 +56,7 @@ Whatever happens here, the renewal check above also revokes a connection the nex
 
 One library behaviour to know: after a renewal pass is rotated, the previous one stays valid until the new one is first used, so that an app whose renewal response was lost can retry. A copied renewal pass is therefore not detected by reuse. It stops working when the connection is disconnected or the person loses active membership.
 
-Members list and disconnect their AI connections on the account page (`/api/membership/connections`); Slice OS's top bar shows connection status. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
+Members list and disconnect their AI connections at the top of the Build with AI page (`/connect-ai`, read from `/api/membership/connections`); the button at the foot of Slice OS's side bar shows connection status and leads there. Both stay hidden until `AI_CONNECTIONS_ENABLED` is `"true"`. A client-supplied email, role or plain bearer token is not an application identity, and CI service credentials never become one.
 
 Each protocol request loads current membership. Tool discovery includes only tools for which the active member has both `app.<id>.open` and the tool's declared action. A call reloads membership and checks both permissions again immediately before invoking app code. Pending, invited, suspended, unknown or rebound identities cannot use MCP. MCP does not enroll members: first visit the browser account page and complete the existing approval process. Revocation prevents subsequent dispatch; it cannot cancel a business operation already running.
 
