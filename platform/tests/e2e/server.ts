@@ -171,6 +171,8 @@ const server = createServer(async (req, res) => {
     } else if (
       req.url === "/" ||
       req.url === "/account" ||
+      req.url === "/organization" ||
+      req.url === "/platform" ||
       req.url === "/connect-ai" ||
       /^\/build\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/skills\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||

@@ -2,6 +2,8 @@ import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import Home from "../../app/page";
 import Account from "../../app/account/page";
+import Organization from "../../app/organization/page";
+import Platform from "../../app/platform/page";
 import ConnectAi from "../../app/connect-ai/page";
 import { WorkspaceView } from "../../src/build/workspace-view";
 import { AboutView } from "../../src/lib/about-view";
@@ -79,6 +81,10 @@ createRoot(document.getElementById("root")!).render(
       <ProfilePage id={person[1]} />
     ) : location.pathname === "/account" ? (
       <Account />
+    ) : location.pathname === "/organization" ? (
+      <Organization />
+    ) : location.pathname === "/platform" ? (
+      <Platform />
     ) : location.pathname === "/connect-ai" ? (
       <ConnectAi />
     ) : (

@@ -11,7 +11,7 @@ function isConnectionsResponse(value: unknown): value is ConnectionsResponse {
 }
 
 /**
- * The status for the top bar, or null whenever it cannot be shown: disabled, signed out,
+ * The status for the side bar, or null whenever it cannot be shown: disabled, signed out,
  * not an active member, a failed or slow request, or an unexpected body. The header must
  * never wait on or break because of this.
  */
@@ -34,13 +34,21 @@ export async function loadConnectionStatus(
   }
 }
 
-export function ConnectionStatusView({ view }: { view: StatusView | null }) {
+export function ConnectionStatusView({
+  view,
+  current = false,
+}: {
+  view: StatusView | null;
+  /** Whether the page being shown is the one about connecting an AI, which this leads to. */
+  current?: boolean;
+}) {
   if (!view) return null;
   return (
     <a
       className="connection-status"
       data-kind={view.kind}
       href={view.href}
+      aria-current={current ? "page" : undefined}
       aria-label={view.detail ? `${view.label}: ${view.detail}` : view.label}
     >
       <span className="connection-dot" aria-hidden="true" />
@@ -50,7 +58,7 @@ export function ConnectionStatusView({ view }: { view: StatusView | null }) {
   );
 }
 
-export function ConnectionStatus() {
+export function ConnectionStatus({ current = false }: { current?: boolean }) {
   const [view, setView] = useState<StatusView | null>(null);
   useEffect(() => {
     let active = true;
@@ -78,5 +86,5 @@ export function ConnectionStatus() {
       window.removeEventListener("slice-connections-changed", refresh);
     };
   }, []);
-  return <ConnectionStatusView view={view} />;
+  return <ConnectionStatusView view={view} current={current} />;
 }

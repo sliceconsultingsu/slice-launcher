@@ -1,5 +1,5 @@
 "use client";
-// The first tab of a person's account: what they have on Slice at a glance, what they said about
+// The top of a person's account: what they have on Slice at a glance, what they said about
 // themselves, the apps they run and what they did lately. It shows only what Slice already knows.
 // Kept as plain functions of the membership view so each part can be tested without a browser.
 import { browse } from "../lib/app-sections";
@@ -116,15 +116,15 @@ export function usedAppName(appId: string, view: View): string {
 export function Overview({
   view,
   activity,
-  onEdit,
-  onRoster,
+  editHref,
+  rosterHref,
 }: {
   view: View;
   activity: ActivityLoad;
-  /** Opens the tab where the person changes what they said about themselves. */
-  onEdit: () => void;
-  /** Opens the tab that lists everyone's positions and teams, for someone who is shown it. */
-  onRoster?: () => void;
+  /** Where the person changes what they said about themselves. */
+  editHref: string;
+  /** Where everyone's positions and teams are listed, for someone who is shown them. */
+  rosterHref?: string;
 }) {
   const yours = browse(tilesFor(view))[1].tiles;
   const { semester } = view.firm;
@@ -165,10 +165,10 @@ export function Overview({
             ))
           )}
           <p className="field-note">Slice admins assign positions and project teams.</p>
-          {onRoster && (
-            <button type="button" className="secondary-button" onClick={onRoster}>
+          {rosterHref && (
+            <a className="secondary-button" href={rosterHref}>
               See all positions and projects
-            </button>
+            </a>
           )}
         </section>
         <section className="account-card" aria-labelledby="overview-about">
@@ -186,9 +186,9 @@ export function Overview({
           <p className="field-note">
             Only you and Slice admins can see your phone, studies and skills.
           </p>
-          <button type="button" className="secondary-button" onClick={onEdit}>
+          <a className="secondary-button" href={editHref}>
             {missing > 0 ? "Add your details" : "Edit profile"}
-          </button>
+          </a>
         </section>
         <section className="account-card" aria-labelledby="overview-apps">
           <h2 id="overview-apps">Your apps</h2>
@@ -264,25 +264,5 @@ export function Overview({
         </section>
       </div>
     </div>
-  );
-}
-
-/** The AI connections tab's way to the page that explains connecting and building. */
-export function BuildWithAiCard() {
-  return (
-    <section className="account-card" aria-labelledby="build-with-ai-title">
-      <h2 id="build-with-ai-title">Build with AI</h2>
-      <p>Connect your own AI once, then have it build apps for you on Slice.</p>
-      <ul className="overview-list">
-        <li>
-          <a href="/connect-ai#connect">Connect your AI</a>
-          <span className="field-note">The one-line message that walks it through</span>
-        </li>
-        <li>
-          <a href="/connect-ai#make-an-app">Build with your AI</a>
-          <span className="field-note">Start an app and hand it over</span>
-        </li>
-      </ul>
-    </section>
   );
 }

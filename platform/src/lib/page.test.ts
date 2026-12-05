@@ -46,13 +46,17 @@ it("shows no tiles until it knows which apps this person can open", () => {
   expect(html).not.toContain("Example app");
   expect(html).not.toContain('href="/apps/example"');
 });
-it("points people from the footer to making an app, not to adding one to the launcher's code", () => {
+it("has no links under the app list: building with AI is reached from the side bar's AI button", () => {
   const html = renderToStaticMarkup(createElement(Footer));
-  expect(html).toContain('href="/connect-ai"');
-  expect(html).toContain(
-    'href="https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/building-an-app.md"',
-  );
-  expect(html).toContain("Making an app");
-  expect(html).not.toContain("adding-an-app");
-  expect(html).not.toContain("Contributor guide");
+  expect(html).toContain("Slice Consulting");
+  expect(html).not.toContain("<a ");
+});
+it("keeps Build with AI and Positions and projects out of the side bar", () => {
+  const html = renderToStaticMarkup(createElement(Launcher));
+  expect(html).not.toContain("Build with AI");
+  expect(html).not.toContain("Positions and projects");
+  // Organization and Platform are drawn once the person's permissions are known, not before.
+  expect(html).not.toContain('href="/organization"');
+  expect(html).not.toContain('href="/platform"');
+  expect(html).toContain('<a class="account-nav" href="/account">');
 });

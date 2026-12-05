@@ -56,6 +56,9 @@ export function ConnectedAppsView(props: {
 }) {
   const { response, busy, error, onDisconnect, timeZone } = props;
   if (!response?.enabled) return null;
+  // The list is at the top of the page that says how to connect an AI, so someone with nothing
+  // connected is shown that page alone. An error from a disconnect that failed is still shown.
+  if (response.connections.length === 0 && !error) return null;
   return (
     <section
       id="connected-apps"
@@ -73,9 +76,7 @@ export function ConnectedAppsView(props: {
         </p>
       )}
       {response.connections.length === 0 ? (
-        <p className="connected-apps-empty">
-          No AI connections. <a href="/connect-ai">Connect your AI</a>
-        </p>
+        <p className="connected-apps-empty">No AI connections.</p>
       ) : (
         <div className="connected-apps-table">
           <table>

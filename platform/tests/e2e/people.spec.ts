@@ -327,7 +327,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect(olive.page).toHaveURL(/\/account#profile$/);
     await expect(olive.page.getByLabel("Name", { exact: true })).toHaveValue("Olive Example");
     // The member directory opens a person's profile too, and shows the pictures there are.
-    await olive.page.getByRole("button", { name: "Members", exact: true }).click();
+    await olive.page.goto("/organization#members");
     const row = olive.page.getByRole("link", { name: /Morgan Example/ });
     await expect.poll(() => drawn(row.locator(".member-avatar img"))).toBe(256);
     await expect(
@@ -343,7 +343,9 @@ test("a member sees who owns an app on its card and opens that person's profile"
 
     // A Slice admin sees what Morgan said about herself, and reaches her profile from the
     // member's settings and from the app's page.
+    // An address from when the directory was a tab of the account leads to where it is now.
     await admin.page.goto("/account#members");
+    await expect(admin.page).toHaveURL(/\/organization#members$/);
     await admin.page.getByRole("button", { name: /Morgan Example/ }).click();
     await admin.page.getByRole("link", { name: "View profile" }).click();
     await expect(admin.page).toHaveURL(new RegExp(`/people/${morganId}$`));
