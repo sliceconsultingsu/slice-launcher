@@ -1,11 +1,14 @@
-// What the top bar says about the member's AI connections. Pure, so it runs in the browser.
+// What the side bar says about the member's AI connections. Pure, so it runs in the browser.
 import type { Connection, ConnectionsResponse } from "./contracts";
+
+/** Where a person's AI connections are listed: at the top of the page about connecting an AI. */
+export const CONNECTIONS_HREF = "/connect-ai#connected-apps";
 
 export type StatusView = {
   kind: "connect" | "active" | "idle" | "ending" | "pending";
   label: string;
   detail: string | null;
-  href: "/connect-ai" | "/account#connected-apps";
+  href: "/connect-ai" | typeof CONNECTIONS_HREF;
 };
 
 const MINUTE = 60_000;
@@ -51,7 +54,7 @@ export function connectionStatus(
     ? `used ${relativeTime(latest.lastUsedAt, now)}`
     : "awaiting first verified use";
   const detail = `${latest.name} · ${used}${others > 0 ? ` +${others}` : ""}`;
-  const href = "/account#connected-apps" as const;
+  const href = CONNECTIONS_HREF;
   if (latest.tokenExpiresAt && Date.parse(latest.tokenExpiresAt) <= current)
     return { kind: "ending", label: "AI token needs renewal", detail, href };
   const clientType = latest.hostedAI ? "AI" : "Client";

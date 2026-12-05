@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { loadConnectionStatus } from "../ai-connections/connection-status";
-import type { StatusView } from "../ai-connections/status";
+import { CONNECTIONS_HREF, type StatusView } from "../ai-connections/status";
 import { CopyField } from "./copy-field";
 import { connectionAddress } from "./instructions";
 import {
@@ -175,8 +175,8 @@ export function ConnectAiTour({ onClose }: { onClose: () => void }) {
             })}
           </ol>
           <p className="tour-later">
-            You can leave now and come back: this walkthrough is always under{" "}
-            <strong>Build with AI</strong>.
+            You can leave now and come back: this walkthrough is always behind the AI button at the
+            foot of the side bar.
           </p>
         </div>
         <div className="tour-body">
@@ -268,7 +268,7 @@ export function ConnectAiTour({ onClose }: { onClose: () => void }) {
                 </p>
                 <p className="tour-lead">
                   Ask it to list your Slice apps to see it work. You can see and disconnect AI
-                  connections from <a href="/account#connected-apps">your account</a>.
+                  connections at <a href={CONNECTIONS_HREF}>the top of this page</a>.
                 </p>
               </>
             ) : (

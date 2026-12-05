@@ -31,16 +31,25 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByRole("heading", { name: "Create your member profile" })).toBeVisible();
     await accessible(member);
     await member.getByRole("button", { name: "Continue", exact: true }).click();
-    // The account opens on the overview, which says what is missing and leads to the profile.
+    // The account is one page about the person: the overview, which says what is missing, and
+    // their profile under it. The firm's screens are on Organization and Platform, reached from
+    // the side bar by whoever is shown them, which someone not yet approved is not.
     const tabs = (page: Page) =>
-      page.getByRole("navigation", { name: "Account sections" }).getByRole("button");
-    await expect(tabs(member)).toHaveText(["Overview", "My profile"]);
-    await expect(member.getByRole("heading", { name: "About you" })).toBeVisible();
+      page
+        .getByRole("navigation", { name: /^(Organization|Platform) sections$/ })
+        .getByRole("button");
+    const place = (page: Page, name: "Organization" | "Platform") =>
+      page.getByRole("navigation", { name: "Slice OS" }).getByRole("link", { name, exact: true });
+    await expect(tabs(member)).toHaveCount(0);
+    await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    await expect(member.locator("#profile-title")).toHaveText("Your profile");
+    await expect(place(member, "Organization")).toHaveCount(0);
+    await expect(place(member, "Platform")).toHaveCount(0);
     // Their own use of apps is there too, with nothing counted yet.
     await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
     await expect(member.getByText("Nothing in the last 30 days.")).toBeVisible();
     await expect(member.getByText("Only you can see this.")).toBeVisible();
-    await member.getByRole("button", { name: "Add your details" }).click();
+    await member.getByRole("link", { name: "Add your details" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
     await expect(member.getByText("Pending approval", { exact: true })).toBeVisible();
     await expect(member.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
@@ -69,7 +78,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await member.getByLabel(/^Skills/).fill("Excel, SQL, excel");
     await member.getByRole("button", { name: "Save profile" }).click();
     await expect(member.getByRole("status")).toHaveText("Changes saved.");
-    // A reload stays on the tab that was open.
+    // A reload stays on the profile.
     await member.reload();
     await expect(member.getByLabel("Name", { exact: true })).toHaveValue("Synthetic Member");
     await expect(member.getByLabel(/^Skills/)).toHaveValue("Excel, SQL");
@@ -84,12 +93,14 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       path: test.info().outputPath("account-profile-desktop.png"),
       fullPage: true,
     });
-    // The overview repeats it back, with what the person did.
-    await tabs(member).filter({ hasText: "Overview" }).click();
+    // The overview, above it, repeats it back, with what the person did.
     await expect(member.getByText("+1 (315) 555-0100")).toBeVisible();
     await expect(member.getByText("Excel, SQL", { exact: true })).toBeVisible();
     await expect(member.getByText("Updated your profile")).toBeVisible();
-    await expect(member.getByRole("button", { name: "Edit profile" })).toBeVisible();
+    await expect(member.getByRole("link", { name: "Edit profile" })).toHaveAttribute(
+      "href",
+      "#profile",
+    );
     await accessible(member);
     await member.screenshot({
       path: test.info().outputPath("account-overview-desktop.png"),
@@ -105,32 +116,23 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       fullPage: true,
     });
     await member.setViewportSize({ width: 1280, height: 720 });
-    await tabs(member).filter({ hasText: "My profile" }).click();
     await expect(member.getByLabel("Email", { exact: true })).toHaveAttribute("readonly", "");
     await accessible(member);
 
     await owner.getByRole("button", { name: "Continue", exact: true }).click();
-    // An active member also has the tab for what their AI is connected to, with the way to
-    // the page about building with it. A link to the account can open that tab.
-    await expect(tabs(owner).first()).toHaveText("Overview");
-    await tabs(owner).filter({ hasText: "AI connections" }).click();
-    // The list itself appears once AI connections are switched on, which this harness leaves off.
-    await expect(owner.getByRole("heading", { name: "Build with AI" })).toBeVisible();
-    await expect(owner.getByRole("link", { name: "Build with your AI" })).toHaveAttribute(
-      "href",
-      "/connect-ai#make-an-app",
-    );
-    await accessible(owner);
-    await owner.screenshot({ path: test.info().outputPath("account-connected-desktop.png") });
-    await owner.goto("/");
+    // What a person's AI is connected to is no longer on their account: it is on the page about
+    // connecting an AI. A link saved from before the move still leads there.
+    await expect(owner.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    await expect(owner.getByRole("heading", { name: "AI connections" })).toHaveCount(0);
     await owner.goto("/account#connected-apps");
-    await expect(owner.getByRole("heading", { name: "Build with AI" })).toBeVisible();
+    await expect(owner).toHaveURL(/\/connect-ai#connected-apps$/);
+    await expect(owner.getByRole("heading", { name: "Build with AI", exact: true })).toBeVisible();
+    await owner.goto("/account");
     // A Slice admin is shown what the member said about themselves.
     const asAdmin = await (await ownerContext.request.get("/api/membership")).json();
     expect(
       asAdmin.members.find((m: { email: string }) => m.email === "member@example.test").details,
     ).toMatchObject({ phone: "+1 (315) 555-0100", skills: ["Excel", "SQL"] });
-    await tabs(owner).filter({ hasText: "My profile" }).click();
     await expect(owner.getByLabel("Your organization role")).toHaveText("Slice admin");
     await accessible(owner);
     await owner.screenshot({ path: test.info().outputPath("owner-desktop.png"), fullPage: true });
@@ -138,7 +140,15 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await accessible(owner);
     await owner.screenshot({ path: test.info().outputPath("owner-mobile.png"), fullPage: true });
     await owner.setViewportSize({ width: 1280, height: 720 });
+    // A Slice admin is linked to both pages. Organization holds the people and their access.
+    await expect(place(owner, "Platform")).toBeVisible();
+    await place(owner, "Organization").click();
+    await expect(owner).toHaveURL(/\/organization$/);
+    await expect(owner.getByRole("heading", { level: 1 })).toHaveText("Organization");
+    await expect(tabs(owner)).toHaveText(["Positions and projects", "Members"]);
+    await expect(place(owner, "Organization")).toHaveAttribute("aria-current", "page");
     await owner.getByRole("button", { name: "Members", exact: true }).click();
+    await expect(owner).toHaveURL(/\/organization#members$/);
     await owner.getByRole("button", { name: /Synthetic Member member@example.test/ }).click();
     await owner.getByRole("combobox", { name: /^Status/ }).selectOption("active");
     await owner.getByRole("combobox", { name: /^Base access level/ }).selectOption("member");
@@ -148,8 +158,10 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByText("active", { exact: true })).toBeVisible();
     await expect(member.getByLabel("Your organization role")).toHaveText("Member");
     await member.screenshot({ path: test.info().outputPath("member-desktop.png"), fullPage: true });
-    await expect(member.getByRole("button", { name: "Access levels", exact: true })).toHaveCount(0);
-    await expect(member.getByRole("button", { name: "Activity", exact: true })).toHaveCount(0);
+    // Once approved, the side bar links them to Organization without a reload, and not to
+    // Platform, which is for whoever runs Slice OS.
+    await expect(place(member, "Organization")).toBeVisible();
+    await expect(place(member, "Platform")).toHaveCount(0);
     const ordinary = await (await memberContext.request.get("/api/membership")).json();
     for (const command of [
       { type: "level.save", name: "Escalation", permissions: ["members.manage"] },
@@ -165,6 +177,14 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       ).toBe(403);
     }
     expect((await memberContext.request.get("/api/membership?view=history")).status()).toBe(403);
+    // Going to Platform by its address shows them nothing of it.
+    await member.goto("/platform");
+    await expect(
+      member.getByRole("heading", { name: "Nothing here is open to you" }),
+    ).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
+    await accessible(member);
+    await place(member, "Organization").click();
     await member.getByRole("button", { name: "Members", exact: true }).click();
     await expect(member.getByRole("button", { name: "Add member", exact: true })).toHaveCount(0);
     // Their name is also on the account chip in the side bar, so look in the list itself.
@@ -181,7 +201,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     // directory reads them, and each person finds their own on their overview and profile.
     const { semester } = (await (await ownerContext.request.get("/api/membership")).json()).firm;
     await tabs(owner).filter({ hasText: "Positions and projects" }).click();
-    await expect(owner).toHaveURL(/\/account#positions-and-projects$/);
+    await expect(owner).toHaveURL(/\/organization#positions-and-projects$/);
     await expect(owner.getByText(`Nobody has a position for ${semester} yet.`)).toBeVisible();
     const assign = owner.locator("form", { hasText: "Assign a position" });
     await assign.getByRole("combobox", { name: /^Person/ }).selectOption({
@@ -264,7 +284,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
         ).status(),
       ).toBe(403);
     }
-    await tabs(member).filter({ hasText: "Overview" }).click();
+    await member.goto("/account");
     const thisSemester = member.locator("section", {
       has: member.getByRole("heading", { name: `${semester} at Slice` }),
     });
@@ -276,17 +296,16 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       path: test.info().outputPath("account-overview-assigned-desktop.png"),
       fullPage: true,
     });
-    await thisSemester.getByRole("button", { name: "See all positions and projects" }).click();
-    await expect(member).toHaveURL(/\/account#positions-and-projects$/);
-    await tabs(member).filter({ hasText: "My profile" }).click();
+    await thisSemester.getByRole("link", { name: "See all positions and projects" }).click();
+    await expect(member).toHaveURL(/\/organization#positions-and-projects$/);
+    await expect(member.getByRole("list", { name: "Executive Council" })).toBeVisible();
+    await member.goto("/account#profile");
     // Their role is now the position Slice assigned, and is no longer theirs to type.
     await expect(member.getByLabel("Role", { exact: true })).toHaveValue(
       "Recruitment Chair, Executive Council",
     );
     await expect(member.getByLabel("Role", { exact: true })).toHaveAttribute("readonly", "");
-    const past = member.locator("section", {
-      has: member.getByRole("heading", { name: "Your history at Slice" }),
-    });
+    const past = member.getByRole("region", { name: "Your history at Slice" });
     await expect(past).toContainText("Northwind Bakery, project manager");
     await accessible(member);
     await member.screenshot({
@@ -294,22 +313,33 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       fullPage: true,
     });
 
-    await owner.getByRole("button", { name: "Access levels", exact: true }).click();
+    // Access levels and the activity log are on Platform.
+    await place(owner, "Platform").click();
+    await expect(owner).toHaveURL(/\/platform$/);
+    await expect(owner.getByRole("heading", { level: 1 })).toHaveText("Platform");
+    await expect(tabs(owner)).toHaveText(["Access levels", "Activity"]);
+    await accessible(owner);
+    await owner.screenshot({
+      path: test.info().outputPath("platform-desktop.png"),
+      fullPage: true,
+    });
     await owner.getByRole("button", { name: "Create access level", exact: true }).click();
     await owner.getByLabel("Name", { exact: true }).fill("History reader");
     await owner.getByLabel("View member directory", { exact: true }).check();
     await owner.getByLabel("View access history", { exact: true }).check();
     await owner.getByRole("button", { name: "Create access level", exact: true }).last().click();
     await expect(owner.getByRole("status")).toHaveText("Changes saved.");
-    await owner.getByRole("button", { name: "Members", exact: true }).click();
+    await owner.goto("/organization#members");
     await owner.getByRole("button", { name: /Synthetic Member member@example.test/ }).click();
     await owner
       .getByRole("combobox", { name: /^Base access level/ })
       .selectOption({ label: "History reader" });
     await saveAccess(owner);
     expect((await memberContext.request.get("/api/membership?view=history")).status()).toBe(200);
+    // Someone who may read the log, and nothing else of Platform, is linked to it and shown it.
     await member.getByRole("button", { name: "Refresh", exact: true }).click();
-    await member.getByRole("button", { name: "Activity", exact: true }).click();
+    await place(member, "Platform").click();
+    await expect(tabs(member)).toHaveCount(0);
     await expect(member.getByRole("heading", { name: "Recent activity" })).toBeVisible();
     // The member saved their own profile earlier. That edit stays out of view until asked for.
     const activity = member.locator(".activity-list");
@@ -323,14 +353,24 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await saveAccess(owner);
     expect((await memberContext.request.get("/api/membership?view=history")).status()).toBe(403);
     await member.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(member.getByRole("button", { name: "Activity", exact: true })).toHaveCount(0);
+    await expect(member.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
+    await expect(
+      member.getByRole("heading", { name: "Nothing here is open to you" }),
+    ).toBeVisible();
+    await expect(place(member, "Platform")).toHaveCount(0);
     await owner.getByRole("combobox", { name: /^Status/ }).selectOption("suspended");
     await saveAccess(owner);
     await member.getByRole("button", { name: "Refresh", exact: true }).click();
-    // The tab they were on is gone, so they are back on the overview; their profile is locked.
-    await expect(member.getByRole("heading", { name: "About you" })).toBeVisible();
-    await tabs(member).filter({ hasText: "My profile" }).click();
+    // Suspended, they are linked to neither page, and their profile is locked.
+    await expect(member.getByText("Your access has been suspended.")).toBeVisible();
+    await expect(place(member, "Organization")).toHaveCount(0);
+    await member.goto("/account");
+    await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
     await expect(member.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    await member.goto("/organization");
+    await expect(
+      member.getByRole("heading", { name: "Nothing here is open to you" }),
+    ).toBeVisible();
     await expect(member.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
     const suspended = await (await memberContext.request.get("/api/membership")).json();
     expect(suspended.permissions).toEqual([]);
@@ -393,6 +433,13 @@ test("unsigned, tampered and service identities cannot read membership or protec
   await expect(page.getByRole("heading", { name: "Sign in to Slice" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
   await accessible(page);
+  // Organization and Platform ask someone signed out to sign in, and show nothing else.
+  for (const path of ["/organization", "/platform"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "Sign in to Slice" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
+  }
   const { context, page: unrelated } = await signedPage(browser, "unrelated@example.test");
   await expect(
     unrelated.getByRole("heading", { name: "Create your member profile" }),
@@ -400,7 +447,7 @@ test("unsigned, tampered and service identities cannot read membership or protec
   await context.close();
 });
 
-test("the account shows AI connection history and clears the badge on disconnect", async ({
+test("the AI button leads to a person's AI connections and clears on disconnect", async ({
   page,
 }) => {
   await page.setExtraHTTPHeaders({
@@ -432,12 +479,20 @@ test("the account shows AI connection history and clears the badge on disconnect
   await page.goto("/account");
   const section = page.getByRole("region", { name: "AI connections" });
   const join = page.getByRole("button", { name: "Continue", exact: true });
-  const tab = page.getByRole("button", { name: "AI connections", exact: true });
-  await expect(join.or(tab).first()).toBeVisible();
+  const ready = page.getByRole("heading", { name: "About you", level: 2 });
+  await expect(join.or(ready).first()).toBeVisible();
   if (await join.isVisible()) await join.click();
-  await expect(tab).toBeVisible();
+  await expect(ready).toBeVisible();
+  // The account has no list of connections. The AI button at the foot of the side bar leads
+  // to it, at the top of the page about connecting an AI, and is marked as that page's link.
+  await expect(section).toHaveCount(0);
   await page.getByRole("link", { name: /AI connected: Claude/ }).click();
+  await expect(page).toHaveURL(/\/connect-ai#connected-apps$/);
   await expect(section).toBeVisible();
+  await expect(page.getByRole("link", { name: /AI connected: Claude/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(section.getByText("Approved from Safari on macOS")).toBeVisible();
   const badge = page.getByRole("link", { name: /AI connected: Claude/ });
   await expect(badge).toBeVisible();
@@ -455,9 +510,13 @@ test("the account shows AI connection history and clears the badge on disconnect
   }
   page.once("dialog", (dialog) => dialog.accept());
   await section.getByRole("button", { name: "Disconnect Claude" }).click();
-  await expect(section.getByText("No AI connections.", { exact: false })).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Connect your AI", exact: true }).first(),
-  ).toBeVisible();
+  // With nothing connected the list is gone, and the page under it says how to connect.
+  await expect(section).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "1. Connect your AI" })).toBeVisible();
   await expect(badge).toHaveCount(0);
+  // The button now says to connect, and leads to the page that says how.
+  await expect(page.getByRole("link", { name: "Connect your AI", exact: true })).toHaveAttribute(
+    "href",
+    "/connect-ai",
+  );
 });

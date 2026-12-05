@@ -107,13 +107,9 @@ test("a member's app appears in the launcher, goes Public when its owner says so
     );
     await accessible(riley.page);
     await riley.page.screenshot({ path: test.info().outputPath("launcher-own-icon-desktop.png") });
-    // Noor, who is not on it, is told nothing about it, and is shown how to make one of her own.
+    // Noor, who is not on it, is told nothing about it.
     await noor.page.goto("/");
     await expect(noor.page.getByText("Team notes")).toHaveCount(0);
-    await expect(noor.page.getByRole("link", { name: /Making an app/ })).toHaveAttribute(
-      "href",
-      /\/docs\/building-an-app\.md$/,
-    );
     await accessible(noor.page);
     await noor.page.screenshot({
       path: test.info().outputPath("launcher-make-an-app-desktop.png"),
@@ -135,6 +131,11 @@ test("a member's app appears in the launcher, goes Public when its owner says so
     await noor.page.setViewportSize({ width: 1280, height: 720 });
     await noor.page.goto("/connect-ai");
     await expect(noor.page.getByRole("heading", { name: "2. Build with your AI" })).toBeVisible();
+    // She is shown how to make one of her own, with the full guide a link away.
+    await expect(noor.page.getByRole("link", { name: /Making an app/ })).toHaveAttribute(
+      "href",
+      /\/docs\/building-an-app\.md$/,
+    );
     // It points at the plus button. The only message on this page is the one for connecting.
     await expect(noor.page.getByText(/Press the plus button on/)).toBeVisible();
     await expect(noor.page.getByLabel("Message for your AI")).toHaveCount(1);

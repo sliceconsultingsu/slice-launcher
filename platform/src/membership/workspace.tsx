@@ -1,11 +1,20 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { SignInCard } from "./sign-in-card";
-import { ConnectedApps } from "../ai-connections/connected-apps";
 import type { Audit, Command, OwnAction, View } from "./contracts";
 import { AddMember, LevelEditor, MemberEditor, ProfileEditor } from "./editors";
 import { organizationRole } from "./access-summary";
-import { BuildWithAiCard, Overview, type ActivityLoad } from "./overview";
+import { rememberMe } from "./me";
+import { Overview, type ActivityLoad } from "./overview";
+import {
+  AREAS,
+  movedFromAccount,
+  sectionForHash,
+  sectionsFor,
+  SECTIONS,
+  type Area,
+  type Section,
+} from "./places";
 import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
 import { PhotoPicker } from "../people/photo-picker";
@@ -13,35 +22,28 @@ import { HistoryAtSlice, Roster } from "./roster";
 import type { AppUse } from "../usage/usage";
 import { assignedRole } from "./semester";
 
-type Tab = "overview" | "profile" | "connected" | "roster" | "members" | "levels" | "history";
-/**
- * Each tab's place in the page's address, such as /account#connected-apps, so a link can open
- * one and a reload stays on it.
- */
-const HASH_FOR_TAB: Record<Tab, string> = {
-  overview: "#overview",
-  profile: "#profile",
-  connected: "#connected-apps",
-  roster: "#positions-and-projects",
-  members: "#members",
-  levels: "#access-levels",
-  history: "#activity",
-};
-const tabForHash = (hash: string) =>
-  (Object.keys(HASH_FOR_TAB) as Tab[]).find((tab) => HASH_FOR_TAB[tab] === hash);
+/** The part of the account page where a person changes what they said about themselves. */
+const PROFILE_HASH = "#profile";
 async function readResponse(response: Response) {
   const body = (await response.json()) as { error?: string } & Partial<View>;
   if (!response.ok) throw new Error(body.error ?? "Unable to load membership.");
   return body;
 }
-export function MembershipWorkspace() {
+/**
+ * One of the three pages made of the membership screens (src/membership/places.ts): a person's own
+ * account, the firm's Organization, or the Platform screens for whoever runs Slice OS. Each reads
+ * the same membership view, and the server alone decides what that view holds.
+ */
+export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
   const [view, setView] = useState<View | null>(null);
   const [enroll, setEnroll] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<Tab>("overview");
+  const [section, setSection] = useState<Section | null>(null);
+  /** The page this is when it is not a person's own account. */
+  const place = area === "account" ? null : AREAS[area];
   const [activity, setActivity] = useState<ActivityLoad>({ kind: "loading" });
   const [selected, setSelected] = useState("");
   const [search, setSearch] = useState("");
@@ -66,15 +68,28 @@ export function MembershipWorkspace() {
   useEffect(() => {
     void load();
   }, [load]);
-  // A link can name the tab it wants; the page opens on the overview otherwise.
-  // The tab the address asked for, until the account has loaded and it has been opened.
-  const [asked, setAsked] = useState<Tab | null>(null);
+  // A link can name the screen it wants; the page opens on its first screen otherwise. An address
+  // of the old account page, where these screens were tabs, leads to where the screen is now.
   useEffect(() => {
-    const readHash = () => setAsked(tabForHash(window.location.hash) ?? null);
+    const readHash = () => {
+      const moved = area === "account" ? movedFromAccount(window.location.hash) : null;
+      if (moved) window.location.replace(moved);
+      else setSection(sectionForHash(area, window.location.hash));
+    };
     readHash();
     window.addEventListener("hashchange", readHash);
     return () => window.removeEventListener("hashchange", readHash);
-  }, []);
+  }, [area]);
+  // The side bar draws the person's name, picture and links from the same facts; it is told what
+  // this page reads, so approving someone or changing a picture shows there without a reload.
+  useEffect(() => {
+    if (view)
+      rememberMe({
+        name: view.me.name,
+        photo: view.me.photo ?? undefined,
+        permissions: view.permissions,
+      });
+  }, [view]);
   const revision = view?.revision;
   // The person's own recent actions, read again after each change they save here.
   useEffect(() => {
@@ -142,36 +157,30 @@ export function MembershipWorkspace() {
       setBusy(false);
     }
   };
-  const showTab = async (next: Tab) => {
-    setTab(next);
-    setAsked(null);
-    window.history.replaceState(null, "", HASH_FOR_TAB[next]);
+  const showSection = (next: Section) => {
+    setSection(next);
+    window.history.replaceState(null, "", SECTIONS[next].hash);
     setSelected("");
     setSearch("");
     setNotice("");
     setError("");
-    if (next === "history") await loadHistory(profileEdits);
   };
   const can = (permission: string) => view?.permissions.includes(permission) ?? false;
-  const tabs: { id: Tab; label: string; visible: boolean }[] = [
-    { id: "overview", label: "Overview", visible: true },
-    { id: "profile", label: "My profile", visible: true },
-    { id: "connected", label: "AI connections", visible: view?.me.status === "active" },
-    {
-      id: "roster",
-      label: "Positions and projects",
-      visible: can("members.read") || can("members.manage") || can("projects.manage"),
-    },
-    { id: "members", label: "Members", visible: can("members.read") || can("members.manage") },
-    { id: "levels", label: "Access levels", visible: can("levels.manage") },
-    { id: "history", label: "Activity", visible: can("audit.read") },
-  ];
-  const activeTab = tabs.find((item) => item.id === tab)?.visible ? tab : "overview";
-  const open = view && asked && tabs.find((item) => item.id === asked)?.visible ? asked : null;
+  // The screens of this page the person is shown. The one drawn is the one asked for when they
+  // are shown it, and the page's first otherwise.
+  const sections = view ? sectionsFor(area, view.permissions) : [];
+  const active = section && sections.includes(section) ? section : (sections[0] ?? null);
+  const showsHistory = active === "history";
   useEffect(() => {
-    if (open) void showTab(open);
-    // Opening the asked-for tab is done once, when the account first knows it may be shown.
-  }, [open]);
+    if (showsHistory) void loadHistory(profileEdits);
+    // The log is read each time its screen is opened; ticking the box reads it again itself.
+  }, [showsHistory]);
+  // /account#profile is drawn below the overview, so it is scrolled to once it is on the page.
+  const loaded = Boolean(view);
+  useEffect(() => {
+    if (loaded && area === "account" && window.location.hash === PROFILE_HASH)
+      document.getElementById("profile")?.scrollIntoView();
+  }, [loaded, area]);
   const members =
     view?.members.filter((member) =>
       `${member.name} ${member.title} ${"email" in member ? member.email : ""}`
@@ -184,16 +193,28 @@ export function MembershipWorkspace() {
       <div className="account-heading">
         <div>
           <p className="eyebrow">Slice Consulting</p>
-          <h1>Your account</h1>
+          <h1>{place?.title ?? "Your account"}</h1>
         </div>
         {view && (
-          <button
-            className="secondary-button"
-            onClick={() => void load()}
-            disabled={busy || loading}
-          >
-            Refresh
-          </button>
+          <div className="account-heading-actions">
+            <button
+              className="secondary-button"
+              onClick={() => void load()}
+              disabled={busy || loading}
+            >
+              Refresh
+            </button>
+            {!place && (
+              <form method="post" action="/api/auth/logout">
+                <button type="submit" className="text-button">
+                  Sign out
+                </button>
+                <button type="submit" name="everywhere" value="1" className="text-button">
+                  Sign out everywhere
+                </button>
+              </form>
+            )}
+          </div>
         )}
       </div>
       {error && (
@@ -211,7 +232,9 @@ export function MembershipWorkspace() {
           {notice}
         </p>
       )}
-      {loading && <p role="status">Loading your account…</p>}
+      {loading && (
+        <p role="status">{place ? `Loading ${place.title}…` : "Loading your account…"}</p>
+      )}
       {!loading && !view && !enroll && (
         <SignInCard
           error={
@@ -221,7 +244,12 @@ export function MembershipWorkspace() {
           }
         />
       )}
-      {!loading && enroll && (
+      {!loading && enroll && place && (
+        <p className="notice">
+          <a href="/account">Create your member profile</a> first.
+        </p>
+      )}
+      {!loading && enroll && !place && (
         <section className="account-card sign-in-card">
           <h2>Create your member profile</h2>
           <p>
@@ -239,20 +267,29 @@ export function MembershipWorkspace() {
       )}
       {view && (
         <>
-          <nav className="account-tabs" aria-label="Account sections">
-            {tabs
-              .filter((item) => item.visible)
-              .map((item) => (
+          {place && sections.length > 1 && (
+            <nav className="account-tabs" aria-label={`${place.title} sections`}>
+              {sections.map((id) => (
                 <button
-                  key={item.id}
-                  aria-current={activeTab === item.id ? "page" : undefined}
+                  key={id}
+                  aria-current={active === id ? "page" : undefined}
                   disabled={busy}
-                  onClick={() => void showTab(item.id)}
+                  onClick={() => showSection(id)}
                 >
-                  {item.label}
+                  {SECTIONS[id].label}
                 </button>
               ))}
-          </nav>
+            </nav>
+          )}
+          {place && sections.length === 0 && (
+            <section className="account-card selection-hint">
+              <h2>Nothing here is open to you</h2>
+              <p>Your access does not include {place.title}. Ask a Slice admin if it should.</p>
+              <a className="primary-button" href="/">
+                Back to Applications
+              </a>
+            </section>
+          )}
           {view.me.status === "pending" && (
             <p className="notice">
               Your profile is ready. An administrator needs to approve your membership and assign an
@@ -262,70 +299,59 @@ export function MembershipWorkspace() {
           {view.me.status === "suspended" && (
             <p className="notice">Your access has been suspended. Contact a Slice admin.</p>
           )}
-          {activeTab === "overview" && (
+          {!place && (
             <Overview
               view={view}
               activity={activity}
-              onEdit={() => void showTab("profile")}
-              onRoster={
-                tabs.find((item) => item.id === "roster")?.visible
-                  ? () => void showTab("roster")
+              editHref={PROFILE_HASH}
+              rosterHref={
+                SECTIONS.roster.shown(view.permissions)
+                  ? `${AREAS.organization.href}${SECTIONS.roster.hash}`
                   : undefined
               }
             />
           )}
-          {activeTab === "profile" && (
-            <div className="profile-grid">
-              <div className="profile-side">
-                <aside className="account-card profile-summary">
-                  <Avatar
-                    className="profile-avatar"
-                    name={view.me.name}
-                    photo={view.me.photo}
-                    size={64}
-                  />
-                  {view.me.status !== "suspended" && (
-                    <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
-                  )}
-                  <h2>{view.me.name || "Your profile"}</h2>
-                  <p>
-                    {assignedRole(view.me.positions, view.firm.semester) ||
-                      view.me.title ||
-                      "Slice Consulting"}
-                  </p>
-                  <strong aria-label="Your organization role">
-                    {organizationRole(view.me, view.permissions)}
-                  </strong>
-                  <span className={`status-badge status-${view.me.status}`}>
-                    {view.me.status === "pending" ? "Pending approval" : view.me.status}
-                  </span>
-                  <p className="field-note">
-                    {view.me.owner && view.me.status === "active"
-                      ? "As a Slice admin, you have full access, regardless of your base access level."
-                      : "Your access comes from your assigned level and any individual permissions."}
-                  </p>
-                  <form method="post" action="/api/auth/logout">
-                    <button type="submit" className="text-button">
-                      Sign out
-                    </button>
-                    <button type="submit" name="everywhere" value="1" className="text-button">
-                      Sign out everywhere
-                    </button>
-                  </form>
-                </aside>
-                <HistoryAtSlice view={view} />
+          {!place && (
+            <section id="profile" className="account-profile" aria-labelledby="profile-title">
+              <h2 id="profile-title">Your profile</h2>
+              <div className="profile-grid">
+                <div className="profile-side">
+                  <aside className="account-card profile-summary">
+                    <Avatar
+                      className="profile-avatar"
+                      name={view.me.name}
+                      photo={view.me.photo}
+                      size={64}
+                    />
+                    {view.me.status !== "suspended" && (
+                      <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
+                    )}
+                    <h2>{view.me.name || "Your profile"}</h2>
+                    <p>
+                      {assignedRole(view.me.positions, view.firm.semester) ||
+                        view.me.title ||
+                        "Slice Consulting"}
+                    </p>
+                    <strong aria-label="Your organization role">
+                      {organizationRole(view.me, view.permissions)}
+                    </strong>
+                    <span className={`status-badge status-${view.me.status}`}>
+                      {view.me.status === "pending" ? "Pending approval" : view.me.status}
+                    </span>
+                    <p className="field-note">
+                      {view.me.owner && view.me.status === "active"
+                        ? "As a Slice admin, you have full access, regardless of your base access level."
+                        : "Your access comes from your assigned level and any individual permissions."}
+                    </p>
+                  </aside>
+                  <HistoryAtSlice view={view} />
+                </div>
+                <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
               </div>
-              <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
-            </div>
+            </section>
           )}
-          {activeTab === "connected" && (
-            <div className="connected-grid">
-              <ConnectedApps />
-              <BuildWithAiCard />
-            </div>
-          )}
-          {activeTab === "roster" && <Roster view={view} save={save} busy={busy} />}
-          {activeTab === "members" && (
+          {active === "roster" && <Roster view={view} save={save} busy={busy} />}
+          {active === "members" && (
             <>
               <div className="section-toolbar">
                 <label className="search-label">
@@ -409,7 +435,7 @@ export function MembershipWorkspace() {
               </div>
             </>
           )}
-          {activeTab === "levels" && (
+          {active === "levels" && (
             <>
               <div className="section-toolbar">
                 <p>Set the permissions members share.</p>
@@ -454,7 +480,7 @@ export function MembershipWorkspace() {
               </div>
             </>
           )}
-          {activeTab === "history" && (
+          {active === "history" && (
             <section className="account-card activity-list">
               <h2>Recent activity</h2>
               <p className="field-note">

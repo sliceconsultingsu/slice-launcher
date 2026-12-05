@@ -1,3 +1,4 @@
+import { ConnectedApps } from "../../src/ai-connections/connected-apps";
 import { SetupNotice } from "../../src/ai-connections/setup-notice";
 import { TourButton } from "../../src/connect-ai/connect-ai-tour";
 import { CopyField } from "../../src/connect-ai/copy-field";
@@ -16,7 +17,7 @@ export default function ConnectAiPage() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <SiteHeader here="build" />
+      <SiteHeader here="ai" />
       <main id="main" className="workspace-main connection-guide">
         <p className="eyebrow">Your account. Your permissions.</p>
         <h1>Build with AI</h1>
@@ -25,11 +26,12 @@ export default function ConnectAiPage() {
           Connect it once, then build.
         </p>
         <SetupNotice />
+        <ConnectedApps />
         <section className="account-card connection-part" aria-labelledby="connect">
           <h2 id="connect">1. Connect your AI</h2>
           <p>
             Paste this into your AI and it walks you through connecting. You do the sign-in
-            yourself. When it has worked, the top bar here shows <strong>AI connected</strong>.
+            yourself. When it has worked, the side bar here shows <strong>AI connected</strong>.
           </p>
           <div className="connection-tour">
             <p>Prefer to be shown? The walkthrough takes you through it one step at a time.</p>
@@ -99,8 +101,8 @@ export default function ConnectAiPage() {
               <li>
                 <h3>Check it worked</h3>
                 <p>
-                  Ask your AI to list your Slice apps. You can see and disconnect AI connections
-                  from <a href="/account#connected-apps">your account</a>.
+                  Ask your AI to list your Slice apps. Once one is connected, your AI connections
+                  are listed at the top of this page, where you can disconnect them.
                 </p>
               </li>
             </ol>

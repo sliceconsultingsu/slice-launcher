@@ -1,16 +1,18 @@
 // The frame every Slice OS page shares: a bar down the left side of the window with the logo,
-// the places a person can go, their AI connection and their account. On a narrow screen it lies
+// the places a person can go (Applications, and Organization and Platform for whoever is shown
+// them), their AI connection and their account. On a narrow screen it lies
 // across the top instead. The launcher's own list of tabs is shown inside it, under
 // Applications (src/lib/app-grid-view.tsx puts it there).
 import type { ReactNode } from "react";
 import { ConnectionStatus } from "../ai-connections/connection-status";
 import { AccountNav } from "../membership/account-nav";
+import { PlaceLinks } from "../membership/place-links";
 import { BrandMark } from "./brand-mark";
 
 /** Where the launcher's tabs are shown: the element with this ID, inside the bar. */
 export const SIDE_SLOT = "side-slot";
 
-type Place = "apps" | "build" | "positions" | "account" | "other";
+type Place = "apps" | "organization" | "platform" | "ai" | "account" | "other";
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -39,12 +41,7 @@ const ICONS = {
       <rect x="14" y="14" width="7" height="7" rx="1.5" />
     </Icon>
   ),
-  build: (
-    <Icon>
-      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2" />
-    </Icon>
-  ),
-  positions: (
+  organization: (
     <Icon>
       <circle cx="12" cy="6" r="2.5" />
       <circle cx="5" cy="18" r="2.5" />
@@ -52,13 +49,21 @@ const ICONS = {
       <path d="M12 8.5V13M12 13H5v2.5M12 13h7v2.5" />
     </Icon>
   ),
+  platform: (
+    <Icon>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </Icon>
+  ),
 };
 
 /**
  * The bar. `here` is the page being shown, so its link is marked as the current one. On the
  * launcher (`here="apps"`) Applications is a heading with the launcher's tabs under it; on every
- * other page it is the link back to the launcher. `signedIn` false is the bar with only the
- * logo, for someone who is not signed in yet.
+ * other page it is the link back to the launcher. The AI connection and the person's account are
+ * at the foot, and are how those two pages are reached. `signedIn` false is the bar with only
+ * the logo, for someone who is not signed in yet.
  */
 export function SiteHeader({ here, signedIn = true }: { here: Place; signedIn?: boolean }) {
   if (!signedIn)
@@ -85,20 +90,15 @@ export function SiteHeader({ here, signedIn = true }: { here: Place; signedIn?: 
         ) : (
           link("apps", "/", "Applications", ICONS.apps)
         )}
-        <div className="site-nav-group">
-          {here === "apps" && <p className="site-nav-label">Workspace</p>}
-          {link("build", "/connect-ai", "Build with AI", ICONS.build)}
-          {link(
-            "positions",
-            "/account#positions-and-projects",
-            "Positions and projects",
-            ICONS.positions,
-          )}
-        </div>
+        <PlaceLinks
+          here={here}
+          icons={{ organization: ICONS.organization, platform: ICONS.platform }}
+          label={here === "apps" ? "Slice Consulting" : undefined}
+        />
       </nav>
       <div className="site-nav-foot">
-        <ConnectionStatus />
-        <AccountNav />
+        <ConnectionStatus current={here === "ai"} />
+        <AccountNav current={here === "account"} />
       </div>
     </header>
   );
