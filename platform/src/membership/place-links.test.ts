@@ -34,10 +34,22 @@ describe("the side bar's links to Organization and Platform", () => {
 });
 
 describe("what the side bar is told about the signed-in person", () => {
-  it("reads their name, picture and permissions", () => {
+  it("reads their name, picture, permissions and apps", () => {
+    const apps = [{ id: "example", canOpen: true }];
     expect(
-      readMe({ me: { name: "Riley Example", photo: "/p.png" }, permissions: ["members.read"] }),
-    ).toEqual({ name: "Riley Example", photo: "/p.png", permissions: ["members.read"] });
+      readMe({
+        me: { name: "Riley Example", photo: "/p.png" },
+        permissions: ["members.read"],
+        apps,
+        appHost: "apps.example",
+      }),
+    ).toEqual({
+      name: "Riley Example",
+      photo: "/p.png",
+      permissions: ["members.read"],
+      apps,
+      appHost: "apps.example",
+    });
   });
 
   it("is nothing for someone signed out or not enrolled yet", () => {
@@ -46,11 +58,13 @@ describe("what the side bar is told about the signed-in person", () => {
     expect(readMe(null)).toBeNull();
   });
 
-  it("treats anything unexpected as no permissions", () => {
-    expect(readMe({ me: { name: 4 }, permissions: "all" })).toEqual({
+  it("treats anything unexpected as no permissions and no apps", () => {
+    expect(readMe({ me: { name: 4 }, permissions: "all", apps: "every", appHost: 7 })).toEqual({
       name: "",
       photo: undefined,
       permissions: [],
+      apps: [],
+      appHost: null,
     });
     expect(readMe({ me: {}, permissions: ["members.read", 7] })?.permissions).toEqual([
       "members.read",

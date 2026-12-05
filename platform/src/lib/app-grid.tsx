@@ -4,16 +4,11 @@ import { startApp, startSkill } from "../build/new-app";
 import type { View } from "../membership/contracts";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
 import { AppGridView, type AppGridState, type NewKind } from "./app-grid-view";
-import { tilesFor, useAppPopup } from "./app-popup-state";
-import {
-  skillTiles,
-  skillUrl,
-  toolsWaitingForAdmin,
-  waitingForAdmin,
-  workspaceUrl,
-} from "./member-app-model";
+import { useAppPopup } from "./app-popup-state";
+import { everyTile } from "./app-tiles";
+import { skillUrl, toolsWaitingForAdmin, waitingForAdmin, workspaceUrl } from "./member-app-model";
 
-export { tilesFor } from "./app-popup-state";
+export { tilesFor } from "./app-tiles";
 
 export type GridLoad =
   { kind: "loading" } | { kind: "error" } | { kind: "join" } | { kind: "ready"; view: View };
@@ -25,7 +20,7 @@ export function gridState(load: GridLoad): AppGridState {
   return {
     kind: "ready",
     // Skills (docs/skills.md) are listed inside each tab, in a section under its apps.
-    apps: [...tilesFor(view), ...skillTiles(view.apps)],
+    apps: everyTile(view),
     waiting: waitingForAdmin(view.apps, view.me.owner),
     toolsWaiting: toolsWaitingForAdmin(view.apps, view.me.owner),
     canMake: view.appHost !== null,

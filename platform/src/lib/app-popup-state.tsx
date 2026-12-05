@@ -5,18 +5,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Command, View } from "../membership/contracts";
 import { saveCommand } from "../membership/membership-client";
-import { visibleApps, type AppPopupKind } from "./app-grid-view";
+import type { AppPopupKind } from "./app-grid-view";
 import { AppPopup, type MemberInfoLoad } from "./app-popup";
-import { apps } from "./apps";
+import { everyTile } from "./app-tiles";
 import { findGuide } from "./guides";
 import type { MemberAppInfo } from "./member-about-view";
-import { memberAppUrl, memberTiles, skillTiles } from "./member-app-model";
-
-/** Every tile this person is shown, built in or made by a member. */
-export const tilesFor = (view: View) => [
-  ...visibleApps(apps, view.apps),
-  ...memberTiles(view.apps, view.appHost),
-];
+import { memberAppUrl } from "./member-app-model";
 
 /**
  * `view` is the page's membership view; `onView` takes the one a save answers with, and `reload`
@@ -42,11 +36,7 @@ export function useAppPopup({
 
   const told = (popup && view?.apps.find((item) => item.id === popup.id)) || null;
   // A skill (docs/skills.md) has the same pop-ups as an app; its tile is not among the apps'.
-  const tile =
-    (popup &&
-      view &&
-      [...tilesFor(view), ...skillTiles(view.apps)].find((item) => item.app.id === popup.id)) ||
-    null;
+  const tile = (popup && view && everyTile(view).find((item) => item.app.id === popup.id)) || null;
   const skill = told?.member?.kind === "skill";
   const memberId = told?.member ? told.id : null;
 

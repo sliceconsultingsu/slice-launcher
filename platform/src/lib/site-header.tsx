@@ -1,16 +1,17 @@
 // The frame every Slice OS page shares: a bar down the left side of the window with the logo,
 // the places a person can go (Applications, and Organization and Platform for whoever is shown
 // them), their AI connection and their account. On a narrow screen it lies
-// across the top instead. The launcher's own list of tabs is shown inside it, under
-// Applications (src/lib/app-grid-view.tsx puts it there).
+// across the top instead. The bar is the same on every page: the launcher's tabs under
+// Applications (src/lib/app-tabs.tsx), then the firm's pages under Slice Consulting.
 import type { ReactNode } from "react";
 import { ConnectionStatus } from "../ai-connections/connection-status";
 import { AccountNav } from "../membership/account-nav";
 import { PlaceLinks } from "../membership/place-links";
+import { AppTabLinks } from "./app-tab-links";
+import { SIDE_SLOT } from "./app-tabs";
 import { BrandMark } from "./brand-mark";
 
-/** Where the launcher's tabs are shown: the element with this ID, inside the bar. */
-export const SIDE_SLOT = "side-slot";
+export { SIDE_SLOT } from "./app-tabs";
 
 type Place = "apps" | "organization" | "platform" | "ai" | "account" | "other";
 
@@ -33,14 +34,6 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 const ICONS = {
-  apps: (
-    <Icon>
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-      <rect x="14" y="14" width="7" height="7" rx="1.5" />
-    </Icon>
-  ),
   organization: (
     <Icon>
       <circle cx="12" cy="6" r="2.5" />
@@ -59,11 +52,11 @@ const ICONS = {
 };
 
 /**
- * The bar. `here` is the page being shown, so its link is marked as the current one. On the
- * launcher (`here="apps"`) Applications is a heading with the launcher's tabs under it; on every
- * other page it is the link back to the launcher. The AI connection and the person's account are
- * at the foot, and are how those two pages are reached. `signedIn` false is the bar with only
- * the logo, for someone who is not signed in yet.
+ * The bar. `here` is the page being shown, so its link is marked as the current one. The
+ * launcher's tabs are listed under Applications on every page: as links to the launcher, which
+ * the launcher replaces with its own once it knows the person's apps (`here="apps"`). The AI
+ * connection and the person's account are at the foot, and are how those two pages are reached.
+ * `signedIn` false is the bar with only the logo, for someone who is not signed in yet.
  */
 export function SiteHeader({ here, signedIn = true }: { here: Place; signedIn?: boolean }) {
   if (!signedIn)
@@ -72,28 +65,19 @@ export function SiteHeader({ here, signedIn = true }: { here: Place; signedIn?: 
         <BrandMark />
       </header>
     );
-  const link = (place: Place, href: string, label: string, icon: ReactNode) => (
-    <a className="site-nav-link" href={href} aria-current={here === place ? "page" : undefined}>
-      {icon}
-      {label}
-    </a>
-  );
   return (
     <header className="site-header">
       <BrandMark />
       <nav className="site-nav" aria-label="Slice OS">
-        {here === "apps" ? (
-          <div className="site-nav-group">
-            <p className="site-nav-label">Applications</p>
-            <div id={SIDE_SLOT} />
-          </div>
-        ) : (
-          link("apps", "/", "Applications", ICONS.apps)
-        )}
+        <div className="site-nav-group">
+          <p className="site-nav-label">Applications</p>
+          {here === "apps" && <div id={SIDE_SLOT} />}
+          <AppTabLinks onLauncher={here === "apps"} />
+        </div>
         <PlaceLinks
           here={here}
           icons={{ organization: ICONS.organization, platform: ICONS.platform }}
-          label={here === "apps" ? "Slice Consulting" : undefined}
+          label="Slice Consulting"
         />
       </nav>
       <div className="site-nav-foot">

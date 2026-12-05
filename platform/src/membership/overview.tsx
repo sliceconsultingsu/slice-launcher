@@ -3,7 +3,7 @@
 // themselves, the apps they run and what they did lately. It shows only what Slice already knows.
 // Kept as plain functions of the membership view so each part can be tested without a browser.
 import { browse } from "../lib/app-sections";
-import { tilesFor } from "../lib/app-popup-state";
+import { tilesFor } from "../lib/app-tiles";
 import { apps as builtIn, getAppUrl } from "../lib/apps";
 import type { MemberDetails, OwnAction, View } from "./contracts";
 import { projectsOf, Team } from "./roster";

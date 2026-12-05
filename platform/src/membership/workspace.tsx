@@ -7,11 +7,14 @@ import { organizationRole } from "./access-summary";
 import { rememberMe } from "./me";
 import { Overview, type ActivityLoad } from "./overview";
 import {
+  ACCOUNT_SCREENS,
+  accountScreenForHash,
   AREAS,
   movedFromAccount,
   sectionForHash,
   sectionsFor,
   SECTIONS,
+  type AccountScreen,
   type Area,
   type Section,
 } from "./places";
@@ -23,7 +26,6 @@ import type { AppUse } from "../usage/usage";
 import { assignedRole } from "./semester";
 
 /** The part of the account page where a person changes what they said about themselves. */
-const PROFILE_HASH = "#profile";
 async function readResponse(response: Response) {
   const body = (await response.json()) as { error?: string } & Partial<View>;
   if (!response.ok) throw new Error(body.error ?? "Unable to load membership.");
@@ -42,6 +44,8 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [section, setSection] = useState<Section | null>(null);
+  /** Which of the account's two screens is shown. */
+  const [mine, setMine] = useState<AccountScreen>("overview");
   /** The page this is when it is not a person's own account. */
   const place = area === "account" ? null : AREAS[area];
   const [activity, setActivity] = useState<ActivityLoad>({ kind: "loading" });
@@ -74,7 +78,10 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
     const readHash = () => {
       const moved = area === "account" ? movedFromAccount(window.location.hash) : null;
       if (moved) window.location.replace(moved);
-      else setSection(sectionForHash(area, window.location.hash));
+      else {
+        setSection(sectionForHash(area, window.location.hash));
+        setMine(accountScreenForHash(window.location.hash));
+      }
     };
     readHash();
     window.addEventListener("hashchange", readHash);
@@ -88,6 +95,8 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
         name: view.me.name,
         photo: view.me.photo ?? undefined,
         permissions: view.permissions,
+        apps: view.apps,
+        appHost: view.appHost,
       });
   }, [view]);
   const revision = view?.revision;
@@ -165,6 +174,13 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
     setNotice("");
     setError("");
   };
+  const showMine = (next: AccountScreen) => {
+    setMine(next);
+    const { pathname, search } = window.location;
+    window.history.replaceState(null, "", pathname + search + ACCOUNT_SCREENS[next].hash);
+    setNotice("");
+    setError("");
+  };
   const can = (permission: string) => view?.permissions.includes(permission) ?? false;
   // The screens of this page the person is shown. The one drawn is the one asked for when they
   // are shown it, and the page's first otherwise.
@@ -175,12 +191,6 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
     if (showsHistory) void loadHistory(profileEdits);
     // The log is read each time its screen is opened; ticking the box reads it again itself.
   }, [showsHistory]);
-  // /account#profile is drawn below the overview, so it is scrolled to once it is on the page.
-  const loaded = Boolean(view);
-  useEffect(() => {
-    if (loaded && area === "account" && window.location.hash === PROFILE_HASH)
-      document.getElementById("profile")?.scrollIntoView();
-  }, [loaded, area]);
   const members =
     view?.members.filter((member) =>
       `${member.name} ${member.title} ${"email" in member ? member.email : ""}`
@@ -281,6 +291,20 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
               ))}
             </nav>
           )}
+          {!place && (
+            <nav className="account-tabs" aria-label="Account sections">
+              {(Object.keys(ACCOUNT_SCREENS) as AccountScreen[]).map((id) => (
+                <button
+                  key={id}
+                  aria-current={mine === id ? "page" : undefined}
+                  disabled={busy}
+                  onClick={() => showMine(id)}
+                >
+                  {ACCOUNT_SCREENS[id].label}
+                </button>
+              ))}
+            </nav>
+          )}
           {place && sections.length === 0 && (
             <section className="account-card selection-hint">
               <h2>Nothing here is open to you</h2>
@@ -299,11 +323,11 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
           {view.me.status === "suspended" && (
             <p className="notice">Your access has been suspended. Contact a Slice admin.</p>
           )}
-          {!place && (
+          {!place && mine === "overview" && (
             <Overview
               view={view}
               activity={activity}
-              editHref={PROFILE_HASH}
+              editHref={ACCOUNT_SCREENS.profile.hash}
               rosterHref={
                 SECTIONS.roster.shown(view.permissions)
                   ? `${AREAS.organization.href}${SECTIONS.roster.hash}`
@@ -311,44 +335,41 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
               }
             />
           )}
-          {!place && (
-            <section id="profile" className="account-profile" aria-labelledby="profile-title">
-              <h2 id="profile-title">Your profile</h2>
-              <div className="profile-grid">
-                <div className="profile-side">
-                  <aside className="account-card profile-summary">
-                    <Avatar
-                      className="profile-avatar"
-                      name={view.me.name}
-                      photo={view.me.photo}
-                      size={64}
-                    />
-                    {view.me.status !== "suspended" && (
-                      <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
-                    )}
-                    <h2>{view.me.name || "Your profile"}</h2>
-                    <p>
-                      {assignedRole(view.me.positions, view.firm.semester) ||
-                        view.me.title ||
-                        "Slice Consulting"}
-                    </p>
-                    <strong aria-label="Your organization role">
-                      {organizationRole(view.me, view.permissions)}
-                    </strong>
-                    <span className={`status-badge status-${view.me.status}`}>
-                      {view.me.status === "pending" ? "Pending approval" : view.me.status}
-                    </span>
-                    <p className="field-note">
-                      {view.me.owner && view.me.status === "active"
-                        ? "As a Slice admin, you have full access, regardless of your base access level."
-                        : "Your access comes from your assigned level and any individual permissions."}
-                    </p>
-                  </aside>
-                  <HistoryAtSlice view={view} />
-                </div>
-                <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
+          {!place && mine === "profile" && (
+            <div className="profile-grid">
+              <div className="profile-side">
+                <aside className="account-card profile-summary">
+                  <Avatar
+                    className="profile-avatar"
+                    name={view.me.name}
+                    photo={view.me.photo}
+                    size={64}
+                  />
+                  {view.me.status !== "suspended" && (
+                    <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
+                  )}
+                  <h2>{view.me.name || "Your profile"}</h2>
+                  <p>
+                    {assignedRole(view.me.positions, view.firm.semester) ||
+                      view.me.title ||
+                      "Slice Consulting"}
+                  </p>
+                  <strong aria-label="Your organization role">
+                    {organizationRole(view.me, view.permissions)}
+                  </strong>
+                  <span className={`status-badge status-${view.me.status}`}>
+                    {view.me.status === "pending" ? "Pending approval" : view.me.status}
+                  </span>
+                  <p className="field-note">
+                    {view.me.owner && view.me.status === "active"
+                      ? "As a Slice admin, you have full access, regardless of your base access level."
+                      : "Your access comes from your assigned level and any individual permissions."}
+                  </p>
+                </aside>
+                <HistoryAtSlice view={view} />
               </div>
-            </section>
+              <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
+            </div>
           )}
           {active === "roster" && <Roster view={view} save={save} busy={busy} />}
           {active === "members" && (

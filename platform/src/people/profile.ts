@@ -1,7 +1,7 @@
 // One person's page as a viewer sees it. Kept apart from React so it can be tested directly. It
 // only arranges what the server already told this viewer in their membership view; nothing here
 // decides who may see what.
-import { tilesFor } from "../lib/app-popup-state";
+import { tilesFor } from "../lib/app-tiles";
 import type { VisibleApp } from "../lib/app-sections";
 import { skillTiles } from "../lib/member-app-model";
 import { getAppUrl } from "../lib/apps";

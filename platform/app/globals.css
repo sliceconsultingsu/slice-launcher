@@ -128,8 +128,9 @@ a:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
-/* Someone with no apps has no tabs, so there is nothing to put under the heading. */
-.site-nav-group:has(> #side-slot:empty) {
+/* The launcher draws its own tabs once it knows a person's apps; the links that stood in for
+   them step aside. */
+#side-slot:not(:empty) + .app-tabs {
   display: none;
 }
 .site-nav-label {
@@ -160,7 +161,7 @@ a:focus-visible {
   font-weight: 600;
 }
 .site-nav-link:active,
-.app-tabs button:active,
+.app-tabs :is(button, a):active,
 .account-tabs button:active,
 .account-tabs a:active,
 .secondary-button:active:not(:disabled) {
@@ -526,16 +527,6 @@ h1 {
   gap: 8px 16px;
 }
 /* A person's profile, under the overview on their account page. */
-.account-profile {
-  margin-top: 40px;
-  scroll-margin-top: 24px;
-}
-.account-profile > h2 {
-  margin: 0 0 16px;
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
 .eyebrow {
   color: var(--muted);
   font-size: 13px;
@@ -2058,7 +2049,7 @@ button.member-row:hover,
   position: sticky;
   top: 24px;
 }
-.app-tabs button {
+.app-tabs :is(button, a) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2070,17 +2061,18 @@ button.member-row:hover,
   font-size: 13.5px;
   font-weight: 500;
   text-align: left;
+  text-decoration: none;
   white-space: nowrap;
 }
-.app-tabs button:hover,
-.app-tabs button[aria-current] {
+.app-tabs :is(button, a):hover,
+.app-tabs :is(button, a)[aria-current] {
   background: var(--selected);
   color: var(--ink);
 }
-.app-tabs button[aria-current] {
+.app-tabs :is(button, a)[aria-current] {
   font-weight: 600;
 }
-.app-tabs button:focus-visible {
+.app-tabs :is(button, a):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2132,7 +2124,7 @@ button.member-row:hover,
     padding: 4px;
     margin: -4px;
   }
-  .app-tabs button {
+  .app-tabs :is(button, a) {
     flex: none;
   }
 }

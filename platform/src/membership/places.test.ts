@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { movedFromAccount, placesFor, sectionForHash, sectionsFor } from "./places";
+import {
+  ACCOUNT_SCREENS,
+  accountScreenForHash,
+  movedFromAccount,
+  placesFor,
+  sectionForHash,
+  sectionsFor,
+} from "./places";
 
 describe("which screens a person is shown on Organization and Platform", () => {
   it("shows an ordinary member the firm's people and nothing about running Slice OS", () => {
@@ -59,5 +66,20 @@ describe("addresses of the old account page", () => {
     expect(movedFromAccount("")).toBeNull();
     expect(movedFromAccount("#overview")).toBeNull();
     expect(movedFromAccount("#profile")).toBeNull();
+  });
+});
+
+describe("the screens of a person's own account", () => {
+  it("are the overview and the profile, each a screen of its own", () => {
+    expect(Object.values(ACCOUNT_SCREENS).map((screen) => screen.label)).toEqual([
+      "Overview",
+      "Profile",
+    ]);
+  });
+
+  it("opens the profile when the address asks for it, and the overview otherwise", () => {
+    expect(accountScreenForHash("#profile")).toBe("profile");
+    expect(accountScreenForHash("")).toBe("overview");
+    expect(accountScreenForHash("#anything-else")).toBe("overview");
   });
 });
