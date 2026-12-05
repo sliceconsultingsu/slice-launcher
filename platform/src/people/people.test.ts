@@ -209,9 +209,50 @@ describe("one person's profile for a viewer", () => {
           made: true,
         },
       ],
+      skills: [],
       positions: [],
       projects: [],
     });
+  });
+
+  it("lists the skills they own that the viewer can open, apart from their apps", () => {
+    const skill = (id: string, name: string, extra: Partial<AppView> = {}): AppView =>
+      told(id, {
+        member: { kind: "skill", added: false, name, description: `About ${name}`, live: true },
+        ...extra,
+      });
+    const shown = view({
+      apps: [
+        made("notes", "Team notes", { owners: [ana] }),
+        skill("slides", "Slide basics", { owners: [ana] }),
+        skill("memos", "Memo style", { owners: [max], visibility: "public" }),
+        // One she owns that this viewer cannot open is not mentioned.
+        skill("drafts", "Drafts", { owners: [ana], canOpen: false }),
+      ],
+    });
+    const profile = profileFor(shown, "ana");
+    expect(profile?.apps.map((app) => app.name)).toEqual(["Team notes"]);
+    expect(profile?.skills).toEqual([
+      { id: "slides", name: "Slide basics", href: "/skills/slides", note: "Private", made: true },
+    ]);
+    expect(profileFor(shown, "max")?.skills.map((item) => item.name)).toEqual(["Memo style"]);
+    const html = renderToStaticMarkup(
+      createElement(ProfileContent, { load: { kind: "loaded", view: shown }, id: "ana" }),
+    );
+    expect(html).toContain('<h2 id="profile-skills">Skills</h2>');
+    expect(html).toContain('<a href="/skills/slides">Slide basics</a>');
+    expect(html).toContain("Only the skills you can open are listed.");
+    // Someone with no skill to show has no Skills section at all.
+    const none = renderToStaticMarkup(
+      createElement(ProfileContent, {
+        load: {
+          kind: "loaded",
+          view: view({ apps: [made("notes", "Team notes", { owners: [ana] })] }),
+        },
+        id: "ana",
+      }),
+    );
+    expect(none).not.toContain("profile-skills");
   });
 
   it("is there for the owner of an app the viewer is on, even without the member directory", () => {

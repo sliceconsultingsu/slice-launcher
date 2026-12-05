@@ -56,6 +56,27 @@ function Apps({ profile }: { profile: Profile }) {
   );
 }
 
+/** The skills a person owns that this viewer can open. Left out when there are none. */
+function Skills({ profile }: { profile: Profile }) {
+  if (profile.skills.length === 0) return null;
+  return (
+    <section className="account-card" aria-labelledby="profile-skills">
+      <h2 id="profile-skills">{profile.isMe ? "Your skills" : "Skills"}</h2>
+      <ul className="overview-list">
+        {profile.skills.map((skill) => (
+          <li key={skill.id}>
+            {skill.href ? <a href={skill.href}>{skill.name}</a> : <span>{skill.name}</span>}
+            <span className="field-note">
+              {skill.made ? `Started it · ${skill.note}` : skill.note}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!profile.isMe && <p className="field-note">Only the skills you can open are listed.</p>}
+    </section>
+  );
+}
+
 function About({ profile }: { profile: Profile }) {
   if (profile.rows.length === 0) return null;
   return (
@@ -182,6 +203,7 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
           </aside>
           <div className="profile-sections">
             <Apps profile={profile} />
+            <Skills profile={profile} />
             <AtSlice profile={profile} />
             <About profile={profile} />
           </div>

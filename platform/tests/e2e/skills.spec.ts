@@ -273,6 +273,10 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
       "href",
       `/skills/${id}`,
     );
+    // Its card shows who owns it, as an app's does, and that leads to her profile.
+    await expect(
+      shared.getByRole("list", { name: "Owners of Slide basics" }).getByRole("link"),
+    ).toHaveAttribute("href", `/people/${deviId}`);
     await accessible(omar.page);
     await omar.page.screenshot({
       path: test.info().outputPath("launcher-skills-section-desktop.png"),
@@ -286,11 +290,30 @@ test("a member makes a skill with their AI, changes it by hand, and a colleague 
     for (const name of ["Edit", "History", "Share", "Make it live", "Remove"])
       await expect(omar.page.getByRole("button", { name, exact: true })).toHaveCount(0);
     await expect(omar.page.locator(".skill-media img")).toHaveCount(4);
+    // The skill's own page says who owns it too, and her profile lists the skill.
+    const owners = omar.page.getByRole("list", { name: "Owners of Slide basics" });
+    await expect(owners.getByRole("link")).toHaveAttribute("href", `/people/${deviId}`);
+    await owners.getByRole("link").focus();
+    await expect(owners.getByText("Devi Example")).toBeInViewport({ ratio: 1 });
+    await expect(owners.getByText("Owner, started this skill")).toBeVisible();
+    await owners.getByRole("link").blur();
     await accessible(omar.page);
     await omar.page.screenshot({
       path: test.info().outputPath("skill-page-desktop.png"),
       fullPage: true,
     });
+    await omar.page.goto(`/people/${deviId}`);
+    await expect(
+      omar.page
+        .getByRole("region", { name: "Skills", exact: true })
+        .getByRole("link", { name: "Slide basics", exact: true }),
+    ).toHaveAttribute("href", `/skills/${id}`);
+    await accessible(omar.page);
+    await omar.page.screenshot({
+      path: test.info().outputPath("profile-skills-desktop.png"),
+      fullPage: true,
+    });
+    await omar.page.goto(`/skills/${id}`);
     await omar.page.getByRole("button", { name: "Add to your AI" }).click();
     await expect(omar.page.getByText(/Your AI can read this skill now/)).toBeVisible();
     await omar.page.reload();

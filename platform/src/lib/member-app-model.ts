@@ -51,6 +51,9 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
       sections: memberSections(view),
+      // Its owners are shown on its card and its page, as an app's are, as far as the server
+      // told this viewer who they are.
+      owners: ownersOf(view),
       href: openable ? skillUrl(view.id) : null,
       ...(openable
         ? manage?.latest === 0

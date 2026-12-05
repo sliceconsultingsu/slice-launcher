@@ -97,7 +97,15 @@ function Tiles({
           isPrivate={isPrivate}
           unavailableLabel={unavailable}
           standingLabel={standing}
-          owners={owners.length > 0 ? <OwnerChips owners={owners} app={app.name} /> : undefined}
+          owners={
+            owners.length > 0 ? (
+              <OwnerChips
+                owners={owners}
+                app={app.name}
+                kind={kind === "skill" ? "skill" : "app"}
+              />
+            ) : undefined
+          }
           menu={
             onMenu && (
               <AppCardMenu
