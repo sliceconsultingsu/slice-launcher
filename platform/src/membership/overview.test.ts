@@ -6,7 +6,6 @@ import { ProfileEditor, semesters, skillsFrom } from "./editors";
 import {
   aboutRows,
   actionLine,
-  BuildWithAiCard,
   Overview,
   overviewStats,
   timeSpent,
@@ -92,7 +91,7 @@ const render = (props: Partial<Parameters<typeof Overview>[0]> = {}) =>
     createElement(Overview, {
       view: view(apps, { details }),
       activity: { kind: "ready", items: [] },
-      onEdit: () => {},
+      editHref: "#profile",
       ...props,
     }),
   );
@@ -134,10 +133,10 @@ describe("a person's overview", () => {
     ]);
     const empty = render({ view: view(apps) });
     expect(empty).toContain('<dd class="about-blank">Not added</dd>');
-    expect(empty).toContain(">Add your details</button>");
+    expect(empty).toContain('<a class="secondary-button" href="#profile">Add your details</a>');
     const full = render();
     expect(full).toContain("<dd>+1 (315) 555-0100</dd>");
-    expect(full).toContain(">Edit profile</button>");
+    expect(full).toContain('<a class="secondary-button" href="#profile">Edit profile</a>');
     expect(full).toContain("Only you and Slice admins can see your phone, studies and skills.");
   });
 
@@ -220,7 +219,10 @@ describe("this semester on the overview", () => {
   };
 
   it("shows the position Slice assigned and the team the person is on", () => {
-    const html = render({ view: assigned(), onRoster: () => {} });
+    const html = render({
+      view: assigned(),
+      rosterHref: "/organization#positions-and-projects",
+    });
     expect(html).toContain('<h2 id="overview-semester">Fall 2026 at Slice</h2>');
     expect(html).toContain("<dt>Position</dt><dd>DEI Chair, Executive Council</dd>");
     expect(html).toContain("<h3>Northwind Bakery</h3>");
@@ -232,7 +234,13 @@ describe("this semester on the overview", () => {
       label: "Projects you have been on",
       value: "2",
     });
-    expect(html).toContain("See all positions and projects");
+    // Everyone's positions and teams are on the Organization page, for someone shown them.
+    expect(html).toContain(
+      '<a class="secondary-button" href="/organization#positions-and-projects">See all positions and projects</a>',
+    );
+    expect(render({ view: assigned() })).not.toContain("See all positions and projects");
+    // The person's own details are changed further down the same page.
+    expect(html).toMatch(/<a class="secondary-button" href="#profile">[^<]+<\/a>/);
     // Their role is the assigned position, not what they once wrote.
     expect(aboutRows(assigned().me, "Fall 2026")[0]).toEqual({
       label: "Role",
@@ -299,14 +307,6 @@ describe("a person's own use of apps on the overview", () => {
     // The numbers are not shown as nought before they are known.
     expect(loading).not.toContain("Apps used, last 30 days");
     expect(render({ activity: { kind: "error" } })).toContain("Your app use could not be loaded.");
-  });
-});
-
-describe("the AI connections tab's way to Build with AI", () => {
-  it("links both parts of that page", () => {
-    const html = renderToStaticMarkup(createElement(BuildWithAiCard));
-    expect(html).toContain('<a href="/connect-ai#connect">Connect your AI</a>');
-    expect(html).toContain('<a href="/connect-ai#make-an-app">Build with your AI</a>');
   });
 });
 

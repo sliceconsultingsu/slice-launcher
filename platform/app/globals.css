@@ -281,22 +281,6 @@ h1 {
   font-size: 12px;
   color: var(--muted);
 }
-.project-links {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 24px;
-}
-.project-links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.project-links a:hover {
-  color: var(--accent);
-}
 @media (max-width: 650px) {
   .workspace-label {
     font-size: 12px;
@@ -310,9 +294,6 @@ h1 {
   .empty-catalog {
     min-height: 240px;
     padding: 24px 16px;
-  }
-  .project-links {
-    gap: 20px;
   }
 }
 
@@ -337,7 +318,7 @@ h1 {
   white-space: nowrap;
 }
 
-/* AI connection status in the top bar (src/ai-connections/connection-status.tsx). */
+/* AI connection status in the side bar (src/ai-connections/connection-status.tsx). */
 .connection-status {
   display: inline-flex;
   align-items: center;
@@ -536,6 +517,25 @@ h1 {
 .account-heading h1 {
   margin: 4px 0 0;
 }
+.account-heading-actions,
+.account-heading-actions form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+/* A person's profile, under the overview on their account page. */
+.account-profile {
+  margin-top: 40px;
+  scroll-margin-top: 24px;
+}
+.account-profile > h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
 .eyebrow {
   color: var(--muted);
   font-size: 13px;
@@ -702,19 +702,16 @@ summary:focus-visible {
   letter-spacing: -0.02em;
   line-height: 1.25;
 }
-.overview-grid,
-.connected-grid {
+.overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 24px;
   align-items: start;
 }
-.overview-grid p,
-.connected-grid .account-card > p {
+.overview-grid p {
   font-size: 14px;
 }
-.overview-grid a,
-.connected-grid a {
+.overview-grid a:not(.secondary-button) {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;

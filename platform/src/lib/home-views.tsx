@@ -9,23 +9,6 @@ export function Footer() {
   return (
     <footer className="site-footer">
       <span>Slice Consulting</span>
-      <nav className="project-links" aria-label="Project resources">
-        <a href="/connect-ai">Build with AI</a>
-        <a
-          href="https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/building-an-app.md"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Making an app<span className="sr-only"> (opens in a new tab)</span>
-        </a>
-        <a
-          href="https://github.com/sliceconsultingsu/slice-launcher"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          GitHub<span className="sr-only"> (opens in a new tab)</span>
-        </a>
-      </nav>
     </footer>
   );
 }

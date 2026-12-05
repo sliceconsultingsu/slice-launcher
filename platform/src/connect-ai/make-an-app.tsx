@@ -7,6 +7,10 @@
 import { useEffect, useState } from "react";
 import { loadView } from "../membership/membership-client";
 
+/** The guide to making an app, for a person and for their AI. */
+export const MAKING_AN_APP_URL =
+  "https://github.com/sliceconsultingsu/slice-launcher/blob/main/docs/building-an-app.md";
+
 export function MakeAnAppCard({ show }: { show: boolean }) {
   if (!show) return null;
   return (
@@ -33,6 +37,12 @@ export function MakeAnAppCard({ show }: { show: boolean }) {
       <p className="field-note">
         An app is checked by nobody but you before the people you share it with can use it. Showing
         it to every member needs a Slice admin&apos;s OK.
+      </p>
+      <p className="field-note">
+        <a href={MAKING_AN_APP_URL} target="_blank" rel="noopener noreferrer">
+          Making an app<span className="sr-only"> (opens in a new tab)</span>
+        </a>{" "}
+        is the full guide: what an app can and cannot do, and each step.
       </p>
     </section>
   );

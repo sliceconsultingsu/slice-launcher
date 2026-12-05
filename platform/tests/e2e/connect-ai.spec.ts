@@ -13,9 +13,12 @@ test("consultants can find, copy and read honest AI setup guidance on desktop an
   context,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Nothing in the side bar or under the app list is called Build with AI: the page is reached
+  // from the AI button at the foot of the side bar (tests/e2e/membership.spec.ts follows it).
   await page.goto("/");
-  await page.getByRole("link", { name: "Build with AI", exact: true }).click();
-  await expect(page).toHaveURL(/\/connect-ai$/);
+  await expect(page.getByRole("link", { name: "Build with AI", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Project resources" })).toHaveCount(0);
+  await page.goto("/connect-ai");
   await expect(page.getByRole("heading", { name: "Build with AI", exact: true })).toBeVisible();
   // Three parts in order: connect the AI, build with it, and use a skill someone else wrote.
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
@@ -171,7 +174,6 @@ test("the walkthrough opens once by itself for a member with no AI connected", a
     const tour = page.getByRole("dialog", { name: "Connect your AI" });
     // Where connecting is switched off, as in this test run, nothing opens by itself.
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Applications", level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
     await expect(tour).toBeHidden();
     expect(await page.evaluate((key) => localStorage.getItem(key), TOUR_SEEN_KEY)).toBeNull();
@@ -186,7 +188,6 @@ test("the walkthrough opens once by itself for a member with no AI connected", a
     await expect(tour).toBeHidden();
     // Only once: the same browser is not shown it again.
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Applications", level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");
     await expect(tour).toBeHidden();
     // Opened by hand, the last step notices a connection by itself.

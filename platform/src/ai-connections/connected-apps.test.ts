@@ -63,10 +63,16 @@ describe("ConnectedAppsView", () => {
     );
   });
 
-  it("empty state links to Connect your AI", () => {
-    const html = render({ response: { enabled: true, connections: [] } });
-    expect(html).toContain("No AI connections.");
-    expect(html).toContain('href="/connect-ai"');
+  it("draws nothing for someone with nothing connected, where the page says how to connect", () => {
+    expect(render({ response: { enabled: true, connections: [] } })).toBe("");
+  });
+
+  it("still says why the last disconnect failed", () => {
+    const html = render({
+      response: { enabled: true, connections: [] },
+      error: "The app could not be disconnected.",
+    });
+    expect(html).toContain("The app could not be disconnected.");
   });
 
   it("escapes a hostile name", () => {
