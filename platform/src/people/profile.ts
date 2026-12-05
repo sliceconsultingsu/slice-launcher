@@ -2,6 +2,8 @@
 // only arranges what the server already told this viewer in their membership view; nothing here
 // decides who may see what.
 import { tilesFor } from "../lib/app-popup-state";
+import type { VisibleApp } from "../lib/app-sections";
+import { skillTiles } from "../lib/member-app-model";
 import { getAppUrl } from "../lib/apps";
 import type { MemberRecord, Position, ProjectRole, View } from "../membership/contracts";
 import { aboutRows } from "../membership/overview";
@@ -9,7 +11,7 @@ import { projectsOf } from "../membership/roster";
 import { assignedRole } from "../membership/semester";
 import { ownersOf } from "./owners";
 
-/** One of a person's apps, as their profile lists it for this viewer. */
+/** One of a person's apps or skills, as their profile lists it for this viewer. */
 export interface ProfileApp {
   id: string;
   name: string;
@@ -42,6 +44,8 @@ export interface Profile {
   hasPrivate: boolean;
   /** The apps they own that the viewer can also see, by name. */
   apps: ProfileApp[];
+  /** The skills they own that the viewer can also see, by name (docs/skills.md). */
+  skills: ProfileApp[];
   /**
    * The positions Slice assigned them, newest semester first, as far as the viewer was told:
    * everyone's with the member directory, and only the viewer's own without it.
@@ -87,20 +91,24 @@ export function profileFor(view: View, id: string): Profile | null {
           ? aboutRows(record).filter((row) => row.label !== "Role" && row.label !== "Email")
           : []),
       ];
-  const apps = tilesFor(view).flatMap((tile): ProfileApp[] => {
-    const told = view.apps.find((app) => app.id === tile.app.id);
-    const theirs = told && ownersOf(told).find((item) => item.id === id);
-    if (!theirs) return [];
-    return [
-      {
-        id: tile.app.id,
-        name: tile.app.name,
-        href: tile.href === undefined ? getAppUrl(tile.app) : tile.href,
-        note: tile.unavailable ?? tile.standing ?? (tile.isPrivate ? "Private" : "Public"),
-        made: Boolean(theirs.made),
-      },
-    ];
-  });
+  // What of theirs this viewer was told about: only what the viewer can open or works on.
+  const owned = (tiles: readonly VisibleApp[]) =>
+    tiles
+      .flatMap((tile): ProfileApp[] => {
+        const told = view.apps.find((app) => app.id === tile.app.id);
+        const theirs = told && ownersOf(told).find((item) => item.id === id);
+        if (!theirs) return [];
+        return [
+          {
+            id: tile.app.id,
+            name: tile.app.name,
+            href: tile.href === undefined ? getAppUrl(tile.app) : tile.href,
+            note: tile.unavailable ?? tile.standing ?? (tile.isPrivate ? "Private" : "Public"),
+            made: Boolean(theirs.made),
+          },
+        ];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
   return {
     id,
     name: known.name || "Member",
@@ -115,7 +123,8 @@ export function profileFor(view: View, id: string): Profile | null {
     ...(record && record.status !== "active" ? { status: record.status } : {}),
     rows,
     hasPrivate,
-    apps: apps.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })),
+    apps: owned(tilesFor(view)),
+    skills: owned(skillTiles(view.apps)),
     positions: positions.map(({ semester, position, office }) => ({ semester, position, office })),
     projects: projectsOf(view.firm, id).map(({ id: project, client, semester, role }) => ({
       id: project,

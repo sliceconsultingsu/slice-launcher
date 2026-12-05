@@ -83,6 +83,18 @@ describe("a skill's page", () => {
       expect(html).not.toContain(hidden);
   });
 
+  it("shows who owns it beside its name, each a link to that person's profile", () => {
+    const html = show(loaded(), {
+      owners: [{ id: "ana", name: "Ana Example", title: "Project manager", made: true }],
+    });
+    expect(html).toContain('aria-label="Owners of Slice slides"');
+    expect(html).toContain('<a class="owner-link" href="/people/ana">');
+    expect(html).toContain("<strong>Ana Example</strong>");
+    expect(html).toContain("Owner, started this skill");
+    // Someone who was not told who owns it is shown no owners at all.
+    expect(show(loaded())).not.toContain("owner-chips");
+  });
+
   it("says so once it is added, and offers to remove it", () => {
     const html = show(loaded({ added: true }));
     expect(html).toContain("Added to your AI");

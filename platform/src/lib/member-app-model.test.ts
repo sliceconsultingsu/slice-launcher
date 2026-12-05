@@ -432,6 +432,13 @@ describe("skill tiles", () => {
     expect(skillTiles([told("notes"), builtIn])).toEqual([]);
   });
 
+  it("carry the skill's owners, as an app's tile does, and none the viewer was not told", () => {
+    expect(skillTiles([skill("slides")])[0].owners).toEqual([
+      { id: "ana", name: "Ana", title: "" },
+    ]);
+    expect(skillTiles([skill("slides", { owners: [] })])[0].owners).toEqual([]);
+  });
+
   it("are on the tabs an app would be on: yours, the firm's when Public, or shared with you", () => {
     const sections = (view: AppView) => skillTiles([view])[0].sections;
     expect(sections(skill("a", owned, { manage: { ...manage } }))).toEqual(["yours"]);

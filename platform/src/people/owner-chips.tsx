@@ -9,12 +9,22 @@ import { inCardOrder, ownerLine, profileUrl } from "./owners";
 export const MOST_ICONS = 3;
 
 /**
- * The owners of one app as icons, for its card. Hovering an icon or moving keyboard focus to it
+ * The owners of one app or skill as icons, for its card and for a skill's page. Hovering an icon or moving keyboard focus to it
  * shows who the person is and whether they started the app; the styles do that, and the page's
  * script puts the note away on Escape. The whole of it is one link to the person's profile, so a
  * tap goes straight there. Renders nothing for an app with no named owner.
  */
-export function OwnerChips({ owners, app }: { owners: readonly AppOwner[]; app: string }) {
+export function OwnerChips({
+  owners,
+  app,
+  kind = "app",
+}: {
+  owners: readonly AppOwner[];
+  /** The name of what they own, for the list's label. */
+  app: string;
+  /** Whether that is an app or a skill, for what each owner's note says. */
+  kind?: "app" | "skill";
+}) {
   if (owners.length === 0) return null;
   const ordered = inCardOrder(owners);
   const shown = ordered.slice(0, MOST_ICONS);
@@ -34,7 +44,7 @@ export function OwnerChips({ owners, app }: { owners: readonly AppOwner[]; app: 
                   <span className="sr-only">. </span>
                 </>
               )}
-              <span>{ownerLine(owner)}</span>
+              <span>{ownerLine(owner, kind)}</span>
               <span className="sr-only">. </span>
               <span className="owner-note-action">View profile</span>
             </span>

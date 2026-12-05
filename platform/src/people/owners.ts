@@ -25,5 +25,9 @@ export function inCardOrder(owners: readonly AppOwner[]): AppOwner[] {
   );
 }
 
-/** What an owner's icon says about them when it is hovered or focused, under their name. */
-export const ownerLine = (owner: AppOwner) => (owner.made ? "Owner, started this app" : "Owner");
+/**
+ * What an owner's icon says about them when it is hovered or focused, under their name. `kind`
+ * is what they own: an app, or a skill (docs/skills.md).
+ */
+export const ownerLine = (owner: AppOwner, kind: "app" | "skill" = "app") =>
+  owner.made ? `Owner, started this ${kind}` : "Owner";

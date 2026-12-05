@@ -16,8 +16,10 @@ import { AppCardMenu, type AppCardMenuItem } from "../lib/app-card-menu";
 import type { AppPopupKind } from "../lib/app-grid-view";
 import { useAppPopup } from "../lib/app-popup-state";
 import { BrandMark } from "../lib/brand-mark";
-import type { View } from "../membership/contracts";
+import type { AppOwner, View } from "../membership/contracts";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
+import { OwnerChips } from "../people/owner-chips";
+import { ownersOf } from "../people/owners";
 import { SignInCard } from "../membership/sign-in-card";
 import type { SkillPage } from "./contracts";
 import {
@@ -412,6 +414,7 @@ export function SkillContent({
   adding = null,
   writing = null,
   popup = null,
+  owners = [],
   actions,
 }: {
   skillId: string;
@@ -435,6 +438,8 @@ export function SkillContent({
   /** A new text file being written by hand; null when none is. */
   writing?: Writing | null;
   popup?: ReactNode;
+  /** The skill's owners, as far as this person was told who they are; shown beside its name. */
+  owners?: readonly AppOwner[];
   actions: Actions;
 }) {
   if (load.kind === "loading")
@@ -507,6 +512,7 @@ export function SkillContent({
         <div className="build-bar-title">
           <h1>{page.name}</h1>
           <span className={`status-badge ${standingBadge(page)}`}>{standing(page)}</span>
+          <OwnerChips owners={owners} app={page.name} kind="skill" />
         </div>
         <div className="build-app-actions">
           {runs && page.version > 0 && (
@@ -1158,6 +1164,7 @@ export function SkillView({ skillId }: { skillId: string }) {
       error={error}
       newer={newer}
       connected={connected}
+      owners={ownersOf(view?.apps.find((app) => app.id === skillId) ?? {})}
       popup={popup.element}
       actions={actions}
     />
