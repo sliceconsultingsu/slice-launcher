@@ -7,6 +7,12 @@ import { organizationRole } from "./access-summary";
 import { profileUrl } from "../people/owners";
 import { assignedRole } from "./semester";
 export type Save = (command: Command) => Promise<void>;
+/**
+ * Sends several changes one after another, each on top of the last. Answers with the membership's
+ * revision once every one is saved, or null when one was refused. `said` replaces the page's
+ * usual "Changes saved."; "" leaves the saying to whoever asked.
+ */
+export type SaveAll = (commands: Command[], said?: string) => Promise<number | null>;
 function data(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
   return new FormData(event.currentTarget);

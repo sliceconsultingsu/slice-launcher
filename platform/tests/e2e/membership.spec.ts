@@ -214,47 +214,112 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     const { semester } = (await (await ownerContext.request.get("/api/membership")).json()).firm;
     await tabs(owner).filter({ hasText: "Positions and projects" }).click();
     await expect(owner).toHaveURL(/\/organization#positions-and-projects$/);
-    await expect(owner.getByText(`Nobody has a position for ${semester} yet.`)).toBeVisible();
-    const assign = owner.locator("form", { hasText: "Assign a position" });
-    await assign.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "Synthetic Member (member@example.test)",
-    });
-    await assign.getByRole("combobox", { name: /^Position/ }).selectOption("council");
-    await assign.getByLabel("Office").fill("Recruitment Chair");
-    await assign.getByRole("button", { name: "Assign position" }).click();
-    await expect(owner.getByRole("status")).toHaveText("Changes saved.");
+    // Someone who assigns them gets a board: the firm's people beside every position and team.
+    const people = owner.getByRole("complementary", { name: "People" });
+    const lane = (name: string) => owner.getByRole("region", { name, exact: true });
+    const said = owner.locator(".board-said");
+    await expect(people.getByRole("heading", { name: "Not placed yet (2)" })).toBeVisible();
+    await expect(lane("Executive Council")).toContainText("Nobody yet.");
+    // Dropped on the council, a person is not saved until the pop-up has asked for the office.
+    await people
+      .getByRole("listitem")
+      .filter({ hasText: "Synthetic Member" })
+      .dragTo(lane("Executive Council"));
+    const popup = owner.getByRole("dialog", { name: "Place Synthetic Member" });
+    await expect(popup.getByRole("combobox", { name: "Where" })).toHaveValue("position:council");
+    await popup.getByLabel("Office").fill("Recruitment Chair");
+    await accessible(owner);
+    await owner.screenshot({ path: test.info().outputPath("account-roster-place-desktop.png") });
+    await popup.getByRole("button", { name: "Place", exact: true }).click();
+    await expect(said).toContainText(
+      "Synthetic Member added to Executive Council as Recruitment Chair.",
+    );
     await expect(owner.getByRole("list", { name: "Executive Council" })).toContainText(
       "Synthetic Member",
     );
+    await expect(people.getByRole("heading", { name: "Placed (1)" })).toBeVisible();
+    // The last change can be undone, and made again without dragging: the pop-up does the same.
+    await said.getByRole("button", { name: "Undo" }).click();
+    await expect(said).toContainText("Change undone.");
+    await expect(lane("Executive Council")).toContainText("Nobody yet.");
+    await people.getByRole("button", { name: "Place Synthetic Member" }).click();
+    await popup
+      .getByRole("combobox", { name: "Where" })
+      .selectOption({ label: "Executive Council" });
+    await popup.getByLabel("Office").fill("Recruitment Chair");
+    await popup.getByRole("button", { name: "Place", exact: true }).click();
+    await expect(owner.getByRole("list", { name: "Executive Council" })).toContainText(
+      "Recruitment Chair",
+    );
+    // A drop on any other position saves at once. While a person is carried, the card under the
+    // pointer says it will take them.
+    await people.getByRole("listitem").filter({ hasText: "Synthetic Member" }).hover();
+    await owner.mouse.down();
+    await lane("Consultant").hover();
+    await lane("Consultant").hover();
+    await expect(lane("Consultant")).toHaveAttribute("data-over", "");
+    await owner.screenshot({ path: test.info().outputPath("account-roster-drag-desktop.png") });
+    await owner.mouse.up();
+    await expect(said).toContainText("Synthetic Member added to Consultant.");
+    await owner.screenshot({ path: test.info().outputPath("account-roster-undo-desktop.png") });
+    await lane("Consultant").getByRole("listitem").dragTo(lane("Project Manager"));
+    await expect(said).toContainText("Synthetic Member moved from Consultant to Project Manager.");
+    await expect(lane("Consultant")).toContainText("Nobody yet.");
+    await owner
+      .getByRole("button", { name: "Remove Synthetic Member from Project Manager" })
+      .click();
+    await expect(said).toContainText("Synthetic Member removed from Project Manager.");
     await owner.getByLabel("Client", { exact: true }).fill("Northwind Bakery");
     await owner.getByRole("button", { name: "Add project" }).click();
     await expect(owner.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
-    const team = owner.getByRole("form", { name: "Add to Northwind Bakery" });
-    // The first person added to a team is offered as its manager, the next as a consultant.
-    await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("pm");
-    await team.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "Synthetic Member (member@example.test)",
-    });
-    await team.getByRole("button", { name: "Add to team" }).click();
-    await expect(
-      owner.getByRole("button", { name: "Remove Synthetic Member from Northwind Bakery" }),
-    ).toBeVisible();
-    await expect(team.getByRole("combobox", { name: /^On the team as/ })).toHaveValue("consultant");
-    await team.getByRole("combobox", { name: /^Person/ }).selectOption({
-      label: "Member (owner@example.test)",
-    });
-    await team.getByRole("button", { name: "Add to team" }).click();
-    await expect(
-      owner.getByRole("button", { name: "Remove owner@example.test from Northwind Bakery" }),
-    ).toBeVisible();
     await owner.getByLabel("Client", { exact: true }).fill("Tailspin Toys");
     await owner.getByRole("button", { name: "Add project" }).click();
     await expect(owner.getByRole("heading", { name: "Tailspin Toys" })).toBeVisible();
+    // The first person on a team is its manager, the next a consultant.
+    await people
+      .getByRole("listitem")
+      .filter({ hasText: "Synthetic Member" })
+      .dragTo(lane("Tailspin Toys"));
+    await expect(said).toContainText("Synthetic Member added to Tailspin Toys as project manager.");
+    // From one team to another a person moves, with what they were on the first.
+    // A row is picked up by its grip or its name: its controls are for pressing.
+    await lane("Tailspin Toys").locator(".board-grip").dragTo(lane("Northwind Bakery"));
+    await expect(said).toContainText(
+      "Synthetic Member moved from Tailspin Toys to Northwind Bakery as project manager.",
+    );
+    await expect(lane("Tailspin Toys")).toContainText("No team yet.");
+    await expect(
+      owner.getByRole("button", { name: "Remove Synthetic Member from Northwind Bakery" }),
+    ).toBeVisible();
+    await people.getByRole("button", { name: "Place owner@example.test" }).click();
+    const second = owner.getByRole("dialog", { name: "Place owner@example.test" });
+    await second
+      .getByRole("combobox", { name: "Where" })
+      .selectOption({ label: "Northwind Bakery" });
+    await expect(second.getByRole("combobox", { name: "On the team as" })).toHaveValue(
+      "consultant",
+    );
+    await second.getByRole("button", { name: "Place", exact: true }).click();
+    await expect(
+      owner.getByRole("button", { name: "Remove owner@example.test from Northwind Bakery" }),
+    ).toBeVisible();
+    // What a person is on a team is changed on their row.
+    await owner
+      .getByRole("combobox", { name: "owner@example.test on Northwind Bakery as" })
+      .selectOption("junior-pm");
+    await expect(said).toContainText(
+      "owner@example.test is now junior project manager on Northwind Bakery.",
+    );
+    await owner.getByRole("button", { name: "Undo" }).click();
+    await expect(
+      owner.getByRole("combobox", { name: "owner@example.test on Northwind Bakery as" }),
+    ).toHaveValue("consultant");
     await accessible(owner);
-    await owner.screenshot({
-      path: test.info().outputPath("account-roster-admin-desktop.png"),
-      fullPage: true,
-    });
+    await said.getByRole("button", { name: "Dismiss this message" }).click();
+    await expect(said).toHaveCount(0);
+    // A window tall enough for the whole board, so the list of people is drawn where it sits.
+    await owner.setViewportSize({ width: 1280, height: 1360 });
+    await owner.screenshot({ path: test.info().outputPath("account-roster-admin-desktop.png") });
     await owner.setViewportSize({ width: 390, height: 844 });
     await accessible(owner);
     await owner.screenshot({
@@ -268,9 +333,11 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       "Recruitment Chair",
     );
     await expect(member.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
-    await expect(member.getByText("Synthetic Member (you)")).toBeVisible();
-    await expect(member.getByRole("button", { name: "Assign position" })).toHaveCount(0);
-    await expect(member.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+    await expect(member.getByRole("list", { name: "Northwind Bakery" })).toContainText(
+      "Synthetic Member (you)",
+    );
+    await expect(member.getByRole("complementary", { name: "People" })).toHaveCount(0);
+    await expect(member.getByRole("button", { name: /^(Remove|Move|Place)/ })).toHaveCount(0);
     await accessible(member);
     await member.screenshot({
       path: test.info().outputPath("account-roster-member-desktop.png"),
