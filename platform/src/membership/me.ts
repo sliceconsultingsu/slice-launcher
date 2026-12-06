@@ -1,15 +1,29 @@
 // Who is signed in, for the parts of the side bar that need it: the person's name and picture,
-// and the permissions that decide which pages they are linked to. Asked for once per page, so
+// the permissions that decide which pages they are linked to, and the apps its tabs count. Asked for once per page, so
 // the parts that need it share one request; a page that already reads the membership view tells
 // the side bar what it learned, so a change shows there at once. It only chooses what to draw;
 // the server decides what each page is told.
 import { useEffect, useState } from "react";
+import type { AppView } from "./contracts";
 
-export type Me = { name: string; photo?: string; permissions: string[] };
+export type Me = {
+  name: string;
+  photo?: string;
+  permissions: string[];
+  /** The apps and skills the person was told about, which the side bar's tabs count. */
+  apps: AppView[];
+  /** The host member apps live under, or null while they are switched off. */
+  appHost: string | null;
+};
 
 /** What the membership API said about the person, or null when it said nothing usable. */
 export function readMe(data: unknown): Me | null {
-  const told = data as { me?: { name?: unknown; photo?: unknown }; permissions?: unknown } | null;
+  const told = data as {
+    me?: { name?: unknown; photo?: unknown };
+    permissions?: unknown;
+    apps?: unknown;
+    appHost?: unknown;
+  } | null;
   if (!told?.me || typeof told.me !== "object") return null;
   return {
     name: typeof told.me.name === "string" ? told.me.name : "",
@@ -17,6 +31,8 @@ export function readMe(data: unknown): Me | null {
     permissions: Array.isArray(told.permissions)
       ? told.permissions.filter((item): item is string => typeof item === "string")
       : [],
+    apps: Array.isArray(told.apps) ? (told.apps as AppView[]) : [],
+    appHost: typeof told.appHost === "string" ? told.appHost : null,
   };
 }
 

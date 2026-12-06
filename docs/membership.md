@@ -18,12 +18,12 @@ Slice's own Google sign-in proves who signed in: any Google account with a verif
 
 ## A member's account
 
-The account page (`/account`) is one page about the person, with no tabs: the **Overview**, then **Your profile** under it (`/account#profile`). It is reached from the person's name at the foot of the side bar, and **Sign out** is at its top.
+The account page (`/account`) is about the person only, and has two screens, each a tab: **Overview**, where it opens, and **Profile** (`/account#profile`), where a person changes their details and picture. For one day, December 5, 2026, the two were one long page; the maintainer asked for them apart again the same day. It is reached from the person's name at the foot of the side bar, and **Sign out** is at its top.
 
 Until December 5, 2026 the account page also held the firm's screens as tabs. They moved ([where things are](#where-the-firms-screens-are)), and an address from before the move, such as `/account#members`, leads to the screen's new place.
 
 - **Overview** is what Slice already knows about the person: how many apps they can open, own and were given, when they joined, what they said about themselves, the apps they own, and their own last 20 actions (what and when, taken from the activity record; signing in is left out). It also shows the position Slice assigned them for the semester it is now, and the team of each project they are on. It also shows their own use of apps over the last 30 days: how many they used, for how long, and each one with how often and how long (see [App use](#app-use)).
-- **Your profile** is where a person says who they are: name, **Role** (their role at the firm, once called job title), phone, the semester they joined the firm, university, school, major, year, graduation semester and up to 20 skills. Email comes from sign-in and cannot be typed. Once Slice has assigned them a position for the semester it is now, that position is their role and the field cannot be typed in; what they wrote before is kept and comes back in a semester with no position. **Your history at Slice** lists every position and every project team they have had, by semester.
+- **Profile** is where a person says who they are: name, **Role** (their role at the firm, once called job title), phone, the semester they joined the firm, university, school, major, year, graduation semester and up to 20 skills. Email comes from sign-in and cannot be typed. Once Slice has assigned them a position for the semester it is now, that position is their role and the field cannot be typed in; what they wrote before is kept and comes back in a semester with no position. **Your history at Slice** lists every position and every project team they have had, by semester.
 
 ### Where the firm's screens are
 

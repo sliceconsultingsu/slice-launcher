@@ -325,6 +325,50 @@ test("a Slice admin opens an app to everyone, then to named people, and hands it
     await expect(owner.page.getByRole("region", { name: "Your apps" })).toBeVisible();
     await expect(directory(owner.page, "Your apps")).toHaveCount(0);
 
+    // The side bar is the same on every page. On Organization the launcher's tabs are still
+    // listed under Applications, with the same numbers, and each leads to the launcher with that
+    // tab open; the firm's pages are under Slice Consulting on both.
+    const bar = (page: Page) => page.getByRole("navigation", { name: "Slice OS" });
+    const names = async (page: Page) =>
+      (await bar(page).locator(":is(a, button, .site-nav-label):visible").allInnerTexts()).map(
+        (text) => text.replace(/\s+/g, " ").trim(),
+      );
+    await tabs(owner.page).filter({ hasText: "All apps" }).click();
+    await expect(bar(owner.page).getByRole("link", { name: "Organization" })).toBeVisible();
+    const onLauncher = await names(owner.page);
+    expect(onLauncher.slice(0, 2)).toEqual([
+      "Applications",
+      expect.stringMatching(/^All apps \d+$/),
+    ]);
+    expect(onLauncher).toContain("Slice Consulting");
+    await bar(owner.page).getByRole("link", { name: "Organization" }).click();
+    await expect(owner.page).toHaveURL(/\/organization$/);
+    const links = bar(owner.page)
+      .getByRole("navigation", { name: "Which apps to show" })
+      .getByRole("link");
+    await expect(links.first()).toHaveText(/All apps\s*\d+/);
+    expect(await names(owner.page)).toEqual(onLauncher);
+    await accessible(owner.page);
+    await owner.page.screenshot({
+      path: test.info().outputPath("side-bar-organization-desktop.png"),
+    });
+    await links.filter({ hasText: "Slice apps" }).click();
+    await expect(owner.page).toHaveURL(/\/#firmwide$/);
+    await expect(tabs(owner.page).filter({ hasText: "Slice apps" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(directory(owner.page, "Slice apps")).toBeVisible();
+    // The address keeps the open tab, so a reload stays on it.
+    await tabs(owner.page).filter({ hasText: "Your apps" }).click();
+    await expect(owner.page).toHaveURL(/\/#yours$/);
+    await owner.page.reload();
+    await expect(tabs(owner.page).filter({ hasText: "Your apps" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await owner.page.screenshot({ path: test.info().outputPath("side-bar-launcher-desktop.png") });
+
     await morgan.page.goto("/about/example");
     await expect(morgan.page.getByRole("heading", { name: "Manage this app" })).toBeVisible();
     await accessible(morgan.page);

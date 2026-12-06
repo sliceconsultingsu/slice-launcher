@@ -88,7 +88,15 @@ test("consultants can find, copy and read honest AI setup guidance on desktop an
   await expect(page.getByRole("status").first()).toContainText("copy it manually");
   await expect(message).toHaveValue(agentMessage);
   await expect(message).toHaveAttribute("readonly", "");
-  await page.getByRole("link", { name: "Applications", exact: true }).click();
+  // The side bar is the same as on the launcher: its tabs lead back there.
+  const bar = page.getByRole("navigation", { name: "Which apps to show" });
+  await expect(bar.getByRole("link")).toHaveText([
+    /All apps/,
+    /Your apps/,
+    /Slice apps/,
+    /Shared with you/,
+  ]);
+  await bar.getByRole("link", { name: /All apps/ }).click();
   // This visitor is not signed in, so home shows the front page instead of the launcher.
   await expect(page.getByRole("heading", { name: "Slice Consulting", level: 1 })).toBeVisible();
 });

@@ -1,6 +1,7 @@
 // Where the screens about the firm and about running Slice OS live. They were tabs of a person's
-// account until December 2026; now the account page is about the person only, Organization holds
-// the firm's people, positions and teams, and Platform holds access levels and the activity log.
+// account until December 2026; now the account page is about the person only (an overview and
+// their profile, each a screen of its own), Organization holds the firm's people, positions and
+// teams, and Platform holds access levels and the activity log.
 // Nothing here decides who may see what: the server does, and these rules only choose what to
 // draw from the permissions it reports. Kept apart from React so each rule can be tested.
 import { CONNECTIONS_HREF } from "../ai-connections/status";
@@ -76,6 +77,18 @@ export function placesFor(permissions: readonly string[]): Exclude<Area, "accoun
     (area) => sectionsFor(area, permissions).length > 0,
   );
 }
+
+/** A screen of a person's own account. */
+export type AccountScreen = "overview" | "profile";
+
+export const ACCOUNT_SCREENS: Record<AccountScreen, { label: string; hash: string }> = {
+  overview: { label: "Overview", hash: "" },
+  profile: { label: "Profile", hash: "#profile" },
+};
+
+/** The account screen an address names: the profile when it asks for it, the overview otherwise. */
+export const accountScreenForHash = (hash: string): AccountScreen =>
+  hash === ACCOUNT_SCREENS.profile.hash ? "profile" : "overview";
 
 /**
  * Where an address of the old account page leads now, or null when it is still on the account

@@ -31,8 +31,8 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByRole("heading", { name: "Create your member profile" })).toBeVisible();
     await accessible(member);
     await member.getByRole("button", { name: "Continue", exact: true }).click();
-    // The account is one page about the person: the overview, which says what is missing, and
-    // their profile under it. The firm's screens are on Organization and Platform, reached from
+    // The account is about the person: an overview, which says what is missing, and their
+    // profile, each a screen of its own. The firm's screens are on Organization and Platform, reached from
     // the side bar by whoever is shown them, which someone not yet approved is not.
     const tabs = (page: Page) =>
       page
@@ -42,7 +42,12 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       page.getByRole("navigation", { name: "Slice OS" }).getByRole("link", { name, exact: true });
     await expect(tabs(member)).toHaveCount(0);
     await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
-    await expect(member.locator("#profile-title")).toHaveText("Your profile");
+    const mine = (page: Page) =>
+      page.getByRole("navigation", { name: "Account sections" }).getByRole("button");
+    await expect(mine(member)).toHaveText(["Overview", "Profile"]);
+    await expect(mine(member).first()).toHaveAttribute("aria-current", "page");
+    // The overview is a screen of its own: the profile's form is not under it.
+    await expect(member.getByRole("button", { name: "Save profile" })).toHaveCount(0);
     await expect(place(member, "Organization")).toHaveCount(0);
     await expect(place(member, "Platform")).toHaveCount(0);
     // Their own use of apps is there too, with nothing counted yet.
@@ -51,6 +56,8 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByText("Only you can see this.")).toBeVisible();
     await member.getByRole("link", { name: "Add your details" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
+    await expect(mine(member).last()).toHaveAttribute("aria-current", "page");
+    await expect(member.getByRole("heading", { name: "Your app use" })).toHaveCount(0);
     await expect(member.getByText("Pending approval", { exact: true })).toBeVisible();
     await expect(member.getByRole("button", { name: "Members", exact: true })).toHaveCount(0);
     expect((await memberContext.request.get("/api/membership?view=history")).status()).toBe(403);
@@ -93,7 +100,9 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       path: test.info().outputPath("account-profile-desktop.png"),
       fullPage: true,
     });
-    // The overview, above it, repeats it back, with what the person did.
+    // The overview repeats it back, with what the person did.
+    await mine(member).filter({ hasText: "Overview" }).click();
+    await expect(member).toHaveURL(/\/account$/);
     await expect(member.getByText("+1 (315) 555-0100")).toBeVisible();
     await expect(member.getByText("Excel, SQL", { exact: true })).toBeVisible();
     await expect(member.getByText("Updated your profile")).toBeVisible();
@@ -116,6 +125,8 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       fullPage: true,
     });
     await member.setViewportSize({ width: 1280, height: 720 });
+    await mine(member).filter({ hasText: "Profile" }).click();
+    await expect(member).toHaveURL(/\/account#profile$/);
     await expect(member.getByLabel("Email", { exact: true })).toHaveAttribute("readonly", "");
     await accessible(member);
 
@@ -133,6 +144,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     expect(
       asAdmin.members.find((m: { email: string }) => m.email === "member@example.test").details,
     ).toMatchObject({ phone: "+1 (315) 555-0100", skills: ["Excel", "SQL"] });
+    await mine(owner).filter({ hasText: "Profile" }).click();
     await expect(owner.getByLabel("Your organization role")).toHaveText("Slice admin");
     await accessible(owner);
     await owner.screenshot({ path: test.info().outputPath("owner-desktop.png"), fullPage: true });
@@ -366,6 +378,7 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(place(member, "Organization")).toHaveCount(0);
     await member.goto("/account");
     await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    await mine(member).filter({ hasText: "Profile" }).click();
     await expect(member.getByRole("button", { name: "Save profile" })).toBeDisabled();
     await member.goto("/organization");
     await expect(
@@ -385,7 +398,10 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
         })
       ).status(),
     ).toBe(403);
-    await member.getByRole("link", { name: "Applications", exact: true }).click();
+    await member
+      .getByRole("navigation", { name: "Which apps to show" })
+      .getByRole("link", { name: /All apps/ })
+      .click();
     await expect(member.getByRole("heading", { name: "Applications", exact: true })).toBeVisible();
     await accessible(member);
     await member.getByRole("link", { name: /Synthetic Member/ }).click();
