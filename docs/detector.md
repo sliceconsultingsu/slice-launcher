@@ -10,7 +10,7 @@ The detector is the classifier from [Proofmark](https://github.com/ichen27/proof
 
 All three, every time:
 
-1. **The app is on the list.** The setting `DETECTOR_APPS` in [`platform/wrangler.jsonc`](../platform/wrangler.jsonc) names the apps, by ID. An app that is not listed is refused, and so is every app while the list is empty. Changing the list is a change to this repository, reviewed and released like any other.
+1. **The app is on the list.** The setting `DETECTOR_APPS` in [`platform/wrangler.jsonc`](../platform/wrangler.jsonc) names the apps, by ID. An app that is not listed is refused, and so is every app while the list is empty. Changing the list is a change to this repository, reviewed and released like any other. The list goes by ID alone, and an ID belongs to whoever makes an app with it first, so **list only an app that already exists and is run by the people who should have this**. An ID stays taken after its app is deleted, so it cannot pass to someone else later.
 2. **The person whose request the code is answering may open the app** and is an active member. Slice OS names the app and the member itself; the app's code cannot.
 3. **Slice OS is connected to the detector**, through the `DETECTOR` binding in the same file.
 
@@ -115,7 +115,7 @@ Done by the maintainer, in this order:
 1. Deploy `slice-detector`, as its own page describes. Done on December 7, 2026. **Slice OS cannot be released with the `DETECTOR` binding until that Worker exists on the account.**
 2. Release Slice OS with this code.
 3. Deploy the outbound Worker: `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. Until then an app's call to `/detector` is refused like any other.
-4. List the app in `DETECTOR_APPS`. `ai-text-check` is listed.
+4. List the app in `DETECTOR_APPS`. `ai-text-check` is listed. **That app does not exist yet. Make it, so the ID is taken, before step 2**: released first, any member who made an app with that ID would get the detector.
 
 To switch it off for one app, take it off the list and release. To switch it off for everyone, empty the list.
 
