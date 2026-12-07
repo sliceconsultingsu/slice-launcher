@@ -35,3 +35,23 @@ export function setAsking(
   );
   return headers;
 }
+
+/** What is passed on from the browser's own request when nobody is identified. */
+const OUTSIDE_HEADERS = ["Content-Type", "Accept", "Accept-Language"];
+
+/**
+ * What an app's server code is told at an address under /api/open/ (docs/member-apps.md, "Pages
+ * open to people outside Slice"): that nobody is identified, whoever the visitor is. It is built
+ * from nothing, not by taking headers away, so the people who run an app learn what an outsider
+ * typed into the page and no more: no member, no cookie, and none of what Cloudflare adds about
+ * the visitor, such as their network address.
+ */
+export function setOutside(from: Headers): Headers {
+  const headers = new Headers();
+  for (const name of OUTSIDE_HEADERS) {
+    const value = from.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  headers.set("X-Slice-Outside", "true");
+  return headers;
+}
