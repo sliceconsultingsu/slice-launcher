@@ -10,7 +10,7 @@ import type {
   View,
 } from "../membership/contracts";
 import { MOST_ICONS, OwnedBy, OwnerChips } from "./owner-chips";
-import { inCardOrder, initial, ownersOf, profileUrl } from "./owners";
+import { inCardOrder, initials, ownersOf, profileUrl, tintOf, TINTS } from "./owners";
 import { profileFor } from "./profile";
 import { PhotoPicker } from "./photo-picker";
 import { ProfileContent, type ProfileLoad } from "./profile-view";
@@ -69,15 +69,39 @@ const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStati
 const page = (load: ProfileLoad, id: string) => html(createElement(ProfileContent, { load, id }));
 const loaded = (shown: View, id: string) => page({ kind: "loaded", view: shown }, id);
 
+/** A person's icon when they have no picture: a tinted circle with their initials. */
+const lettered = (style: string, name: string) =>
+  `<span class="${style} tint-${tintOf(name)}" aria-hidden="true">${initials(name)}</span>`;
+
 describe("an app's owners as people", () => {
   it("gives each person one address, whatever is in their ID", () => {
     expect(profileUrl("3f2a-01")).toBe("/people/3f2a-01");
     expect(profileUrl("a b/c")).toBe("/people/a%20b%2Fc");
   });
 
-  it("uses the first letter of a name for the icon, and M for someone with no name yet", () => {
-    expect(initial("ana Example")).toBe("A");
-    expect(initial("  ")).toBe("M");
+  it("uses a person's first and last initials for the icon, and M for someone with no name yet", () => {
+    expect(initials("ana Example")).toBe("AE");
+    expect(initials("Ana María de la Cruz")).toBe("AC");
+    expect(initials("ana")).toBe("A");
+    expect(initials("  ")).toBe("M");
+  });
+
+  it("gives a person the same tint wherever their name is written", () => {
+    expect(tintOf("Ana Example")).toBe(tintOf("  ana example "));
+    for (const name of ["Ana Example", "Riley Chen", "", "李雷"]) {
+      expect(tintOf(name)).toBeGreaterThanOrEqual(0);
+      expect(tintOf(name)).toBeLessThan(TINTS);
+    }
+    // Six tints are of no use if every name lands on one.
+    const names = [
+      "Ana Example",
+      "Riley Chen",
+      "Morgan Lee",
+      "Olive Park",
+      "Noor Aziz",
+      "Dana Kim",
+    ];
+    expect(new Set(names.map(tintOf)).size).toBeGreaterThan(2);
   });
 
   it("treats an answer from before owners were told as people as having none", () => {
@@ -99,13 +123,13 @@ describe("the owners on an app's card", () => {
     expect(chips([])).toBe("");
   });
 
-  it("shows each owner's letter as one link to their profile, with who they are in its note", () => {
+  it("shows each owner's initials as one link to their profile, with who they are in its note", () => {
     const out = chips([max, ana]);
     expect(out).toContain('<ul class="owner-chips" aria-label="Owners of Notes">');
     // Ana started the app, so she is first.
     expect(out.indexOf('href="/people/ana"')).toBeLessThan(out.indexOf('href="/people/max"'));
     expect(out).toContain(
-      '<a class="owner-link" href="/people/ana"><span class="owner-avatar" aria-hidden="true">A</span>',
+      `<a class="owner-link" href="/people/ana">${lettered("owner-avatar", ana.name)}`,
     );
     // The note is the link's name for a screen reader: who, their role, what they are, where it goes.
     expect(out).toContain(
@@ -477,7 +501,7 @@ describe("the profile page", () => {
   it("shows another member's name, role and apps, with one heading and no way to edit", () => {
     const out = loaded(view({ apps: [made("notes", "Team notes", { owners: [ana] })] }), "ana");
     expect(out.match(/<h1>/g)).toHaveLength(1);
-    expect(out).toContain('<span class="profile-avatar" aria-hidden="true">A</span>');
+    expect(out).toContain(lettered("profile-avatar", "Ana Example"));
     expect(out).toContain("<h1>Ana Example</h1><p>Project manager</p>");
     expect(out).toContain('<h2 id="profile-apps">Apps</h2>');
     expect(out).toContain(
@@ -565,8 +589,8 @@ describe("a person's picture", () => {
       '<span class="owner-avatar" aria-hidden="true">' +
         `<img src="${picture}" alt="" width="32" height="32" decoding="async"/></span>`,
     );
-    // Someone with no picture keeps their letter.
-    expect(chips).toContain('<span class="owner-avatar" aria-hidden="true">M</span>');
+    // Someone with no picture keeps their initials.
+    expect(chips).toContain(lettered("owner-avatar", max.name));
     // The picture is decoration: the link is still named by the note beside it.
     expect(chips).toContain("<strong>Ana Example</strong>");
   });
@@ -604,9 +628,7 @@ describe("a person's picture", () => {
     expect(loaded(directory, "ana")).toContain(
       `<span class="profile-avatar" aria-hidden="true"><img src="${picture}"`,
     );
-    expect(loaded(view(), "max")).toContain(
-      '<span class="profile-avatar" aria-hidden="true">M</span>',
-    );
+    expect(loaded(view(), "max")).toContain(lettered("profile-avatar", max.name));
   });
 });
 

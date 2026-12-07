@@ -1,6 +1,6 @@
 # Account page pictures
 
-Captured by `pnpm test:e2e` (`platform/tests/e2e/membership.spec.ts`) on December 5, 2026, with invented people. No real member's details appear.
+Captured by `pnpm test:e2e` (`platform/tests/e2e/membership.spec.ts`) on December 6, 2026, with invented people. No real member's details appear.
 
 The account has two screens, each a tab: Overview and Profile.
 

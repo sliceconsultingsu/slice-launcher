@@ -145,7 +145,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await morgan.page.setViewportSize({ width: 1280, height: 720 });
     await morgan.page.goto("/account#profile");
     const mine = morgan.page.locator(".profile-summary");
-    await expect(mine.locator(".profile-avatar")).toHaveText("M");
+    await expect(mine.locator(".profile-avatar")).toHaveText("ME");
     await expect(mine.getByRole("button", { name: "Remove" })).toHaveCount(0);
     await accessible(morgan.page);
     const chooser = morgan.page.waitForEvent("filechooser");
@@ -221,9 +221,9 @@ test("a member sees who owns an app on its card and opens that person's profile"
     const within = (await card.boundingBox())!;
     const avatar = (await card.locator(".owner-avatar").boundingBox())!;
     expect(Math.round(avatar.width)).toBe(32);
-    // It sits in the card's lower right corner, inside the card's padding.
-    expect(within.x + within.width - (avatar.x + avatar.width)).toBeCloseTo(21, 0);
-    expect(within.y + within.height - (avatar.y + avatar.height)).toBeCloseTo(21, 0);
+    // It sits in the card's lower right corner, inside the card's padding. A card has no outline.
+    expect(within.x + within.width - (avatar.x + avatar.width)).toBeCloseTo(20, 0);
+    expect(within.y + within.height - (avatar.y + avatar.height)).toBeCloseTo(20, 0);
 
     await icon.hover();
     await expect.poll(async () => (await noteBox()).width).toBeGreaterThan(100);
@@ -288,7 +288,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect(portrait).toHaveAttribute("src", stored);
     await expect.poll(() => drawn(portrait)).toBe(256);
     // Olive has no picture, so the link to her own account keeps her letter.
-    await expect(olive.page.locator(".account-nav .account-avatar")).toHaveText("O");
+    await expect(olive.page.locator(".account-nav .account-avatar")).toHaveText("OE");
     await expect(main.getByText("Project manager", { exact: true })).toBeVisible();
     await expect(main.getByRole("link", { name: "Example app" })).toHaveAttribute(
       "href",
@@ -332,7 +332,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect.poll(() => drawn(row.locator(".member-avatar img"))).toBe(256);
     await expect(
       olive.page.getByRole("link", { name: /Olive Example/ }).locator(".member-avatar"),
-    ).toHaveText("O");
+    ).toHaveText("OE");
     await row.click();
     await expect(olive.page).toHaveURL(new RegExp(`/people/${morganId}$`));
 
@@ -374,10 +374,10 @@ test("a member sees who owns an app on its card and opens that person's profile"
     const letter = offline.page
       .locator(".app-card", { hasText: "Example app" })
       .locator(".owner-avatar");
-    await expect(letter).toHaveText("M");
+    await expect(letter).toHaveText("ME");
     await expect(letter.locator("img")).toHaveCount(0);
     await offline.page.goto(`/people/${morganId}`);
-    await expect(offline.page.locator(".profile-avatar")).toHaveText("M");
+    await expect(offline.page.locator(".profile-avatar")).toHaveText("ME");
     await accessible(offline.page);
     await offline.context.close();
 
@@ -385,12 +385,12 @@ test("a member sees who owns an app on its card and opens that person's profile"
     // gone from where it was answered.
     await mine.getByRole("button", { name: "Remove" }).click();
     await expect(mine.getByRole("status")).toHaveText("Your picture is removed.");
-    await expect(mine.locator(".profile-avatar")).toHaveText("M");
+    await expect(mine.locator(".profile-avatar")).toHaveText("ME");
     expect((await morgan.context.request.get(stored)).status()).toBe(404);
     await olive.page.goto("/");
     await expect(
       olive.page.locator(".app-card", { hasText: "Example app" }).locator(".owner-avatar"),
-    ).toHaveText("M");
+    ).toHaveText("ME");
 
     // A picture is answered only to someone signed in.
     const visitor = await browser.newContext();
