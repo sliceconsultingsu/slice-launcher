@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildApp, isShaped } from "./build";
 import { ShapeError } from "./rules";
-import { starter } from "./starter";
+import { LIST_TOOLS, listStarter, starter } from "./starter";
 
 const most = { files: 50, fileBytes: 512 * 1024, bundleBytes: 1024 * 1024 };
 const files = () => starter("Kickoff checklist", "What to do before a project starts.");
@@ -16,7 +16,10 @@ const withFile = (path: string, value: string | null | { base64: string }) => [
     ? []
     : [typeof value === "string" ? { path, text: value } : { path, ...value }]),
 ];
-const said = (sent: Parameters<typeof buildApp>[0], limits = most) => {
+const said = (
+  sent: Parameters<typeof buildApp>[0],
+  limits: Parameters<typeof buildApp>[1] = most,
+) => {
   try {
     buildApp(sent, limits);
     return "built";
@@ -239,11 +242,12 @@ describe("refusing an app that is not in the shape, in words that say what to do
     // Nothing can be sent to the launcher's own part of an app's address at all.
     expect(said(withFile("__slice/kit/1/react.js", "x"))).toContain("is not a usable file path");
     expect(said(withFile("server.ts", "export default {}"))).toContain(
-      "cannot save data on Slice OS yet",
+      "saving data on Slice OS is not switched on yet",
     );
-    expect(said(withFile("worker.js", "export default {}"))).toContain(
-      "cannot save data on Slice OS yet",
-    );
+    for (const path of ["worker.js", "server.js", "Server.ts"])
+      expect(said(withFile(path, "export default {}"), { ...most, server: true })).toContain(
+        "keeps its server code in one file named server.ts",
+      );
     expect(said(withFile("api/data.json", "{}"))).toContain("kept for an app's server code");
   });
 
@@ -297,5 +301,90 @@ describe("refusing an app that is not in the shape, in words that say what to do
     expect(said(files(), { files: 50, fileBytes: 512 * 1024, bundleBytes: 500 })).toMatch(
       /add up to more than/,
     );
+  });
+});
+
+describe("an app that saves data on Slice OS", () => {
+  const on = { ...most, server: true };
+  const list = () => listStarter("Shared list", "A list everyone on the team adds to.");
+  const listWith = (path: string, value: string | null) => [
+    ...list().filter((file) => file.path !== path),
+    ...(value === null ? [] : [{ path, text: value }]),
+  ];
+  const about = (change: Record<string, unknown>) =>
+    JSON.stringify({ shape: 1, name: "Shared list", description: "A list.", ...change });
+
+  it("builds the list starter: its server code is one module, uploaded to run and never served", () => {
+    const app = buildApp(list(), on);
+    expect(app.server).toContain("Built by Slice OS from the app's server.ts");
+    expect(app.server).toContain("export default __app.default;");
+    expect(app.server).not.toMatch(/^import /m);
+    // Nobody is served it, and the member's own words are kept with the rest of the source.
+    expect(app.built.map((file) => file.path)).not.toContain("server.ts");
+    expect(app.built.map((file) => file.path)).toContain("app.css");
+    expect(text(app.source, "server.ts")).toContain('import { serve } from "@slice/server";');
+    expect(app.tools.map((tool) => [tool.name, tool.readOnly, tool.power])).toEqual([
+      ["add_item", false, null],
+      ["list_items", true, null],
+    ]);
+    expect(LIST_TOOLS.map((tool) => tool.name)).toEqual(["list_items", "add_item"]);
+    expect(text(app.built, "screens/home.tsx")).toContain('useData("items")');
+  });
+
+  it("has no server code and no tools when it has no server.ts", () => {
+    expect(buildApp(files(), on)).toMatchObject({ server: null, tools: [] });
+  });
+
+  it("refuses tools nothing answers, and tools that are not described as Slice OS needs", () => {
+    expect(said(listWith("server.ts", null), on)).toContain(
+      'app.json, "tools": tools are answered by the app\'s server code. Add server.ts',
+    );
+    expect(
+      said(
+        listWith(
+          "app.json",
+          about({ tools: [{ name: "Find", description: "x", readOnly: true }] }),
+        ),
+        on,
+      ),
+    ).toContain("a tool's name is up to");
+    expect(
+      said(
+        listWith(
+          "app.json",
+          about({
+            tools: [{ name: "find", description: "Finds.", readOnly: true, power: "lead" }],
+          }),
+        ),
+        on,
+      ),
+    ).toContain('"lead" is not one of this app\'s powers');
+    expect(
+      buildApp(
+        listWith(
+          "app.json",
+          about({
+            powers: [{ id: "lead", label: "Leads the team" }],
+            tools: [{ name: "find", description: "Finds.", readOnly: true, power: "lead" }],
+          }),
+        ),
+        on,
+      ).tools,
+    ).toMatchObject([{ name: "find", power: "lead" }]);
+  });
+
+  it("passes on a mistake in server.ts, and keeps it out of what a screen can import", () => {
+    expect(
+      said(listWith("server.ts", 'import x from "left-pad";\nexport default x;'), on),
+    ).toContain('server.ts, line 1: "left-pad" cannot be imported');
+    expect(
+      said(
+        listWith(
+          "screens/home.tsx",
+          'import kept from "../server.ts";\nexport default function Home() { return <p>{String(kept)}</p>; }',
+        ),
+        on,
+      ),
+    ).toContain('the app has no file "server.ts"');
   });
 });

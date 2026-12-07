@@ -6,7 +6,7 @@
 // follow.
 import { buildApp } from "../../src/app-shape/build";
 import { KIT, KIT_FILES, KIT_FONTS } from "../../src/app-shape/rules";
-import { starter } from "../../src/app-shape/starter";
+import { listStarter, starter } from "../../src/app-shape/starter";
 import { appPolicy } from "../../src/member-apps/front-door";
 import { limits } from "../../src/member-apps/publish";
 
@@ -33,6 +33,17 @@ const app = buildApp(
   ],
   limits(false),
 );
+// The starter that keeps a shared list on Slice OS, with its server code built as it is uploaded.
+const list = buildApp(listStarter("Team list", "What the team still has to do."), {
+  ...limits(false),
+  server: true,
+});
+const sent = (files: typeof app.built) =>
+  files.map((file) => ({
+    path: file.path,
+    type: file.type,
+    base64: Buffer.from(file.body).toString("base64"),
+  }));
 process.stdout.write(
   JSON.stringify({
     kit: KIT,
@@ -42,10 +53,7 @@ process.stdout.write(
     // The rules on the one answer that may be framed: the app's page, under Slice OS's bar.
     framedPolicy: appPolicy("https://slice-e2e-only.test"),
     screens: app.screens,
-    files: app.built.map((file) => ({
-      path: file.path,
-      type: file.type,
-      base64: Buffer.from(file.body).toString("base64"),
-    })),
+    files: sent(app.built),
+    list: { screens: list.screens, files: sent(list.built), server: list.server },
   }),
 );

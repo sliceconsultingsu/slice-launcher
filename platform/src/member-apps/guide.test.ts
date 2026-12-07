@@ -1,4 +1,5 @@
 import { buildApp } from "../app-shape/build";
+import { MOST as ROWS } from "../app-shape/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { database } from "../../tests/database";
 import { MAX_TOOLS } from "./app-tools";
@@ -73,18 +74,34 @@ describe("the builder's guide", () => {
       expect(screens.guide).toContain(fact);
   });
 
-  it("says there is no saved data while server code is off, and explains worker.js when it is on", () => {
+  it("says there is no saved data while server code is off, and explains how to save it when it is on", () => {
     expect(screens.guide).toContain("cannot save");
     expect(screens.guide).not.toContain("env.DB");
-    expect(screens.starter.map((file) => file.path)).not.toContain("worker.js");
-    for (const fact of ["worker.js", "env.DB", "X-Slice-Member-Id", "CREATE TABLE IF NOT EXISTS"])
+    expect(screens.guide).not.toContain("## Saving data in the shape");
+    expect(screens).not.toHaveProperty("shapeListStarter");
+    // A new app saves data in the shape; worker.js is explained for the apps that have one.
+    for (const fact of [
+      "## Saving data in the shape",
+      'import { serve } from "@slice/server";',
+      `up to ${ROWS.lists}, each in lower-case`,
+      `up to ${ROWS.entries.toLocaleString("en-US")} entries`,
+      'useData("tasks")',
+      "Never decide in a screen who may do what",
+      "worker.js",
+      "env.DB",
+      "X-Slice-Member-Id",
+      "CREATE TABLE IF NOT EXISTS",
+    ])
       expect(withServer.guide).toContain(fact);
-    expect(withServer.starter.map((file) => file.path)).toContain("worker.js");
+    // The older starter is screens only now, with or without server code.
+    expect(withServer.starter).toEqual(screens.starter);
+    expect(withServer.starter.map((file) => file.path)).not.toContain("worker.js");
   });
 
   it("explains tools, and that they reach people at once, only once server code can answer them", () => {
     expect(screens.guide).not.toContain("/__slice/tools/");
-    expect(screens).not.toHaveProperty("starterTools");
+    expect(withServer).not.toHaveProperty("starterTools");
+    expect(withServer.guide).toContain('List them in app.json under "tools"');
     for (const fact of [
       "/__slice/tools/<name>",
       `up to ${MAX_TOOLS}`,
@@ -117,9 +134,11 @@ describe("the app shape, as an AI is told it", () => {
         told.guide.indexOf("## An app from before the shape"),
       );
     }
-    // While an app in the shape cannot save data, an AI is sent the older way for one that must.
-    expect(withServer.guide).toContain("build it the older way, below");
-    expect(screens.guide).not.toContain("build it the older way");
+    // Saving data is part of the shape, so nothing sends a new app to the older way.
+    expect(withServer.guide.indexOf("## Saving data in the shape")).toBeLessThan(
+      withServer.guide.indexOf("## An app from before the shape"),
+    );
+    for (const told of [screens, withServer]) expect(told.guide).not.toContain("the older way");
   });
 
   it("names everything the kit exports, so an AI uses what is there", async () => {
@@ -141,24 +160,14 @@ describe("the app shape, as an AI is told it", () => {
 });
 
 describe("the starter app", () => {
-  it("is something the launcher accepts as it stands, with and without server code", () => {
-    expect(readBundle(asBundle(screens.starter)).files.map((file) => file.path)).toContain(
-      "index.html",
-    );
-    const read = readBundle(asBundle(withServer.starter), { server: true });
-    expect(read.server).toContain("export default");
-    expect(read.files.map((file) => file.path)).not.toContain("worker.js");
-    // Its tools are accepted as they stand too, and each one is answered by its worker.js.
-    const tools = readBundle(
-      { ...asBundle(withServer.starter), tools: withServer.starterTools },
-      { server: true },
-    ).tools;
-    expect(tools.map((tool) => tool.name)).toEqual(["add_item", "list_items"]);
-    for (const tool of tools) expect(read.server).toContain(`"/__slice/tools/${tool.name}"`);
+  it("is something the launcher accepts as it stands", () => {
+    const read = readBundle(asBundle(screens.starter));
+    expect(read.files.map((file) => file.path)).toContain("index.html");
+    expect(read.server).toBeNull();
   });
 
   it("loads nothing from other sites and uses no inline event handlers", () => {
-    for (const file of withServer.starter) {
+    for (const file of screens.starter) {
       // An SVG picture names its kind with an address; nothing is loaded from it.
       const text = file.text.replace('xmlns="http://www.w3.org/2000/svg"', "");
       expect(text).not.toMatch(/https?:\/\//);
@@ -167,15 +176,15 @@ describe("the starter app", () => {
   });
 });
 
-describe("the starter's server code, run against a real database", () => {
+describe("the list starter, built by Slice OS and run against a real database", () => {
   let fixture: Awaited<ReturnType<typeof database>>;
   let worker: { fetch(request: Request, env: { DB: unknown }): Promise<Response> };
+  const built = buildApp(withServer.shapeListStarter!, { ...limits(false), server: true });
   beforeAll(async () => {
     fixture = await database();
-    const source = withServer.starter.find((file) => file.path === "worker.js")!.text;
     worker = (
       await import(
-        /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
+        /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(built.server!).toString("base64")}`
       )
     ).default;
   }, 30_000);
@@ -203,57 +212,66 @@ describe("the starter's server code, run against a real database", () => {
     );
   const ana = { id: "ana", name: "Ana Núñez" };
   const max = { id: "max", name: "Max" };
+  type Item = { id: number; title: string; done: boolean; by: { name: string } };
+
+  it("is an app Slice OS builds as it stands, with its tools and nothing loaded from elsewhere", () => {
+    expect(built.screens).toEqual(["home", "about"]);
+    expect(built.tools.map((tool) => tool.name)).toEqual(["add_item", "list_items"]);
+    for (const file of withServer.shapeListStarter!.filter((item) => item.path !== "icon.svg"))
+      expect(file.text).not.toMatch(/https?:\/\//);
+  });
 
   it("starts empty, keeps what people add, and says who added it", async () => {
-    expect(await (await call(ana, "/api/items")).json()).toMatchObject({ items: [] });
+    expect(await (await call(ana, "/api/data/items")).json()).toEqual({
+      rows: [],
+      more: false,
+      can: { add: true },
+    });
     expect(
-      (await call(ana, "/api/items", { method: "POST", body: { title: "  Buy milk  " } })).status,
+      (await call(ana, "/api/data/items", { method: "POST", body: { title: "  Buy milk  " } }))
+        .status,
     ).toBe(201);
-    const listed = (await (await call(max, "/api/items")).json()) as {
-      items: { id: number; title: string; added_by_name: string }[];
-    };
-    expect(listed.items).toMatchObject([{ title: "Buy milk", added_by_name: "Ana Núñez" }]);
+    const listed = (await (await call(max, "/api/data/items")).json()) as { rows: Item[] };
+    expect(listed.rows).toMatchObject([
+      { title: "Buy milk", done: false, by: { name: "Ana Núñez" } },
+    ]);
   });
 
-  it("refuses an item with no title", async () => {
-    expect((await call(ana, "/api/items", { method: "POST", body: { title: " " } })).status).toBe(
-      400,
-    );
-    expect((await call(ana, "/api/items", { method: "POST", body: "nonsense" })).status).toBe(400);
+  it("refuses an item with no title, in words a person is shown", async () => {
+    const refused = await call(ana, "/api/data/items", { method: "POST", body: { title: " " } });
+    expect([refused.status, await refused.json()]).toEqual([400, { error: 'Fill in "title".' }]);
   });
 
-  it("lets only the person who added an item, or someone who runs the app, remove it", async () => {
-    await call(ana, "/api/items", { method: "POST", body: { title: "Ana's" } });
-    const { items } = (await (await call(ana, "/api/items")).json()) as {
-      items: { id: number; title: string }[];
-    };
-    const id = items.find((item) => item.title === "Ana's")!.id;
-    expect((await call(max, `/api/items/${id}`, { method: "DELETE" })).status).toBe(403);
-    expect(
-      (await call({ ...max, manager: true }, `/api/items/${id}`, { method: "DELETE" })).status,
-    ).toBe(200);
-    expect((await call(ana, `/api/items/${id}`, { method: "DELETE" })).status).toBe(404);
+  it("lets only the person who added an item, or someone who runs the app, change or remove it", async () => {
+    const added = (await (
+      await call(ana, "/api/data/items", { method: "POST", body: { title: "Ana's" } })
+    ).json()) as { row: Item };
+    const at = `/api/data/items/${added.row.id}`;
+    expect((await call(max, at, { method: "PATCH", body: { done: true } })).status).toBe(403);
+    expect((await call(max, at, { method: "DELETE" })).status).toBe(403);
+    expect((await call(ana, at, { method: "PATCH", body: { done: true } })).status).toBe(200);
+    expect((await call({ ...max, manager: true }, at, { method: "DELETE" })).status).toBe(200);
+    expect((await call(ana, at, { method: "DELETE" })).status).toBe(404);
   });
 
-  it("answers its tools the way the launcher calls them", async () => {
+  it("answers its tools the way the launcher calls them, under the same rules", async () => {
     const tool = (who: { id: string; name: string }, name: string, input: unknown) =>
       call(who, `/__slice/tools/${name}`, { method: "POST", body: input });
     const added = await tool(max, "add_item", { title: "  From Max's AI  " });
     expect(added.status).toBe(200);
-    expect(await added.json()).toEqual({ added: "From Max's AI" });
-    const listed = (await (await tool(ana, "list_items", {})).json()) as {
-      items: { title: string; added_by_name: string }[];
-    };
-    expect(listed.items[0]).toMatchObject({ title: "From Max's AI", added_by_name: "Max" });
-    // The page sees what the tool added: one list, one set of rules.
-    const page = (await (await call(ana, "/api/items")).json()) as { items: { title: string }[] };
-    expect(page.items[0].title).toBe("From Max's AI");
+    expect(await added.json()).toMatchObject({
+      added: { title: "From Max's AI", by: { id: "max", name: "Max" } },
+    });
+    const listed = (await (await tool(ana, "list_items", {})).json()) as { items: Item[] };
+    expect(listed.items[0]).toMatchObject({ title: "From Max's AI", by: { name: "Max" } });
+    // The screen sees what the tool added: one list, one set of rules.
+    const page = (await (await call(ana, "/api/data/items")).json()) as { rows: Item[] };
+    expect(page.rows[0].title).toBe("From Max's AI");
     // A refusal in words the AI is shown.
     const refused = await tool(max, "add_item", { title: " " });
-    expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: "Give the item a title." });
-    // Tools are called with POST; anything else is not a tool call.
-    expect((await call(ana, "/__slice/tools/list_items")).status).toBe(404);
+    expect([refused.status, await refused.json()]).toEqual([400, { error: 'Fill in "title".' }]);
+    // Tools are called with POST, and only the ones server.ts answers.
+    expect((await call(ana, "/__slice/tools/list_items")).status).toBe(405);
     expect((await tool(ana, "drop_items", {})).status).toBe(404);
   });
 

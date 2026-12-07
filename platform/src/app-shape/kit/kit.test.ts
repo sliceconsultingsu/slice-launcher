@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ask, listAddress, withEntry, withoutEntry, type Entry } from "./data";
 import { Frame, linksFor, screenAt, sectionsFor } from "./frame";
 import {
   Badge,
@@ -405,5 +406,82 @@ describe("a person's profile, read from Slice OS", () => {
       '<p class="kit-profile-wait" role="status">Loading the profile…</p>',
     );
     expect(html(createElement(Profile, { id: null }))).toContain("Loading the profile…");
+  });
+});
+
+describe("what an app keeps on Slice OS, for its screens", () => {
+  const entry = (id: number, title: string): Entry<{ title: string }> => ({
+    id,
+    title,
+    by: { id: "m1", name: "Riley Example" },
+    at: "2026-12-07T10:00:00.000Z",
+    changed: null,
+    can: { change: true, remove: true },
+  });
+  const answering =
+    (status: number, body: string, seen: { path?: string; init?: RequestInit } = {}) =>
+    async (path: RequestInfo | URL, init?: RequestInit) => {
+      seen.path = String(path);
+      seen.init = init;
+      return new Response(body, { status });
+    };
+
+  it("reads a list at the app's own address, by its name", () => {
+    expect(listAddress("tasks")).toBe("/api/data/tasks");
+    expect(listAddress("a b/c")).toBe("/api/data/a%20b%2Fc");
+  });
+
+  it("sends what is added as JSON and hands back what the app's server code answered", async () => {
+    const seen: { path?: string; init?: RequestInit } = {};
+    const answer = await ask<{ row: { id: number } }>(
+      "/api/data/tasks",
+      "POST",
+      { title: "Memo" },
+      answering(201, '{"row":{"id":4}}', seen) as typeof fetch,
+    );
+    expect(answer).toEqual({ row: { id: 4 } });
+    expect(seen).toMatchObject({
+      path: "/api/data/tasks",
+      init: {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: '{"title":"Memo"}',
+      },
+    });
+    // Reading sends nothing.
+    await ask("/api/data/tasks", undefined, undefined, answering(200, "{}", seen) as typeof fetch);
+    expect(seen.init).toEqual({ method: "GET" });
+  });
+
+  it("fails in the server's own words, or in plain ones when it gave none", async () => {
+    const failed = (fetcher: unknown) =>
+      ask("/api/data/tasks", "GET", undefined, fetcher as typeof fetch).then(
+        () => "answered",
+        (error: Error) => error.message,
+      );
+    expect(await failed(answering(400, '{"error":"Fill in \\"title\\"."}'))).toBe(
+      'Fill in "title".',
+    );
+    expect(await failed(answering(502, "<html>"))).toBe("That did not work. Try again.");
+    expect(await failed(answering(403, '{"error":5}'))).toBe("That did not work. Try again.");
+    expect(
+      await failed(async () => {
+        throw new TypeError("offline");
+      }),
+    ).toBe("Slice OS could not be reached. Check your connection and try again.");
+  });
+
+  it("puts a new entry first, replaces one that changed, and drops one that was removed", () => {
+    const rows = [entry(2, "Second"), entry(1, "First")];
+    expect(withEntry(rows, entry(3, "Third")).map((row) => row.title)).toEqual([
+      "Third",
+      "Second",
+      "First",
+    ]);
+    expect(withEntry(rows, entry(1, "First, changed")).map((row) => row.title)).toEqual([
+      "Second",
+      "First, changed",
+    ]);
+    expect(withoutEntry(rows, 2).map((row) => row.id)).toEqual([1]);
   });
 });

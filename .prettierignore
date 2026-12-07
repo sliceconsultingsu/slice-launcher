@@ -17,3 +17,4 @@ ai-review-output
 
 # Built by scripts/build-kit.mjs and kept as built.
 platform/public/slice-kit
+platform/src/app-shape/server/built.ts
