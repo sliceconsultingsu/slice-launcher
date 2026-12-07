@@ -4,7 +4,7 @@ import { MembershipError } from "../../../../src/membership/contracts";
 import { identify } from "../../../../src/membership/current";
 import { Repository } from "../../../../src/membership/repository";
 import { appInfo } from "../../../../src/member-apps/info";
-import { memberAppsEnabled } from "../../../../src/member-apps/runtime";
+import { memberAppsEnabled, openPagesEnabled } from "../../../../src/member-apps/runtime";
 import { appUsage } from "../../../../src/usage/usage";
 
 // The guide for a member app's page in the launcher and, for its owners and editors, its
@@ -17,8 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ appI
       await appInfo(identity, new Repository(env.MEMBERSHIP_DB), (await params).appId, {
         // For the app's owners and editors only; appInfo decides who is told.
         usage: (appId) => appUsage(env.MEMBERSHIP_DB, appId),
-        // Open pages are not switched on for all of Slice OS yet.
-        openPages: false,
+        // The one switch for all of Slice OS; a Slice admin opens each app besides.
+        openPages: openPagesEnabled(),
       }),
     );
   } catch (error) {

@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   appFiles,
   launcherOrigin,
   memberAppRequest,
   memberAppsEnabled,
   memberAppsService,
+  openLimits,
+  openPagesEnabled,
 } from "./runtime";
 
 const kv = { put: async () => {}, getWithMetadata: async () => ({ value: null, metadata: null }) };
@@ -62,5 +64,66 @@ describe("whether an app can have server code", () => {
     expect(memberAppsService(request, { ...on, APPS_API_TOKEN: undefined })!.serverEnabled).toBe(
       false,
     );
+  });
+});
+
+describe("whether pages can be open to people outside Slice", () => {
+  const on = { ...base, OPEN_PAGES_ENABLED: "true" };
+  /** A stand-in for one of Cloudflare's rate limits: it writes down what it was asked. */
+  const limiter = (name: string, asked: string[], success: boolean) =>
+    ({
+      limit: async ({ key }: { key: string }) => {
+        asked.push(`${name} ${key}`);
+        return { success };
+      },
+    }) as unknown as RateLimit;
+
+  it("is on only when member apps are on and the setting is exactly true", () => {
+    expect(openPagesEnabled(on)).toBe(true);
+    expect(openLimits(on).enabled).toBe(true);
+    expect(openPagesEnabled(base)).toBe(false);
+    expect(openPagesEnabled({ ...on, OPEN_PAGES_ENABLED: "false" })).toBe(false);
+    expect(openPagesEnabled({ ...on, OPEN_PAGES_ENABLED: "TRUE" })).toBe(false);
+    expect(openPagesEnabled({ ...on, MEMBER_APPS_ENABLED: "false" })).toBe(false);
+    expect(openPagesEnabled({ ...on, APP_FILES: undefined })).toBe(false);
+    expect(openLimits(base).enabled).toBe(false);
+  });
+
+  it("asks one limit for an app's changes and another for its reads, by app", async () => {
+    const asked: string[] = [];
+    const limits = openLimits({
+      ...on,
+      OPEN_CHANGE_LIMITER: limiter("changes", asked, false),
+      OPEN_READ_LIMITER: limiter("reads", asked, true),
+    });
+    expect(await limits.pace("notes", "change")).toBe(false);
+    expect(await limits.pace("notes", "read")).toBe(true);
+    expect(await limits.pace("ledger", "read")).toBe(true);
+    expect(asked).toEqual(["changes open:notes", "reads open:notes", "reads open:ledger"]);
+  });
+
+  it("sets no pace where a limit is not bound, and refuses when one cannot be asked", async () => {
+    expect(await openLimits(on).pace("notes", "change")).toBe(true);
+    expect(await openLimits(on).pace("notes", "read")).toBe(true);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = {
+      limit: async () => {
+        throw new TypeError("made-up fault");
+      },
+    } as unknown as RateLimit;
+    expect(await openLimits({ ...on, OPEN_CHANGE_LIMITER: broken }).pace("notes", "change")).toBe(
+      false,
+    );
+    expect(logged).toHaveBeenCalledWith(
+      JSON.stringify({ event: "open_pace_not_asked", error: "TypeError" }),
+    );
+    logged.mockRestore();
+  });
+
+  it("takes no change when the day's count cannot be kept", async () => {
+    // A database that cannot answer, as before migration 0017 has been applied.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await openLimits(on).today("notes")).toBe("failed");
+    logged.mockRestore();
   });
 });

@@ -2389,12 +2389,20 @@ describe("an app a Slice admin has opened to people outside Slice", () => {
   ])(
     "answers nobody from outside while open pages are %s for all of Slice OS",
     async (_, given) => {
-      const { door } = await open(given);
+      const { door, enter, opens } = await open(given);
       expect(signIn(await door(request("notes", "/open/form.html"), "notes"))).toBe(true);
       expect(
         (await door(request("notes", "/__slice/kit/1/kit.js", { headers: called }), "notes"))
           .status,
       ).toBe(401);
+      // And a member is answered as always: the page is one use of the app, counted like any
+      // other, and "/open" is no address of its own.
+      const { cookie } = await enter("max");
+      const shown = await door(request("notes", "/open/form.html", { cookie }), "notes");
+      expect(await shown.text()).toBe(`${form}\n<script src="/__slice/seen.js" defer></script>\n`);
+      expect(shown.headers.get("X-Robots-Tag")).toBeNull();
+      expect(opens).toEqual(["max-member notes"]);
+      expect((await door(request("notes", "/open", { cookie }), "notes")).status).toBe(404);
     },
   );
 

@@ -275,7 +275,11 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     const inFrame = framed(request);
     // Only what the live version's saved record lists is served, from that publish's own files.
     const live = await record(appId, shown);
-    const open = openKind(url.pathname) === "page" && Boolean(live && hasOpenFiles(live.files));
+    // While open pages are off for all of Slice OS, an address under /open/ is like any other.
+    const open =
+      deps.open?.enabled === true &&
+      openKind(url.pathname) === "page" &&
+      Boolean(live && hasOpenFiles(live.files));
     if (!open && member === null) return null;
     if (request.method !== "GET" && request.method !== "HEAD")
       return text(405, "Method not allowed", { Allow: "GET, HEAD" });
