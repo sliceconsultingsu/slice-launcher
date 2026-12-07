@@ -1,9 +1,9 @@
 "use client";
-// A person's icon: their picture, or the first letter of their name when they have none or it
-// does not load. It is decoration beside a name that is always written out, so it is hidden from
-// screen readers.
+// A person's icon: their picture, or a tinted circle with their initials when they have none or
+// it does not load. It is decoration beside a name that is always written out, so it is hidden
+// from screen readers.
 import { useState } from "react";
-import { initial } from "./owners";
+import { initials, tintOf } from "./owners";
 
 export function Avatar({
   name,
@@ -23,7 +23,7 @@ export function Avatar({
   const [failed, setFailed] = useState<string | null>(null);
   const shown = photo && failed !== photo ? photo : null;
   return (
-    <span className={className} aria-hidden="true">
+    <span className={shown ? className : `${className} tint-${tintOf(name)}`} aria-hidden="true">
       {shown ? (
         <img
           src={shown}
@@ -34,7 +34,7 @@ export function Avatar({
           onError={() => setFailed(shown)}
         />
       ) : (
-        initial(name)
+        initials(name)
       )}
     </span>
   );

@@ -42,7 +42,7 @@ export function WorkInProgressBadge() {
  */
 export function PrivateBadge() {
   return (
-    <PrivateHint className="inline-flex shrink-0 items-center rounded-full bg-(--selected) px-2.5 py-[3px] text-[11.5px] leading-4 font-medium text-(--muted)" />
+    <PrivateHint className="inline-flex shrink-0 items-center rounded-full bg-(--chip) px-2.5 py-[3px] text-[11.5px] leading-4 font-medium text-(--muted)" />
   );
 }
 
@@ -67,7 +67,7 @@ export function AppCard({
 }: AppCardProps) {
   return (
     <article
-      className={`app-card relative flex h-full flex-col rounded-xl border border-(--line) bg-(--surface) p-5 text-(--ink) shadow-(--card-shadow) transition-colors ${href ? "hover:border-(--field-line) hover:bg-(--side)" : ""}`}
+      className={`app-card relative flex h-full flex-col rounded-2xl bg-(--surface) p-5 text-(--ink) shadow-(--card-shadow) transition-shadow ${href ? "hover:shadow-(--lift-shadow)" : ""}`}
     >
       <div className="flex items-start gap-3">
         <AppIcon src={icon} name={name} seed={seed} shape={shape} size={44} />
@@ -80,7 +80,7 @@ export function AppCard({
       <h3 className="mt-3.5 text-[15.5px] leading-snug font-semibold tracking-[-0.01em]">
         {href ? (
           <a
-            className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--accent)"
+            className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--accent)"
             href={href}
           >
             {name}
@@ -94,7 +94,7 @@ export function AppCard({
         // The card's last line sits on its lower edge, so the owners line up across a row.
         <div className="mt-auto flex items-end gap-3 pt-4">
           {(!href || standingLabel) && (
-            <span className="inline-flex rounded-full bg-(--selected) px-2.5 py-[3px] text-[11.5px] font-medium text-(--muted)">
+            <span className="inline-flex rounded-full bg-(--chip) px-2.5 py-[3px] text-[11.5px] font-medium text-(--muted)">
               {href ? standingLabel : unavailableLabel}
             </span>
           )}

@@ -8,3 +8,7 @@
 # Worker's own headers (src/platform/security-headers.ts) do not reach them.
 /*
   X-Content-Type-Options: nosniff
+
+# The typeface's files change only when a new version is added under a new name.
+/fonts/*
+  Cache-Control: public, max-age=604800
