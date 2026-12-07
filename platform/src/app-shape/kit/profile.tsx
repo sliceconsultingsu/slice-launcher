@@ -83,8 +83,20 @@ const monthName = (month: string) =>
 /** When a job ran, such as "Jun 2025 to Aug 2025" or "Jan 2026 to now". */
 export const jobDates = (job: Pick<Job, "startMonth" | "endMonth">) =>
   `${monthName(job.startMonth)} to ${job.endMonth ? monthName(job.endMonth) : "now"}`;
-/** Only LinkedIn's own address is made a link, as Slice OS keeps no other. */
-const LINKEDIN = "https://www.linkedin.com/";
+/**
+ * A person's LinkedIn address as a link, if it is LinkedIn's own: Slice OS keeps no other, and
+ * nothing else is ever made a link. The kit itself holds no address (scripts/build-kit.test.mjs).
+ */
+function linkedinOf(address: string | undefined): { href: string; shown: string } | null {
+  if (!address) return null;
+  try {
+    const url = new URL(address);
+    if (url.protocol !== "https:" || url.hostname !== "www.linkedin.com") return null;
+    return { href: url.href, shown: `linkedin.com${url.pathname}` };
+  } catch {
+    return null;
+  }
+}
 
 /** A profile that has been read, drawn as Slice OS draws a person's page. */
 export function ProfileCards({ person }: { person: PersonProfile }) {
@@ -98,7 +110,7 @@ export function ProfileCards({ person }: { person: PersonProfile }) {
     { label: "Year", value: said?.year },
     { label: "Graduates", value: said?.graduationSemester },
   ].filter((row) => row.value);
-  const linkedin = said?.linkedin?.startsWith(LINKEDIN) ? said.linkedin : "";
+  const linkedin = linkedinOf(said?.linkedin);
   const nothing = !said?.about && !jobs.length && !studies.length && !skills.length && !linkedin;
   return (
     <div className="kit-profile">
@@ -165,8 +177,8 @@ export function ProfileCards({ person }: { person: PersonProfile }) {
         <Section title="How to reach">
           <Rows>
             <Row label="LinkedIn">
-              <a className="kit-link" href={linkedin} target="_blank" rel="noreferrer">
-                {linkedin.replace(/^https:\/\/(www\.)?/, "")}
+              <a className="kit-link" href={linkedin.href} target="_blank" rel="noreferrer">
+                {linkedin.shown}
               </a>
             </Row>
           </Rows>

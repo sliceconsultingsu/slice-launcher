@@ -389,6 +389,10 @@ describe("a person's profile, read from Slice OS", () => {
     );
     expect(odd).not.toContain("javascript:");
     expect(odd).toContain("Nothing added yet");
+    for (const linkedin of ["http://www.linkedin.com/in/x", "https://linkedin.example/in/x", "x"])
+      expect(
+        html(createElement(ProfileCards, { person: { ...person, details: { linkedin } } })),
+      ).not.toContain("<a ");
   });
 
   it("says when a job ran", () => {

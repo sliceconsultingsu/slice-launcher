@@ -42,6 +42,8 @@ test("the kit is small, brings no React of its own, and exports what an app is t
     "Row",
     "Link",
     "useMe",
+    "usePerson",
+    "Profile",
     "useStored",
     "useScreen",
     "go",
