@@ -880,6 +880,63 @@ summary:focus-visible {
 .about-blank {
   color: var(--muted);
 }
+/* Manage, in an app's pop-up (src/lib/app-manage-panel.tsx): four numbers, then the app's use
+   day by day, each day a soft bar as long as its share of the busiest day. */
+.manage-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.manage-stats .stat-tile {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--selected);
+}
+.manage-stats .stat-tile dd {
+  font-size: 19px;
+}
+.app-dialog-section h4 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+.manage-days {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.manage-days li {
+  display: grid;
+  grid-template-columns: 56px minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 14px;
+}
+.manage-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--selected);
+  overflow: hidden;
+}
+.manage-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink-soft);
+}
+@media (max-width: 560px) {
+  .manage-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .manage-days li {
+    grid-template-columns: 56px 1fr;
+  }
+  .manage-days .field-note {
+    grid-column: 1 / -1;
+  }
+}
 .overview-list {
   list-style: none;
   margin: 0;

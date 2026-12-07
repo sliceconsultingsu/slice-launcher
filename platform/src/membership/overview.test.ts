@@ -333,13 +333,17 @@ describe("a person's own use of apps on the overview", () => {
     expect(usedAppName("deleted", shown)).toBe("An app that is gone");
   });
 
-  it("lists each app with how often and how long, and says only the person sees it", () => {
+  it("lists each app with how often and how long, and says who else is shown it", () => {
     const html = render({ activity: { kind: "ready", items: [], usage } });
     expect(html).toContain('<h2 id="overview-usage">Your app use</h2>');
     expect(html).toContain("<span>Team notes</span>");
     expect(html).toContain("Used 3 times, 1 hr 20 min");
     expect(html).toContain("Used once, under a minute");
-    expect(html).toContain("Only you can see this.");
+    // Each app's owners and editors are shown its use from the day that began, and no earlier.
+    expect(html).toContain(
+      "You see all of it. The owners and editors of an app, and Slice&#x27;s admins, see your use of that app, counted from December 8, 2026.",
+    );
+    expect(html).not.toContain("Only you can see this.");
     expect(html).toContain("<dt>Time in apps, last 30 days</dt><dd>1 hr 30 min</dd>");
   });
 

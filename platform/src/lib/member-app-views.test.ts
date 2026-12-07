@@ -455,10 +455,15 @@ describe("asking before a member app is opened to everyone", () => {
 describe("an app's pop-ups", () => {
   const loaded: MemberInfoLoad = { kind: "loaded", info };
   const popup = (
-    kind: "details" | "settings" | "history",
+    kind: "details" | "settings" | "history" | "manage",
     app: AppView,
     member: MemberInfoLoad | null = loaded,
-    extra: { notice?: string; error?: string; here?: boolean } = {},
+    extra: {
+      notice?: string;
+      error?: string;
+      here?: boolean;
+      onKind?: (kind: "details" | "settings" | "history" | "manage") => void;
+    } = {},
   ) =>
     renderToStaticMarkup(
       createElement(AppPopup, {
@@ -590,6 +595,64 @@ describe("an app's pop-ups", () => {
     expect(row(1)).not.toContain("Make it live");
     expect(html).toContain("Every version is kept.");
     expect(html).not.toContain("Save changes");
+  });
+
+  it("shows the people who run an app its analytics, who it is shared with and what is behind it", () => {
+    const managed: MemberInfoLoad = {
+      kind: "loaded",
+      info: {
+        ...info,
+        sharing: {
+          visibility: "private",
+          people: [
+            { id: "ana", name: "Ana Example", role: "owner" },
+            { id: "max", name: "Max Example", role: "viewer" },
+          ],
+        },
+        use: {
+          days: 30,
+          from: "2026-12-08",
+          people: [
+            { id: "max", name: "Max Example", opens: 2, seconds: 600, lastDay: "2026-12-09" },
+          ],
+          byDay: [{ day: "2026-12-09", people: 1, opens: 2, seconds: 600 }],
+        },
+      },
+    };
+    const html = popup("manage", notes(), managed, { onKind: () => {} });
+    expect(html).toContain('<h2 id="app-dialog-title">Manage Team notes</h2>');
+    for (const heading of ["Analytics", "Who can open it", "Behind the scenes"])
+      expect(html).toContain(`>${heading}</h3>`);
+    expect(html).toContain("1 person, 2 uses, 10 min");
+    // An owner goes on to change the sharing, and anyone who runs it to every version.
+    expect(html).toContain(">Change who can open it</button>");
+    expect(html).toContain(">See every version</button>");
+
+    // An editor is told the same and offered no way to change who it is shared with.
+    const edited = notes({ canManage: false, role: "editor" });
+    delete edited.settings;
+    const editing = popup("manage", edited, managed, { onKind: () => {} });
+    expect(editing).toContain("Max Example");
+    expect(editing).not.toContain("Change who can open it");
+    expect(editing).toContain("Only an owner can change who the app is shared with.");
+
+    // Without a way to show another pop-up, it offers none.
+    const alone = popup("manage", notes(), managed);
+    expect(alone).not.toContain("Change who can open it");
+    expect(alone).not.toContain("See every version");
+  });
+
+  it("tells someone who does not run the app that Manage is not theirs, and waits while it loads", () => {
+    expect(popup("manage", notes({}, null))).toContain(
+      "Only this app&#x27;s owners and editors can manage it.",
+    );
+    expect(popup("manage", notes(), { kind: "loaded", info: null })).toContain(
+      "Only this app&#x27;s owners and editors can manage it.",
+    );
+    expect(popup("manage", notes(), { kind: "loading" })).toContain(
+      '<p role="status">Loading…</p>',
+    );
+    expect(popup("manage", notes(), null)).toContain("This app is managed by Slice&#x27;s admins.");
   });
 
   it("offers Make it live and Stop viewing on the version being looked at", () => {

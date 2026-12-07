@@ -40,6 +40,18 @@ export type MemberAppInfo = {
   history?: { details: "offered" | "all" | null };
   /** Whether a Slice admin has let this app's server code ask the outside model. */
   model?: { allowed: boolean };
+  /** Who the app is shared with, for its owners and editors. */
+  sharing?: {
+    visibility: "private" | "public";
+    people: { id: string; name: string; role: "owner" | "editor" | "viewer" }[];
+  };
+  /** How the app has been used lately, for its owners and editors (src/usage/usage.ts). */
+  use?: {
+    days: number;
+    from: string;
+    people: { id: string; name: string; opens: number; seconds: number; lastDay: string }[];
+    byDay: { day: string; people: number; opens: number; seconds: number }[];
+  };
 };
 export type MemberAboutLoad =
   | { kind: "loading" }

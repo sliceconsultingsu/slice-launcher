@@ -870,6 +870,71 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     await accessible(page);
     await page.screenshot({ path: test.info().outputPath("workspace-editor-desktop.png") });
 
+    // Manage comes with every app. As an editor she is shown how the app is used, who it is
+    // shared with and what is behind it, with no way to change who it is shared with.
+    const uses = (context: BrowserContext, opens: number, seconds: number) =>
+      context.request.post("/__e2e/app-use", {
+        headers: { origin: origin() },
+        data: { appId: "team-hours", opens, seconds },
+      });
+    expect((await uses(riley.context, 3, 1500)).status()).toBe(200);
+    expect((await uses(noor.context, 1, 240)).status()).toBe(200);
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    const manage = page.getByRole("dialog", { name: "Manage Team hours" });
+    await expect(manage.getByRole("heading", { name: "Analytics" })).toBeVisible();
+    const stats = manage.locator(".manage-stats .stat-tile");
+    await expect(stats.nth(0)).toHaveText("People who used it2");
+    await expect(stats.nth(1)).toHaveText("Uses4");
+    await expect(stats.nth(2)).toHaveText("Time in the app29 min");
+    await expect(manage.getByText("2 people, 4 uses, 29 min")).toBeVisible();
+    await expect(manage.getByRole("link", { name: "Riley Example" }).first()).toHaveAttribute(
+      "href",
+      /^\/people\//,
+    );
+    await expect(manage.getByText(/^3 uses, 25 min, last on /)).toBeVisible();
+    await expect(manage.getByText(/^1 use, 4 min, last on /)).toBeVisible();
+    const people = manage.getByRole("region", { name: "Who can open it" });
+    await expect(people.getByText("Private: only the people named here")).toBeVisible();
+    await expect(people.getByRole("listitem")).toHaveText([
+      "Riley ExampleOwner",
+      "Noor ExampleEditor",
+    ]);
+    await expect(
+      people.getByText("Only an owner can change who the app is shared with."),
+    ).toBeVisible();
+    await expect(manage.getByRole("button", { name: "Change who can open it" })).toHaveCount(0);
+    const behind = manage.getByRole("region", { name: "Behind the scenes" });
+    await expect(behind.getByText("Version 1", { exact: true })).toBeVisible();
+    await expect(
+      behind.getByText(/^Version 1, published by the AI of Riley Example on /),
+    ).toBeVisible();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("manage-editor-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: test.info().outputPath("manage-editor-mobile.png") });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // It leads on to every version, in the same pop-up's place.
+    await manage.getByRole("button", { name: "See every version" }).click();
+    await expect(page.getByRole("dialog", { name: "History of Team hours" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // The owner is shown the same, with the way to change the sharing. The address an app's own
+    // frame links to opens Manage at once.
+    await riley.page.goto("/build/team-hours?open=manage");
+    const owners = riley.page.getByRole("dialog", { name: "Manage Team hours" });
+    await expect(owners.getByText("2 people, 4 uses, 29 min")).toBeVisible();
+    // The address drops the request, so a reload shows the app and not the pop-up again.
+    await expect(riley.page).toHaveURL(/\/build\/team-hours$/);
+    await accessible(riley.page);
+    await riley.page.screenshot({ path: test.info().outputPath("manage-owner-desktop.png") });
+    await owners.getByRole("button", { name: "Change who can open it" }).click();
+    await expect(riley.page.getByRole("dialog", { name: "Settings for Team hours" })).toBeVisible();
+    await riley.page.keyboard.press("Escape");
+
     // She changes the heading by hand, sees it as a preview, and makes it live.
     await page.getByRole("button", { name: "Code", exact: true }).click();
     const editor = page.getByLabel("The text of index.html");
@@ -946,6 +1011,15 @@ test("an owner makes someone an editor, who changes the app and cannot share it 
     expect((await noor.context.request.get("/api/member-apps/team-hours/files")).status()).toBe(
       403,
     );
+    // A viewer is told nothing of how the app is used or who else is on it, asked for directly
+    // or through the address that opens Manage for the people who run it.
+    const told = await (await noor.context.request.get("/api/member-apps/team-hours")).json();
+    expect(told.use).toBeUndefined();
+    expect(told.sharing).toBeUndefined();
+    await page.goto("/build/team-hours?open=manage");
+    await expect(page.locator("iframe.build-frame")).toHaveAttribute("src", address);
+    await expect(page).toHaveURL(/\/build\/team-hours$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.goto("/");
     await expect(
       (await tab(page, "Shared with you")).getByRole("link", { name: "Team hours", exact: true }),

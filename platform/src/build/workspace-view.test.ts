@@ -152,6 +152,9 @@ describe("an app's workspace", () => {
     expect(html).not.toContain("<textarea");
     expect(html).toMatch(LIVE_BUTTON);
     expect(html).toContain(">History</button>");
+    // Manage comes with every app: its analytics, who it is shared with, what is behind it.
+    expect(html).toContain(">Manage</button>");
+    expect(html.indexOf(">Manage</button>")).toBeLessThan(html.indexOf(">Share</button>"));
     expect(html).toContain(">Share</button>");
     expect(html).toContain('aria-label="More for Kickoff checklist"');
   });
@@ -164,6 +167,7 @@ describe("an app's workspace", () => {
     // They choose which version is live once something is, and see every version.
     expect(html).toMatch(LIVE_BUTTON);
     expect(html).toContain(">History</button>");
+    expect(html).toContain(">Manage</button>");
     expect(html).not.toContain(">Share</button>");
   });
 
@@ -462,7 +466,7 @@ describe("an app's workspace for everyone else", () => {
     expect(html).toContain('<iframe class="build-frame"');
     expect(html).toContain('src="https://kickoff.slice.example"');
     // Nothing that only its owners and editors may do.
-    for (const label of [">History<", ">Share<", ">Code<", "Make it live", "Version 1"])
+    for (const label of [">History<", ">Manage<", ">Share<", ">Code<", "Make it live", "Version 1"])
       expect(html).not.toContain(label);
     // An app that is offline shows them nothing, and says who can put it back.
     const offline = page({

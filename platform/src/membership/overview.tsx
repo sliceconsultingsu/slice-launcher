@@ -13,6 +13,7 @@ import type { OwnAction, View } from "./contracts";
 import { profileParts } from "./profile-facts";
 import { projectsOf, Team } from "./roster";
 import { assignedRole } from "./semester";
+import { APP_ANALYTICS_FROM } from "../usage/since";
 import type { AppUse } from "../usage/usage";
 
 /** The numbers under the top of the overview that Slice knows as soon as the page has loaded. */
@@ -93,6 +94,13 @@ export type ActivityLoad =
 
 /** How many days of app use the overview adds up. */
 export const USAGE_DAYS = 30;
+/** The first day an app's owners and editors are shown its use, as a person reads a date. */
+const ANALYTICS_FROM = new Date(`${APP_ANALYTICS_FROM}T12:00:00Z`).toLocaleDateString("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 /** A length of time in words a person would say: "under a minute", "45 min", "1 hr 20 min". */
 export function timeSpent(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
@@ -250,8 +258,9 @@ export function Overview({
             </ul>
           )}
           <p className="field-note">
-            The last {USAGE_DAYS} days. Only you can see this. Time is counted while an app is open
-            in front of you and you are using it.
+            The last {USAGE_DAYS} days. You see all of it. The owners and editors of an app, and
+            Slice&apos;s admins, see your use of that app, counted from {ANALYTICS_FROM}. Time is
+            counted while an app is open in front of you and you are using it.
           </p>
         </section>
         <section className="account-card" aria-labelledby="overview-activity">

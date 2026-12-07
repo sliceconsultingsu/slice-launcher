@@ -28,7 +28,16 @@ export type IconName = (typeof ICONS)[number];
 export const MOST_SECTIONS = 5;
 
 /** One place in the app's bar: the screen it opens, what it is called, and its picture. */
-export type BarSection = { screen: string; label: string; icon?: IconName };
+export type BarSection = {
+  screen: string;
+  label: string;
+  icon?: IconName;
+  /**
+   * True for a section only the app's owners and editors are shown in the bar. It hides the
+   * link and nothing more: the screen, and any server code behind it, must check for itself.
+   */
+  managers?: boolean;
+};
 
 /** What Slice OS's entry tells the kit about the app, from its app.json and its files. */
 export type AppAbout = {

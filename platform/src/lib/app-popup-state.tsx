@@ -104,6 +104,10 @@ export function useAppPopup({
         notice={notice}
         error={error}
         here={here}
+        onKind={(kind) => {
+          clear();
+          setPopup({ kind, id: popup.id });
+        }}
         onClose={() => {
           setPopup(null);
           clear();

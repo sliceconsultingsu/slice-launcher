@@ -126,6 +126,47 @@ describe("building an app in the shape", () => {
     expect(said([{ screen: "about", label: "About" }])).toBe("built");
   });
 
+  it("passes on which sections are for the people who run the app", () => {
+    const built = buildApp(
+      withFile(
+        "app.json",
+        JSON.stringify({
+          shape: 1,
+          name: "Team notes",
+          description: "x",
+          sections: [
+            { screen: "home", label: "Home" },
+            { screen: "about", label: "Numbers", icon: "chart", managers: true },
+          ],
+        }),
+      ),
+      most,
+    );
+    expect(built.sections[1]).toEqual({
+      screen: "about",
+      label: "Numbers",
+      icon: "chart",
+      managers: true,
+    });
+    expect(text(built.built, "app.entry.js")).toContain(
+      '{"screen":"about","label":"Numbers","icon":"chart","managers":true}',
+    );
+    expect(() =>
+      buildApp(
+        withFile(
+          "app.json",
+          JSON.stringify({
+            shape: 1,
+            name: "Team notes",
+            description: "x",
+            sections: [{ screen: "home", label: "Home", managers: "yes" }],
+          }),
+        ),
+        most,
+      ),
+    ).toThrow('app.json, "sections.0.managers"');
+  });
+
   it("keeps a name with markup in it as text in the page", () => {
     const named = withFile(
       "app.json",

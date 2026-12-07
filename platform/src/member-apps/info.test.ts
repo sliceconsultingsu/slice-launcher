@@ -84,6 +84,70 @@ async function status(run: () => Promise<unknown>) {
 }
 
 describe("what the app's page in the launcher shows", () => {
+  it("tells the people who run the app how it is used, by name, and nobody else", async () => {
+    const { repository, save } = await setup();
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      // Someone named twice is listed once, as the most they are.
+      managers: ["ana-member"],
+      editors: ["sam-member"],
+      people: [
+        { memberId: "max-member", powers: [] },
+        { memberId: "sam-member", powers: [] },
+      ],
+    });
+    const asked: string[] = [];
+    const usage = async (appId: string) => {
+      asked.push(appId);
+      return {
+        days: 30,
+        from: "2026-12-08",
+        people: [
+          { memberId: "max-member", opens: 3, seconds: 240, lastDay: "2026-12-10" },
+          { memberId: "gone-member", opens: 1, seconds: 0, lastDay: "2026-12-09" },
+        ],
+        byDay: [{ day: "2026-12-10", people: 2, opens: 4, seconds: 240 }],
+      };
+    };
+    for (const runner of ["ana", "sam", "owner"]) {
+      const told = await appInfo(who(runner), repository, "notes", { usage });
+      expect(told.use, runner).toEqual({
+        days: 30,
+        from: "2026-12-08",
+        people: [
+          {
+            id: "max-member",
+            name: "A member with no name yet",
+            opens: 3,
+            seconds: 240,
+            lastDay: "2026-12-10",
+          },
+          {
+            id: "gone-member",
+            name: "A former member",
+            opens: 1,
+            seconds: 0,
+            lastDay: "2026-12-09",
+          },
+        ],
+        byDay: [{ day: "2026-12-10", people: 2, opens: 4, seconds: 240 }],
+      });
+      expect(
+        told.sharing!.people.map((person) => person.id),
+        runner,
+      ).toEqual(["ana-member", "sam-member", "max-member"]);
+    }
+    // Someone who only opens the app is told neither, and its use is never read for them.
+    asked.length = 0;
+    const max = await appInfo(who("max"), repository, "notes", { usage });
+    expect(max).toEqual({ guide: "# Second guide" });
+    expect(asked).toEqual([]);
+    // Where use is not being read, the rest is still told.
+    expect(await appInfo(who("ana"), repository, "notes")).not.toHaveProperty("use");
+  });
+
   it("gives the people who run the app its guide and its versions, newest first", async () => {
     const { repository } = await setup();
     expect(await appInfo(who("ana"), repository, "notes")).toEqual({
@@ -92,6 +156,14 @@ describe("what the app's page in the launcher shows", () => {
       history: { details: null },
       // Whether it may ask the outside model: not until a Slice admin says.
       model: { allowed: false },
+      // Who it is shared with, as the people who run it are shown it.
+      sharing: {
+        visibility: "private",
+        people: [
+          { id: "ana-member", name: "Ana", role: "owner" },
+          { id: "max-member", name: "A member with no name yet", role: "viewer" },
+        ],
+      },
       versions: [
         { version: 2, at: expect.any(String), by: "Ana", byHand: false },
         { version: 1, at: expect.any(String), by: "Ana", byHand: false },
@@ -119,6 +191,12 @@ describe("what the app's page in the launcher shows", () => {
     const told = await appInfo(who("sam"), repository, "notes");
     expect(told.guide).toBe("# Preview guide");
     expect(told.versions!.map((item) => item.version)).toEqual([3, 2, 1]);
+    // An editor is shown who the app is shared with, and as what.
+    expect(told.sharing!.people.map((person) => [person.id, person.role])).toEqual([
+      ["ana-member", "owner"],
+      ["sam-member", "editor"],
+      ["max-member", "viewer"],
+    ]);
     expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
   });
 
