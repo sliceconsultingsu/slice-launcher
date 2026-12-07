@@ -35,6 +35,7 @@ export default createSliceWorker<CloudflareEnv>({
       memberApps: memberAppsService(request, env),
       skills: skillsService(request, env),
       history: (ask, reader) => answerHistory(env.MEMBERSHIP_DB, ask, reader),
+      profiles: new Repository(env.MEMBERSHIP_DB),
     })(request),
   // Member apps live at their own addresses under the launcher's (docs/member-apps.md).
   memberApp: (request, env, appId) => memberAppRequest(request, env, appId),

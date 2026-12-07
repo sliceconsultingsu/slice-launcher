@@ -41,20 +41,22 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     const place = (page: Page, name: "Organization" | "Platform") =>
       page.getByRole("navigation", { name: "Slice OS" }).getByRole("link", { name, exact: true });
     await expect(tabs(member)).toHaveCount(0);
-    await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    // The overview opens with who they are and what is left to add; the profile is not repeated.
+    await expect(member.getByText("0 of 5 parts of your profile are filled in.")).toBeVisible();
+    await expect(member.getByRole("heading", { name: "About you" })).toHaveCount(0);
     const mine = (page: Page) =>
       page.getByRole("navigation", { name: "Account sections" }).getByRole("button");
     await expect(mine(member)).toHaveText(["Overview", "Profile"]);
     await expect(mine(member).first()).toHaveAttribute("aria-current", "page");
-    // The overview is a screen of its own: the profile's form is not under it.
-    await expect(member.getByRole("button", { name: "Save profile" })).toHaveCount(0);
+    // The overview is a screen of its own: the profile's cards are not under it.
+    await expect(member.getByRole("button", { name: "Add about" })).toHaveCount(0);
     await expect(place(member, "Organization")).toHaveCount(0);
     await expect(place(member, "Platform")).toHaveCount(0);
     // Their own use of apps is there too, with nothing counted yet.
     await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
     await expect(member.getByText("Nothing in the last 30 days.")).toBeVisible();
     await expect(member.getByText("Only you can see this.")).toBeVisible();
-    await member.getByRole("link", { name: "Add your details" }).click();
+    await member.getByRole("link", { name: "Finish your profile" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
     await expect(mine(member).last()).toHaveAttribute("aria-current", "page");
     await expect(member.getByRole("heading", { name: "Your app use" })).toHaveCount(0);
@@ -73,22 +75,100 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
         })
       ).status(),
     ).toBe(403);
-    await member.getByLabel("Name", { exact: true }).fill("Synthetic Member");
-    await member.getByLabel("Role", { exact: true }).fill("Consultant");
-    await member.getByLabel("Phone").fill("+1 (315) 555-0100");
-    await member.getByLabel("University").fill("Syracuse University");
-    await member.getByLabel("School", { exact: true }).fill("Whitman");
-    await member.getByLabel("Major").fill("Finance");
-    await member.getByRole("combobox", { name: /^Year/ }).selectOption("Junior");
-    await member.getByLabel("Semester you joined the firm").selectOption({ index: 1 });
-    await member.getByLabel("Graduation semester").selectOption({ index: 5 });
-    await member.getByLabel(/^Skills/).fill("Excel, SQL, excel");
-    await member.getByRole("button", { name: "Save profile" }).click();
-    await expect(member.getByRole("status")).toHaveText("Changes saved.");
-    // A reload stays on the profile.
+    // The profile is a card for each part, and each is changed in a pop-up of its own.
+    const popUp = member.getByRole("dialog");
+    const saved = async () => {
+      await popUp.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(popUp).toHaveCount(0);
+      await expect(member.getByRole("status")).toHaveText("Profile saved.");
+    };
+    await member.getByRole("button", { name: "Edit name and role" }).click();
+    await expect(popUp.getByRole("heading", { name: "Name and role" })).toBeVisible();
+    await popUp.getByLabel("Name", { exact: true }).fill("Synthetic Member");
+    await popUp.getByLabel("Role", { exact: true }).fill("Consultant");
+    await popUp.getByLabel("Semester you joined the firm").selectOption({ index: 1 });
+    await saved();
+    // Focus is back on the button that opened the pop-up.
+    await expect(member.getByRole("button", { name: "Edit name and role" })).toBeFocused();
+    await member.getByRole("button", { name: "Add about" }).click();
+    await popUp.getByLabel("About you").fill("I study finance and like messy data.");
+    await saved();
+    await member.getByRole("button", { name: "Add studies" }).click();
+    await popUp.getByLabel("University").fill("Syracuse University");
+    await popUp.getByLabel("School", { exact: true }).fill("Whitman");
+    await popUp.getByLabel("Major").fill("Finance");
+    await popUp.getByRole("combobox", { name: /^Year/ }).selectOption("Junior");
+    await popUp.getByLabel("Graduation semester").selectOption({ index: 5 });
+    await saved();
+    await member.getByRole("button", { name: "Add what you are good at" }).click();
+    await popUp.getByLabel(/^What you are good at/).fill("Excel, SQL, excel");
+    await saved();
+    await member.getByRole("button", { name: "Edit how to reach you" }).click();
+    await expect(popUp.getByLabel("Email", { exact: true })).toHaveAttribute("readonly", "");
+    await popUp.getByLabel("Phone").fill("+1 (315) 555-0100");
+    // Anything that is not a LinkedIn address is refused before it is sent.
+    await popUp.getByLabel("LinkedIn").fill("example.test/in/synthetic-member");
+    await popUp.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(popUp).toBeVisible();
+    await popUp.getByLabel("LinkedIn").fill("linkedin.com/in/synthetic-member/");
+    await saved();
+    // A job that ends before it starts is refused where it is typed; put right, it is kept.
+    await member.getByRole("button", { name: "Add experience" }).click();
+    await popUp.getByLabel("Title").fill("Summer analyst");
+    await popUp.getByLabel("Where").fill("Northwind Bank");
+    await popUp.getByLabel("Kind").selectOption("Internship");
+    await popUp.getByLabel("Started, month").selectOption("June");
+    await popUp.getByLabel("Started, year").selectOption("2025");
+    await popUp.getByLabel("Ended, month").selectOption("May");
+    await popUp.getByLabel("Ended, year").selectOption("2025");
+    await popUp.getByLabel("City").fill("New York");
+    await popUp.getByLabel("What you did").fill("Built a pricing model for a client pitch.");
+    await popUp.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(popUp).toBeVisible();
+    await popUp.getByLabel("Ended, month").selectOption("August");
+    await saved();
+    await member.getByRole("button", { name: "Add experience" }).click();
+    await popUp.getByLabel("Title").fill("Research assistant");
+    await popUp.getByLabel("Where").fill("Example Lab");
+    await popUp.getByLabel("Kind").selectOption("Research");
+    await popUp.getByLabel("Started, month").selectOption("January");
+    await popUp.getByLabel("Started, year").selectOption("2026");
+    await saved();
+    // One too many is taken off again from its own pop-up.
+    await member.getByRole("button", { name: "Add experience" }).click();
+    await popUp.getByLabel("Title").fill("Barista");
+    await popUp.getByLabel("Where").fill("Example Cafe");
+    await popUp.getByLabel("Started, month").selectOption("March");
+    await popUp.getByLabel("Started, year").selectOption("2024");
+    await saved();
+    await member.getByRole("button", { name: "Edit Barista at Example Cafe" }).click();
+    await popUp.getByRole("button", { name: "Remove" }).click();
+    await expect(popUp).toHaveCount(0);
+    await expect(member.getByRole("heading", { name: "Barista" })).toHaveCount(0);
+    // A reload stays on the profile, with all of it: the newest job first, each skill once.
     await member.reload();
-    await expect(member.getByLabel("Name", { exact: true })).toHaveValue("Synthetic Member");
-    await expect(member.getByLabel(/^Skills/)).toHaveValue("Excel, SQL");
+    await expect(member.getByRole("heading", { name: "Synthetic Member" })).toBeVisible();
+    await expect(member.locator(".job h3")).toHaveText(["Research assistant", "Summer analyst"]);
+    await expect(member.getByText("Jun 2025 to Aug 2025 · New York")).toBeVisible();
+    await expect(member.locator(".chip-list li")).toHaveText(["Excel", "SQL"]);
+    await expect(
+      member.getByRole("link", { name: "linkedin.com/in/synthetic-member" }),
+    ).toBeVisible();
+    await expect(member.getByText("5 of 5 parts filled in.")).toBeVisible();
+    // A pop-up, open, at both sizes.
+    await member.getByRole("button", { name: "Edit Summer analyst at Northwind Bank" }).click();
+    await expect(popUp.getByLabel("Ended, month")).toHaveValue("08");
+    await accessible(member);
+    await member.screenshot({ path: test.info().outputPath("account-profile-job-desktop.png") });
+    await member.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await member.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await accessible(member);
+    await member.screenshot({ path: test.info().outputPath("account-profile-job-mobile.png") });
+    await member.setViewportSize({ width: 1280, height: 720 });
+    await member.keyboard.press("Escape");
+    await expect(popUp).toHaveCount(0);
     await member.setViewportSize({ width: 390, height: 844 });
     await accessible(member);
     await member.screenshot({
@@ -100,12 +180,14 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       path: test.info().outputPath("account-profile-desktop.png"),
       fullPage: true,
     });
-    // The overview repeats it back, with what the person did.
+    // The overview says who they are and what they did, and does not repeat the profile.
     await mine(member).filter({ hasText: "Overview" }).click();
     await expect(member).toHaveURL(/\/account$/);
-    await expect(member.getByText("+1 (315) 555-0100")).toBeVisible();
-    await expect(member.getByText("Excel, SQL", { exact: true })).toBeVisible();
-    await expect(member.getByText("Updated your profile")).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Synthetic Member", level: 2 })).toBeVisible();
+    await expect(member.getByText("+1 (315) 555-0100")).toHaveCount(0);
+    await expect(member.getByText("Still to add")).toHaveCount(0);
+    await expect(member.locator(".stat-tile")).toHaveCount(4);
+    await expect(member.getByText("Updated your profile").first()).toBeVisible();
     await expect(member.getByRole("link", { name: "Edit profile" })).toHaveAttribute(
       "href",
       "#profile",
@@ -127,13 +209,13 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await member.setViewportSize({ width: 1280, height: 720 });
     await mine(member).filter({ hasText: "Profile" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
-    await expect(member.getByLabel("Email", { exact: true })).toHaveAttribute("readonly", "");
+    await expect(member.getByRole("heading", { name: "How to reach you" })).toBeVisible();
     await accessible(member);
 
     await owner.getByRole("button", { name: "Continue", exact: true }).click();
     // What a person's AI is connected to is no longer on their account: it is on the page about
     // connecting an AI. A link saved from before the move still leads there.
-    await expect(owner.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    await expect(owner.getByRole("heading", { name: "Your app use" })).toBeVisible();
     await expect(owner.getByRole("heading", { name: "AI connections" })).toHaveCount(0);
     await owner.goto("/account#connected-apps");
     await expect(owner).toHaveURL(/\/connect-ai#connected-apps$/);
@@ -144,6 +226,9 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     expect(
       asAdmin.members.find((m: { email: string }) => m.email === "member@example.test").details,
     ).toMatchObject({ phone: "+1 (315) 555-0100", skills: ["Excel", "SQL"] });
+    // The list carries the short parts only; a person's page asks for the rest.
+    expect(JSON.stringify(asAdmin.members)).not.toContain("messy data");
+    expect(JSON.stringify(asAdmin.members)).not.toContain("Northwind Bank");
     await mine(owner).filter({ hasText: "Profile" }).click();
     await expect(owner.getByLabel("Your organization role")).toHaveText("Slice admin");
     await accessible(owner);
@@ -380,10 +465,15 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByRole("list", { name: "Executive Council" })).toBeVisible();
     await member.goto("/account#profile");
     // Their role is now the position Slice assigned, and is no longer theirs to type.
-    await expect(member.getByLabel("Role", { exact: true })).toHaveValue(
-      "Recruitment Chair, Executive Council",
-    );
-    await expect(member.getByLabel("Role", { exact: true })).toHaveAttribute("readonly", "");
+    await expect(
+      member.locator(".profile-summary").getByText("Recruitment Chair, Executive Council"),
+    ).toBeVisible();
+    await member.getByRole("button", { name: "Edit name and role" }).click();
+    const role = member.getByRole("dialog").getByLabel("Role", { exact: true });
+    await expect(role).toHaveValue("Recruitment Chair, Executive Council");
+    await expect(role).toHaveAttribute("readonly", "");
+    await member.keyboard.press("Escape");
+    await expect(member.getByRole("dialog")).toHaveCount(0);
     const past = member.getByRole("region", { name: "Your history at Slice" });
     await expect(past).toContainText("Northwind Bakery, project manager");
     await accessible(member);
@@ -444,9 +534,11 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByText("Your access has been suspended.")).toBeVisible();
     await expect(place(member, "Organization")).toHaveCount(0);
     await member.goto("/account");
-    await expect(member.getByRole("heading", { name: "About you", level: 2 })).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
     await mine(member).filter({ hasText: "Profile" }).click();
-    await expect(member.getByRole("button", { name: "Save profile" })).toBeDisabled();
+    // What they said is still there to read, with nothing to open it for changing.
+    await expect(member.getByRole("heading", { name: "Summer analyst" })).toBeVisible();
+    await expect(member.locator(".round-button")).toHaveCount(0);
     await member.goto("/organization");
     await expect(
       member.getByRole("heading", { name: "Nothing here is open to you" }),
@@ -562,7 +654,7 @@ test("the AI button leads to a person's AI connections and clears on disconnect"
   await page.goto("/account");
   const section = page.getByRole("region", { name: "AI connections" });
   const join = page.getByRole("button", { name: "Continue", exact: true });
-  const ready = page.getByRole("heading", { name: "About you", level: 2 });
+  const ready = page.getByRole("heading", { name: "Your app use" });
   await expect(join.or(ready).first()).toBeVisible();
   if (await join.isVisible()) await join.click();
   await expect(ready).toBeVisible();

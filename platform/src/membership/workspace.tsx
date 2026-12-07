@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { SignInCard } from "./sign-in-card";
 import type { Audit, Command, OwnAction, View } from "./contracts";
-import { AddMember, LevelEditor, MemberEditor, ProfileEditor } from "./editors";
-import { organizationRole } from "./access-summary";
+import { AddMember, LevelEditor, MemberEditor } from "./editors";
+import { OwnProfile } from "./own-profile";
 import { rememberMe } from "./me";
 import { Overview, type ActivityLoad } from "./overview";
 import {
@@ -20,10 +20,8 @@ import {
 } from "./places";
 import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
-import { PhotoPicker } from "../people/photo-picker";
-import { HistoryAtSlice, Roster } from "./roster";
+import { Roster } from "./roster";
 import type { AppUse } from "../usage/usage";
-import { assignedRole } from "./semester";
 
 /** The part of the account page where a person changes what they said about themselves. */
 async function readResponse(response: Response) {
@@ -357,40 +355,7 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
             />
           )}
           {!place && mine === "profile" && (
-            <div className="profile-grid">
-              <div className="profile-side">
-                <aside className="account-card profile-summary">
-                  <Avatar
-                    className="profile-avatar"
-                    name={view.me.name}
-                    photo={view.me.photo}
-                    size={64}
-                  />
-                  {view.me.status !== "suspended" && (
-                    <PhotoPicker hasPhoto={Boolean(view.me.photo)} onChanged={load} />
-                  )}
-                  <h2>{view.me.name || "Your profile"}</h2>
-                  <p>
-                    {assignedRole(view.me.positions, view.firm.semester) ||
-                      view.me.title ||
-                      "Slice Consulting"}
-                  </p>
-                  <strong aria-label="Your organization role">
-                    {organizationRole(view.me, view.permissions)}
-                  </strong>
-                  <span className={`status-badge status-${view.me.status}`}>
-                    {view.me.status === "pending" ? "Pending approval" : view.me.status}
-                  </span>
-                  <p className="field-note">
-                    {view.me.owner && view.me.status === "active"
-                      ? "As a Slice admin, you have full access, regardless of your base access level."
-                      : "Your access comes from your assigned level and any individual permissions."}
-                  </p>
-                </aside>
-                <HistoryAtSlice view={view} />
-              </div>
-              <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
-            </div>
+            <OwnProfile view={view} saveAll={saveAll} busy={busy} problem={error} onPhoto={load} />
           )}
           {active === "roster" && <Roster view={view} saveAll={saveAll} busy={busy} />}
           {active === "members" && (

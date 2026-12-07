@@ -6,6 +6,7 @@ import {
   enroll,
   emptyState,
   memberView,
+  personAbout,
 } from "./domain";
 
 const ownerIdentity = { subject: "owner-sub", email: "owner@example.test", emailManaged: true };
@@ -259,6 +260,136 @@ describe("membership authorization", () => {
     expect(JSON.stringify(memberView(s, lead.subject))).not.toContain("555-0100");
     // Another ordinary member is told nothing about them beyond the directory, if that.
     expect(JSON.stringify(memberView(s, person.subject).members)).not.toContain("555-0100");
+  });
+
+  const job = {
+    title: "Summer analyst",
+    employer: "Northwind Bank",
+    kind: "Internship",
+    startMonth: "2025-06",
+    endMonth: "2025-08",
+    city: "New York",
+    summary: "Built a pricing model.",
+  };
+  const current = { ...job, title: "Research assistant", startMonth: "2026-01", endMonth: "" };
+  const long = {
+    about: "I study finance and like messy data.",
+    linkedin: "linkedin.com/in/person-example/",
+    experience: [job, { ...current, fromAi: true }],
+  };
+
+  it("keeps the about text, the LinkedIn address and the experience, newest job first", () => {
+    const { s, personId } = threePeople();
+    const saved = (state: typeof s) => state.members.find((m) => m.id === personId)!.details!;
+    const full = run(s, profile({ details: { ...details, ...long } }), person.subject);
+    expect(saved(full)).toEqual({
+      ...details,
+      about: long.about,
+      // Kept as LinkedIn's own address, whatever was typed around it.
+      linkedin: "https://www.linkedin.com/in/person-example",
+      experience: [{ ...current, fromAi: true }, job],
+    });
+    // A page or tool that does not know the three long parts leaves them as they were.
+    const older = run(
+      full,
+      profile({ details: { ...details, major: "Marketing" } }),
+      person.subject,
+    );
+    expect(saved(older)).toMatchObject({ major: "Marketing", about: long.about });
+    expect(saved(older).experience).toHaveLength(2);
+    // Sent as blank, they are taken away, and nothing is kept in their place.
+    const emptied = run(
+      full,
+      profile({ details: { ...details, about: "", linkedin: "", experience: [] } }),
+      person.subject,
+    );
+    expect(saved(emptied)).toEqual(details);
+    // Experience alone is enough for a profile to be kept.
+    const blank = {
+      phone: "",
+      university: "",
+      school: "",
+      major: "",
+      year: "",
+      joinedSemester: "",
+      graduationSemester: "",
+      skills: [],
+    };
+    const only = run(
+      emptied,
+      profile({ details: { ...blank, experience: [job] } }),
+      person.subject,
+    );
+    expect(saved(only)).toEqual({ ...blank, experience: [job] });
+    const none = run(only, profile({ details: { ...blank, experience: [] } }), person.subject);
+    expect(none.members.find((m) => m.id === personId)).not.toHaveProperty("details");
+  });
+
+  it("refuses an about text, a LinkedIn address or a job that is not what the profile offers", () => {
+    const { s } = threePeople();
+    for (const bad of [
+      { about: "x".repeat(601) },
+      { linkedin: "https://example.test/in/person" },
+      { linkedin: "https://linkedin.com.example.test/in/person" },
+      { linkedin: "https://user:pass@www.linkedin.com/in/person" },
+      { linkedin: "javascript:alert(1)//linkedin.com/in/person" },
+      { linkedin: "linkedin.com" },
+      { experience: [{ ...job, kind: "Side hustle" }] },
+      { experience: [{ ...job, title: "" }] },
+      { experience: [{ ...job, startMonth: "June 2025" }] },
+      { experience: [{ ...job, endMonth: "2025-05" }] },
+      { experience: [{ ...job, summary: "x".repeat(601) }] },
+      { experience: [{ ...job, fromAi: false }] },
+      { experience: [{ ...job, salary: "100" }] },
+      { experience: Array.from({ length: 31 }, () => job) },
+    ])
+      expect(
+        () => run(s, profile({ details: { ...details, ...bad } }), person.subject),
+        JSON.stringify(bad).slice(0, 80),
+      ).toThrow();
+  });
+
+  it("keeps the long parts off every list, and answers a person's page by who is asking", () => {
+    const { s: before, lead, personId } = threePeople();
+    const s = run(before, profile({ details: { ...details, ...long } }), person.subject);
+    const kept = s.members.find((m) => m.id === personId)!;
+    const viewer = (subject: string) => s.members.find((m) => m.subject === subject)!;
+    // The person's own view carries all of it, for their profile.
+    expect(memberView(s, person.subject).me.details).toEqual(kept.details);
+    // The member list never does, not even for a Slice admin: the short parts only.
+    const listed = memberView(s, ownerIdentity.subject).members.find((m) => m.id === personId);
+    expect(listed).toMatchObject({ details: { ...details, linkedin: kept.details!.linkedin } });
+    expect(JSON.stringify(memberView(s, ownerIdentity.subject).members)).not.toContain(
+      "messy data",
+    );
+    expect(JSON.stringify(memberView(s, lead.subject))).not.toContain("Northwind Bank");
+    // Their page: the person and a Slice admin are sent everything.
+    for (const who of [person.subject, ownerIdentity.subject])
+      expect(personAbout(kept, viewer(who))).toEqual({
+        id: personId,
+        whole: true,
+        details: kept.details,
+      });
+    // Anyone else is sent it without the phone number and without the AI marks.
+    const shared = personAbout(kept, viewer(lead.subject));
+    expect(shared.whole).toBe(false);
+    expect(shared.details).toMatchObject({
+      about: long.about,
+      major: "Finance",
+      skills: ["Excel", "SQL"],
+    });
+    expect(shared.details).not.toHaveProperty("phone");
+    expect(JSON.stringify(shared)).not.toContain("555-0100");
+    expect(JSON.stringify(shared)).not.toContain("fromAi");
+    expect(shared.details!.experience).toHaveLength(2);
+    // The state itself is left as it was.
+    expect(kept.details!.experience![0]).toHaveProperty("fromAi", true);
+    // Someone who has said nothing has nothing to send.
+    expect(personAbout(viewer(lead.subject), viewer(person.subject))).toEqual({
+      id: viewer(lead.subject).id,
+      whole: false,
+      details: null,
+    });
   });
 
   it("keeps a member's details out of the access history for everyone but Slice admins", () => {

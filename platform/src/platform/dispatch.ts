@@ -7,6 +7,7 @@ import type { AppDescriptor, AppModule, AppPageProps } from "./contracts";
 import type { MemberApps } from "../member-apps/service";
 import type { Skills } from "../skills/service";
 import type { AskHistory } from "../history/tool";
+import type { ProfileStore } from "../membership/profile-tool";
 
 export interface PlatformDependencies {
   catalog: readonly AppDescriptor[];
@@ -19,6 +20,11 @@ export interface PlatformDependencies {
   skills?: Skills;
   /** Slice's history (docs/history.md). Left out, no AI is offered the tool that reads it. */
   history?: AskHistory;
+  /**
+   * Where members' profiles are kept (src/membership/profile-tool.ts). Left out, no AI is offered
+   * the tools that read a member's own profile and add experience to it.
+   */
+  profiles?: ProfileStore;
   /**
    * Counts a person opening one of a built-in app's pages (src/usage/usage.ts). It never fails.
    * Left out, nothing is counted.

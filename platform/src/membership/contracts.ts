@@ -42,9 +42,49 @@ export const CLASS_YEARS = [
 ] as const;
 /** A semester as a member picks it, such as "Fall 2026". */
 export const SEMESTER = /^(Spring|Summer|Fall) (19|20)\d\d$/;
+/** What kind of work one entry of a person's experience was. */
+export const EXPERIENCE_KINDS = [
+  "Internship",
+  "Part-time job",
+  "Full-time job",
+  "Campus job",
+  "Research",
+  "Volunteer",
+  "Other",
+] as const;
+/** A year and a month, such as "2026-06". */
+export const MONTH = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
+/** How many entries of experience a profile holds. */
+export const EXPERIENCE_LIMIT = 30;
+/** How long a person's own words about themselves, or about one job, can be. */
+export const ABOUT_LENGTH = 600;
 /**
- * What a member says about themselves beyond their name and role. It is private: shown to the
- * member and to Slice's admins, and to nobody else, in the member list or in the access history.
+ * One job, internship or other piece of work on a person's profile, the way Alumni Match keeps
+ * one, so the two can be brought together later.
+ */
+export interface Experience {
+  title: string;
+  /** Where it was: the employer or organization. */
+  employer: string;
+  kind: (typeof EXPERIENCE_KINDS)[number];
+  /** A year and a month, such as "2026-06". */
+  startMonth: string;
+  /** "" while they are still there. */
+  endMonth: string;
+  city: string;
+  summary: string;
+  /**
+   * Set while the entry is as the person's AI added it, so their profile can ask them to check it.
+   * Saving the entry from the page clears it. Told to the person only.
+   */
+  fromAi?: true;
+}
+/**
+ * What a member says about themselves beyond their name and role. Other members who are told who
+ * the person is are shown all of it but the phone number, on the person's page
+ * (`sharedDetails`, src/membership/profile-facts.ts); the phone number is for the member and
+ * Slice's admins. The lists everyone is sent, and the access history, carry none of it for other
+ * members.
  */
 export interface MemberDetails {
   phone: string;
@@ -57,7 +97,28 @@ export interface MemberDetails {
   joinedSemester: string;
   /** The semester they expect to graduate, or "". */
   graduationSemester: string;
+  /** What they are good at, in their words. Unrelated to AI skills (docs/skills.md). */
   skills: string[];
+  /** A few lines in their own words. Absent when not said, as are the two below. */
+  about?: string;
+  /** The address of their LinkedIn profile, starting https://www.linkedin.com/. */
+  linkedin?: string;
+  /** Newest first. */
+  experience?: Experience[];
+}
+/** A member's details as another member is shown them: no phone number, no AI marks. */
+export type SharedDetails = Omit<MemberDetails, "phone" | "experience"> & {
+  experience?: Omit<Experience, "fromAi">[];
+};
+/**
+ * What one person said about themselves, as answered to someone who is told who they are
+ * (`GET /api/membership?person=<id>`). `whole` is true for the person and Slice's admins, who are
+ * sent the phone number too. `details` is null when the person has said nothing.
+ */
+export interface PersonAbout {
+  id: string;
+  whole: boolean;
+  details: MemberDetails | SharedDetails | null;
 }
 /** The positions a person can hold at the firm, in the order they are listed. */
 export const POSITIONS = [
@@ -563,6 +624,26 @@ const line = z.string().trim().max(120);
 const semester = z.union([z.literal(""), z.string().regex(SEMESTER)]);
 const position = z.enum(POSITIONS.map((item) => item.id) as [PositionId, ...PositionId[]]);
 const projectRole = z.enum(PROJECT_ROLES.map((item) => item.id) as [ProjectRole, ...ProjectRole[]]);
+/**
+ * A LinkedIn profile's address as it is kept: https, linkedin.com's own host, and the path alone.
+ * Null for anything else, so a link on someone's profile only ever leads to LinkedIn.
+ */
+export function linkedinAddress(typed: string): string | null {
+  const value = typed.trim();
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password || url.port) return null;
+  if (host !== "linkedin.com" && !host.endsWith(".linkedin.com")) return null;
+  const path = url.pathname.replace(/\/+$/, "");
+  if (!path) return null;
+  return `https://www.linkedin.com${path}`;
+}
 export const detailsSchema = z.strictObject({
   phone: z
     .string()
@@ -585,6 +666,42 @@ export const detailsSchema = z.strictObject({
           skills.findIndex((other) => other.toLowerCase() === skill.toLowerCase()) === at,
       ),
     ),
+  // Left out by a page or tool that does not know these three; what is saved then stays.
+  about: z.string().trim().max(ABOUT_LENGTH).optional(),
+  linkedin: z
+    .string()
+    .trim()
+    .max(200)
+    .transform((typed, context) => {
+      if (!typed) return "";
+      const address = linkedinAddress(typed);
+      if (address) return address;
+      context.addIssue({
+        code: "custom",
+        message: "Give a LinkedIn address, such as linkedin.com/in/your-name",
+      });
+      return z.NEVER;
+    })
+    .optional(),
+  experience: z
+    .array(
+      z
+        .strictObject({
+          title: z.string().trim().min(1).max(120),
+          employer: z.string().trim().min(1).max(120),
+          kind: z.enum(EXPERIENCE_KINDS),
+          startMonth: z.string().regex(MONTH),
+          endMonth: z.union([z.literal(""), z.string().regex(MONTH)]),
+          city: z.string().trim().max(80),
+          summary: z.string().trim().max(ABOUT_LENGTH),
+          fromAi: z.literal(true).optional(),
+        })
+        .refine((job) => !job.endMonth || job.endMonth >= job.startMonth, {
+          message: "The job ends before it starts.",
+        }),
+    )
+    .max(EXPERIENCE_LIMIT)
+    .optional(),
 });
 export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({

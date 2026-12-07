@@ -1,19 +1,27 @@
 "use client";
-// One person's page: who they are, their role and the apps of theirs the viewer can open. What
-// only the person and Slice admins are told (phone, studies, skills) is shown to nobody else,
-// because the server sends it to nobody else.
+// One person's page: who they are, their role, what they said about themselves and the apps of
+// theirs the viewer can open. What they said is asked for once the viewer is known to be told
+// about them; the phone number is shown only where the server sent it, which is to the person and
+// to Slice admins.
 import { useCallback, useEffect, useState } from "react";
-import type { View } from "../membership/contracts";
+import type { PersonAbout, View } from "../membership/contracts";
 import {
+  loadPerson,
   loadView,
   MembershipRequestError,
   type NeedsProfile,
 } from "../membership/membership-client";
 import { projectRoleName } from "../membership/roster";
 import { positionLine } from "../membership/semester";
+import { profileParts, studiesLine } from "../membership/profile-facts";
 import { SignInCard } from "../membership/sign-in-card";
+import { AboutCard, ExperienceCard, GoodAtCard, ReachCard, StudiesCard } from "./about-cards";
 import { Avatar } from "./avatar";
 import { profileFor, type Profile } from "./profile";
+
+/** What the person said about themselves, once asked for. */
+export type AboutLoad =
+  { kind: "loading" } | { kind: "failed" } | { kind: "ready"; about: PersonAbout };
 
 export type ProfileLoad =
   | { kind: "loading" }
@@ -77,30 +85,6 @@ function Skills({ profile }: { profile: Profile }) {
   );
 }
 
-function About({ profile }: { profile: Profile }) {
-  if (profile.rows.length === 0) return null;
-  return (
-    <section className="account-card" aria-labelledby="profile-about">
-      <h2 id="profile-about">About</h2>
-      <dl className="about-list">
-        {profile.rows.map((row) => (
-          <div key={row.label}>
-            <dt>{row.label}</dt>
-            <dd className={row.value ? undefined : "about-blank"}>{row.value || "Not added"}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="field-note">
-        {profile.isMe
-          ? "Other members see your name, your role and your apps. Only you and Slice admins see the rest."
-          : profile.hasPrivate
-            ? "Other members see the name, the role and the apps. Only this person and Slice admins see the rest."
-            : "Other members see the name, the role and the apps. You see the email address because you manage members."}
-      </p>
-    </section>
-  );
-}
-
 function AtSlice({ profile }: { profile: Profile }) {
   if (profile.positions.length + profile.projects.length === 0) return null;
   return (
@@ -140,9 +124,23 @@ function AtSlice({ profile }: { profile: Profile }) {
 }
 
 /** A loaded page for someone signed in, for the person whose ID is in the address. */
-export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) {
+export function ProfileContent({
+  load,
+  id,
+  about = { kind: "loading" },
+}: {
+  load: ProfileLoad;
+  id: string;
+  about?: AboutLoad;
+}) {
   const view = load.kind === "loaded" && "me" in load.view ? load.view : null;
   const profile = view ? profileFor(view, id) : null;
+  const details = about.kind === "ready" ? about.about.details : null;
+  const studies = details ? studiesLine(details) : "";
+  const blank =
+    profile?.isMe &&
+    about.kind === "ready" &&
+    profileParts(details ?? undefined).every((part) => !part.filled);
   return (
     <>
       <nav className="guide-actions" aria-label="Profile page actions">
@@ -191,10 +189,17 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
               className="profile-avatar"
               name={profile.name}
               photo={profile.photo}
-              size={64}
+              size={72}
             />
             <h1>{profile.name}</h1>
             <p>{profile.title || "Slice Consulting"}</p>
+            {studies && <p className="field-note">{studies}</p>}
+            {details?.joinedSemester && (
+              <p className="field-note">Joined Slice in {details.joinedSemester}</p>
+            )}
+            {profile.memberSince && (
+              <p className="field-note">On Slice OS since {profile.memberSince}</p>
+            )}
             {profile.status && (
               <span className={`status-badge status-${profile.status}`}>
                 {STATUS[profile.status]}
@@ -202,10 +207,43 @@ export function ProfileContent({ load, id }: { load: ProfileLoad; id: string }) 
             )}
           </aside>
           <div className="profile-sections">
+            {about.kind === "loading" && (
+              <p role="status">Loading what {profile.isMe ? "you" : "they"} said…</p>
+            )}
+            {about.kind === "failed" && (
+              <p className="notice error-notice" role="alert">
+                The rest of this profile could not be loaded. Refresh the page to try again.
+              </p>
+            )}
+            {blank && (
+              <section className="account-card">
+                <h2>Your profile is empty</h2>
+                <p>
+                  Add a few lines about yourself, your experience and your studies, so other members
+                  know who you are.
+                </p>
+                <a className="primary-button" href="/account#profile">
+                  Fill in your profile
+                </a>
+              </section>
+            )}
+            <AboutCard details={details} />
+            <ExperienceCard details={details} />
+            <StudiesCard details={details} />
+            <GoodAtCard details={details} />
+            <AtSlice profile={profile} />
             <Apps profile={profile} />
             <Skills profile={profile} />
-            <AtSlice profile={profile} />
-            <About profile={profile} />
+            <ReachCard details={details} email={profile.email} />
+            {about.kind === "ready" && !profile.isMe && (
+              <p className="field-note">
+                {about.about.whole
+                  ? "You are shown the phone number because you are a Slice admin. Other members are not."
+                  : profile.email
+                    ? "You are shown the email address because you manage members. Phone numbers are shown only to the person and Slice admins."
+                    : "Members choose what to say here. Phone numbers and email addresses are not shown."}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -230,5 +268,20 @@ export function ProfileView({ id }: { id: string }) {
   useEffect(() => {
     void read();
   }, [read]);
-  return <ProfileContent load={load} id={id} />;
+  // What they said is asked for only once this viewer is known to be told about the person, so a
+  // page for someone they were told nothing about asks the server nothing more.
+  const [about, setAbout] = useState<AboutLoad>({ kind: "loading" });
+  const known = load.kind === "loaded" && "me" in load.view && profileFor(load.view, id) !== null;
+  useEffect(() => {
+    if (!known) return;
+    let current = true;
+    loadPerson(id).then(
+      (answer) => current && setAbout({ kind: "ready", about: answer }),
+      () => current && setAbout({ kind: "failed" }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [known, id]);
+  return <ProfileContent load={load} id={id} about={about} />;
 }

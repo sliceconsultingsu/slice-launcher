@@ -1,53 +1,37 @@
 "use client";
-// The top of a person's account: what they have on Slice at a glance, what they said about
-// themselves, the apps they run and what they did lately. It shows only what Slice already knows.
+// The top of a person's account: who they are on Slice, their semester, a few numbers, the apps
+// they run and what they did lately. It shows only what Slice already knows. What they said about
+// themselves is on their profile, one tab over, and is not repeated here.
 // Kept as plain functions of the membership view so each part can be tested without a browser.
 import { browse } from "../lib/app-sections";
 import { tilesFor } from "../lib/app-tiles";
 import { apps as builtIn, getAppUrl } from "../lib/apps";
-import type { MemberDetails, OwnAction, View } from "./contracts";
+import { Avatar } from "../people/avatar";
+import { profileUrl } from "../people/owners";
+import { organizationRole } from "./access-summary";
+import type { OwnAction, View } from "./contracts";
+import { profileParts } from "./profile-facts";
 import { projectsOf, Team } from "./roster";
 import { assignedRole } from "./semester";
 import type { AppUse } from "../usage/usage";
 
-/** The numbers across the top of the overview. */
+/** The numbers under the top of the overview that Slice knows as soon as the page has loaded. */
 export function overviewStats(view: View): { label: string; value: string }[] {
-  const [all, yours, , shared] = browse(tilesFor(view));
+  const [all, yours] = browse(tilesFor(view));
   return [
     { label: "Apps you can open", value: String(all.tiles.length) },
     { label: "Apps you own", value: String(yours.tiles.length) },
-    { label: "Shared with you", value: String(shared.tiles.length) },
     { label: "Projects you have been on", value: String(projectsOf(view.firm, view.me.id).length) },
-    {
-      label: "Member since",
-      value: new Date(view.me.joinedAt).toLocaleDateString("en-US", {
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      }),
-    },
   ];
 }
 
-/**
- * What is known about a person, as label and value; a blank value was never filled in. Their role
- * is the position Slice assigned them for `semester` where it has, and what they wrote otherwise.
- */
-export function aboutRows(me: View["me"], semester = ""): { label: string; value: string }[] {
-  const said: Partial<MemberDetails> = me.details ?? {};
-  return [
-    { label: "Role", value: assignedRole(me.positions, semester) || me.title },
-    { label: "Email", value: me.email },
-    { label: "Phone", value: said.phone ?? "" },
-    { label: "University", value: said.university ?? "" },
-    { label: "School", value: said.school ?? "" },
-    { label: "Major", value: said.major ?? "" },
-    { label: "Year", value: said.year ?? "" },
-    { label: "Joined the firm", value: said.joinedSemester ?? "" },
-    { label: "Graduates", value: said.graduationSemester ?? "" },
-    { label: "Skills", value: (said.skills ?? []).join(", ") },
-  ];
-}
+/** When a person joined Slice OS, such as "Sep 2025". */
+export const memberSince = (joinedAt: string) =>
+  new Date(joinedAt).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
 const DID: Record<string, (what: string) => string> = {
   "profile.update": () => "Updated your profile",
@@ -80,6 +64,30 @@ export function actionLine(item: Pick<OwnAction, "action" | "targetId">, view: V
   return (DID[item.action] ?? (() => item.action.replaceAll(".", " ")))(what);
 }
 
+const day = (at: string) =>
+  new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * A person's own actions as the overview lists them: the same thing done to the same thing several
+ * times running on one day is one line that says how many times. A profile filled in a part at a
+ * time is then one line, not ten.
+ */
+export function foldedActivity(items: readonly OwnAction[]): (OwnAction & { times: number })[] {
+  const lines: (OwnAction & { times: number })[] = [];
+  for (const item of items) {
+    const last = lines.at(-1);
+    if (
+      last &&
+      last.action === item.action &&
+      last.targetId === item.targetId &&
+      day(last.at) === day(item.at)
+    )
+      last.times += 1;
+    else lines.push({ ...item, times: 1 });
+  }
+  return lines;
+}
+
 export type ActivityLoad =
   { kind: "loading" } | { kind: "error" } | { kind: "ready"; items: OwnAction[]; usage?: AppUse[] };
 
@@ -93,13 +101,14 @@ export function timeSpent(seconds: number): string {
   if (hours < 1) return `${minutes} min`;
   return minutes % 60 === 0 ? `${hours} hr` : `${hours} hr ${minutes % 60} min`;
 }
-/** The two numbers about a person's own use of apps, once it has loaded. */
-export function usageStats(usage: AppUse[]): { label: string; value: string }[] {
+const TIME_IN_APPS = `Time in apps, last ${USAGE_DAYS} days`;
+/** The number about a person's own use of apps; a dash until it has loaded. */
+export function usageStats(usage: AppUse[] | null): { label: string; value: string }[] {
+  if (!usage) return [{ label: TIME_IN_APPS, value: "–" }];
   const seconds = usage.reduce((sum, app) => sum + app.seconds, 0);
   return [
-    { label: `Apps used, last ${USAGE_DAYS} days`, value: String(usage.length) },
     {
-      label: `Time in apps, last ${USAGE_DAYS} days`,
+      label: TIME_IN_APPS,
       value: seconds < 60 ? (usage.length ? "under 1 min" : "0 min") : timeSpent(seconds),
     },
   ];
@@ -128,17 +137,43 @@ export function Overview({
 }) {
   const yours = browse(tilesFor(view))[1].tiles;
   const { semester } = view.firm;
-  const about = aboutRows(view.me, semester);
-  const role = assignedRole(view.me.positions, semester);
-  const teams = projectsOf(view.firm, view.me.id).filter(
-    (project) => project.semester === semester,
-  );
+  const me = view.me;
+  const role = assignedRole(me.positions, semester);
+  const teams = projectsOf(view.firm, me.id).filter((project) => project.semester === semester);
   const usage = activity.kind === "ready" ? (activity.usage ?? []) : null;
-  const missing = about.filter((row) => !row.value).length;
+  const parts = profileParts(me.details);
+  const missing = parts.filter((part) => !part.filled).map((part) => part.name);
   return (
     <div className="overview">
+      <section className="account-card overview-head" aria-labelledby="overview-you">
+        <Avatar className="profile-avatar" name={me.name} photo={me.photo} size={72} />
+        <div className="overview-who">
+          <h2 id="overview-you">{me.name || "Your account"}</h2>
+          <p>{role || me.title || "Slice Consulting"}</p>
+          <p className="overview-meta">
+            <strong aria-label="Your organization role">
+              {organizationRole(me, view.permissions)}
+            </strong>
+            <span>On Slice OS since {memberSince(me.joinedAt)}</span>
+          </p>
+          {missing.length > 0 && me.status !== "suspended" && (
+            <p className="field-note">
+              {parts.length - missing.length} of {parts.length} parts of your profile are filled in.
+              Still to add: {missing.join(", ")}.
+            </p>
+          )}
+        </div>
+        <div className="overview-actions">
+          <a className="secondary-button" href={editHref}>
+            {missing.length > 0 ? "Finish your profile" : "Edit profile"}
+          </a>
+          <a className="secondary-button" href={profileUrl(me.id)}>
+            See your page
+          </a>
+        </div>
+      </section>
       <dl className="stat-grid">
-        {[...overviewStats(view), ...(usage ? usageStats(usage) : [])].map((stat) => (
+        {[...overviewStats(view), ...usageStats(usage)].map((stat) => (
           <div key={stat.label} className="account-card stat-tile">
             <dt>{stat.label}</dt>
             <dd>{stat.value}</dd>
@@ -170,25 +205,6 @@ export function Overview({
               See all positions and projects
             </a>
           )}
-        </section>
-        <section className="account-card" aria-labelledby="overview-about">
-          <h2 id="overview-about">About you</h2>
-          <dl className="about-list">
-            {about.map((row) => (
-              <div key={row.label}>
-                <dt>{row.label}</dt>
-                <dd className={row.value ? undefined : "about-blank"}>
-                  {row.value || "Not added"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="field-note">
-            Only you and Slice admins can see your phone, studies and skills.
-          </p>
-          <a className="secondary-button" href={editHref}>
-            {missing > 0 ? "Add your details" : "Edit profile"}
-          </a>
         </section>
         <section className="account-card" aria-labelledby="overview-apps">
           <h2 id="overview-apps">Your apps</h2>
@@ -248,14 +264,14 @@ export function Overview({
             <p>Nothing yet. What you change on Slice is listed here.</p>
           ) : (
             <ol className="overview-list">
-              {activity.items.map((item) => (
+              {foldedActivity(activity.items).map((item) => (
                 <li key={item.id}>
-                  <span>{actionLine(item, view)}</span>
+                  <span>
+                    {actionLine(item, view)}
+                    {item.times > 1 ? `, ${item.times} times` : ""}
+                  </span>
                   <time className="field-note" dateTime={item.at}>
-                    {new Date(item.at).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {day(item.at)}
                   </time>
                 </li>
               ))}

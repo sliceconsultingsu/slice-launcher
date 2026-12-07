@@ -91,6 +91,19 @@ async function member(
       joinedSemester: "",
       graduationSemester: "",
       skills: ["Excel"],
+      about: "I study finance and like messy data.",
+      linkedin: "linkedin.com/in/synthetic-example",
+      experience: [
+        {
+          title: "Summer analyst",
+          employer: "Northwind Bank",
+          kind: "Internship",
+          startMonth: "2025-06",
+          endMonth: "2025-08",
+          city: "New York",
+          summary: "Built a pricing model for a client pitch.",
+        },
+      ],
     },
   });
   await send(admin, {
@@ -276,8 +289,8 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await olive.page.screenshot({ path: test.info().outputPath("owner-note-mobile.png") });
     await olive.page.setViewportSize({ width: 1280, height: 720 });
 
-    // The icon opens Morgan's profile: her name, role and the app, and nothing she said about
-    // herself.
+    // The icon opens Morgan's profile: her name, role and the app, and what she said about
+    // herself, without her phone number or her email address.
     await icon.click();
     await expect(olive.page).toHaveURL(new RegExp(`/people/${morganId}$`));
     await expect(olive.page.getByRole("heading", { level: 1 })).toHaveText("Morgan Example");
@@ -294,9 +307,20 @@ test("a member sees who owns an app on its card and opens that person's profile"
       "href",
       "/apps/example",
     );
+    await expect(main.getByRole("heading", { name: "About", exact: true })).toBeVisible();
+    await expect(main.getByText("I study finance and like messy data.")).toBeVisible();
+    await expect(main.getByRole("heading", { name: "Summer analyst" })).toBeVisible();
+    await expect(main.getByText("Jun 2025 to Aug 2025 · New York")).toBeVisible();
+    await expect(main.getByText("Finance, Syracuse University")).toBeVisible();
+    await expect(main.locator(".chip-list li")).toHaveText(["Excel"]);
+    await expect(
+      main.getByRole("link", { name: "linkedin.com/in/synthetic-example" }),
+    ).toHaveAttribute("href", "https://www.linkedin.com/in/synthetic-example");
+    await expect(main.getByText("Phone numbers and email addresses are not shown.")).toBeVisible();
     await expect(main).not.toContainText("555");
     await expect(main).not.toContainText("@");
-    await expect(main).not.toContainText("Syracuse");
+    // The cards are for reading here: nothing opens one for changing.
+    await expect(main.locator(".round-button")).toHaveCount(0);
     await expect(main.getByRole("link", { name: "Edit profile" })).toHaveCount(0);
     await accessible(olive.page);
     await olive.page.screenshot({
@@ -317,15 +341,27 @@ test("a member sees who owns an app on its card and opens that person's profile"
     );
     expect(olivesView).not.toContain("555-0142");
     expect(olivesView).not.toContain("morgan@example.test");
+    // Nor does what she is answered about Morgan herself, which is where the cards came from.
+    const told = await olive.context.request.get(`/api/membership?person=${morganId}`);
+    expect(await told.json()).toMatchObject({ id: morganId, whole: false });
+    expect(await told.text()).not.toContain("555-0142");
+    expect(await told.text()).not.toContain("@");
+    // Someone she was told nothing about is answered as nobody.
+    expect((await olive.context.request.get("/api/membership?person=not-a-member")).status()).toBe(
+      404,
+    );
 
     // Her own profile says it is hers, shows all of it, and leads to where she changes it.
     await olive.page.goto(`/people/${oliveId}`);
     await expect(olive.page.getByRole("heading", { level: 1 })).toHaveText("Olive Example");
     await expect(main.getByText("olive@example.test")).toBeVisible();
-    await expect(main.getByText("Only you and Slice admins see the rest.")).toBeVisible();
+    await expect(main.getByRole("heading", { name: "How to reach" })).toBeVisible();
     await main.getByRole("link", { name: "Edit profile" }).click();
     await expect(olive.page).toHaveURL(/\/account#profile$/);
-    await expect(olive.page.getByLabel("Name", { exact: true })).toHaveValue("Olive Example");
+    await expect(
+      olive.page.getByRole("heading", { name: "Olive Example", level: 2 }),
+    ).toBeVisible();
+    await expect(olive.page.getByRole("button", { name: "Edit about" })).toBeVisible();
     // The member directory opens a person's profile too, and shows the pictures there are.
     await olive.page.goto("/organization#members");
     const row = olive.page.getByRole("link", { name: /Morgan Example/ });
@@ -353,7 +389,7 @@ test("a member sees who owns an app on its card and opens that person's profile"
     await expect(adminMain.getByText("+1 (315) 555-0142")).toBeVisible();
     await expect(adminMain.getByText("morgan@example.test")).toBeVisible();
     await expect(
-      adminMain.getByText("Only this person and Slice admins see the rest."),
+      adminMain.getByText("You are shown the phone number because you are a Slice admin."),
     ).toBeVisible();
     await accessible(admin.page);
     await admin.page.screenshot({

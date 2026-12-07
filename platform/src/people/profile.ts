@@ -1,12 +1,12 @@
 // One person's page as a viewer sees it. Kept apart from React so it can be tested directly. It
 // only arranges what the server already told this viewer in their membership view; nothing here
-// decides who may see what.
+// decides who may see what. What the person said about themselves is asked for apart from this
+// (loadPerson, src/membership/membership-client.ts), so the lists everyone is sent stay small.
 import { tilesFor } from "../lib/app-tiles";
 import type { VisibleApp } from "../lib/app-sections";
 import { skillTiles } from "../lib/member-app-model";
 import { getAppUrl } from "../lib/apps";
 import type { MemberRecord, Position, ProjectRole, View } from "../membership/contracts";
-import { aboutRows } from "../membership/overview";
 import { projectsOf } from "../membership/roster";
 import { assignedRole } from "../membership/semester";
 import { ownersOf } from "./owners";
@@ -35,13 +35,11 @@ export interface Profile {
   /** Set when the viewer manages members or it is their own, and the person is not active. */
   status?: MemberRecord["status"];
   /**
-   * Label and value rows beyond the name and role. Empty for most viewers: the email address is
-   * told to the person and to whoever manages members, and what a person said about themselves
-   * (phone, studies, skills) to the person and to Slice admins.
+   * Their email address and when they joined Slice OS, for the person themselves and for whoever
+   * manages members. Nobody else is sent either.
    */
-  rows: { label: string; value: string }[];
-  /** Whether `rows` holds what only the person and Slice admins are shown. */
-  hasPrivate: boolean;
+  email?: string;
+  memberSince?: string;
   /** The apps they own that the viewer can also see, by name. */
   apps: ProfileApp[];
   /** The skills they own that the viewer can also see, by name (docs/skills.md). */
@@ -80,17 +78,6 @@ export function profileFor(view: View, id: string): Profile | null {
   const photo = listed?.photo ?? owner?.photo ?? named?.photo;
   // A full record is the person's own, or what someone who manages members is sent.
   const record = listed && "email" in listed ? listed : null;
-  // What a person said about themselves reaches only them and Slice admins (memberRecordFor).
-  const hasPrivate = Boolean(record) && (isMe || view.me.owner);
-  const rows = !record
-    ? []
-    : [
-        { label: "Email", value: record.email },
-        { label: "Member since", value: since(record.joinedAt) },
-        ...(hasPrivate
-          ? aboutRows(record).filter((row) => row.label !== "Role" && row.label !== "Email")
-          : []),
-      ];
   // What of theirs this viewer was told about: only what the viewer can open or works on.
   const owned = (tiles: readonly VisibleApp[]) =>
     tiles
@@ -121,8 +108,7 @@ export function profileFor(view: View, id: string): Profile | null {
     ...(photo ? { photo } : {}),
     isMe,
     ...(record && record.status !== "active" ? { status: record.status } : {}),
-    rows,
-    hasPrivate,
+    ...(record ? { email: record.email, memberSince: since(record.joinedAt) } : {}),
     apps: owned(tilesFor(view)),
     skills: owned(skillTiles(view.apps)),
     positions: positions.map(({ semester, position, office }) => ({ semester, position, office })),
