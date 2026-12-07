@@ -1661,6 +1661,103 @@ describe("counting a person's use of an app", () => {
   });
 });
 
+describe("counting what happens inside an app", () => {
+  /** Ana's "notes" in the shape, counting one thing of its own, with somewhere to count. */
+  async function counting() {
+    const made = await setup();
+    await made.apps.publish(who("ana"), "notes", {
+      files: starter("Notes", "Shared notes.").map((file) =>
+        file.path === "app.json"
+          ? {
+              path: file.path,
+              text: JSON.stringify({
+                ...JSON.parse(file.text!),
+                events: [{ name: "note_saved", label: "Notes saved" }],
+              }),
+            }
+          : file,
+      ),
+    });
+    const counted: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      usage: {
+        open: async () => {},
+        seen: async () => {},
+        count: async (memberId, appId, kind, name) =>
+          void counted.push(`${memberId} ${appId} ${kind} ${name}`),
+      },
+    });
+    return { ...made, door, counted };
+  }
+  const own = { Origin: "https://notes.slice.example", "Sec-Fetch-Site": "same-origin" };
+  const said = (cookie: string | undefined, what: string, headers: Record<string, string> = own) =>
+    request("notes", `/__slice/count?${what}`, { cookie, method: "POST", headers });
+
+  it("counts a screen the app has and a name its app.json lists, for the person signed in", async () => {
+    const { door, enter, counted } = await counting();
+    const { cookie } = await enter("ana");
+    for (const what of ["screen=home", "screen=about", "event=note_saved"])
+      expect((await door(said(cookie, what), "notes")).status, what).toBe(204);
+    expect(counted).toEqual([
+      "ana-member notes screen home",
+      "ana-member notes screen about",
+      "ana-member notes event note_saved",
+    ]);
+  });
+
+  it("refuses a screen the app does not have and a name it does not list, and keeps nothing", async () => {
+    const { door, enter, counted } = await counting();
+    const { cookie } = await enter("ana");
+    const unlisted = await door(said(cookie, "event=note_deleted"), "notes");
+    expect(unlisted.status).toBe(400);
+    expect(((await unlisted.json()) as { error: string }).error).toBe(
+      'This app counts nothing named "note_deleted". List it in app.json under "events", as { "name", "label" }.',
+    );
+    // A screen is not a count, a count is not a screen, and a file is not a screen.
+    for (const what of ["screen=nowhere", "screen=note_saved", "event=home", "screen=app.css", ""])
+      expect((await door(said(cookie, what), "notes")).status, what).toBe(400);
+    expect(counted).toEqual([]);
+  });
+
+  it("is told only by the app's own page, with POST, by someone who may open the app", async () => {
+    const { door, enter, counted } = await counting();
+    const { cookie } = await enter("ana");
+    expect(
+      (await door(request("notes", "/__slice/count?screen=home", { cookie }), "notes")).status,
+    ).toBe(405);
+    const elsewhere = { Origin: "https://ledger.slice.example", "Sec-Fetch-Site": "same-site" };
+    expect((await door(said(cookie, "screen=home", elsewhere), "notes")).status).toBe(403);
+    expect((await door(said(undefined, "screen=home"), "notes")).status).toBe(401);
+    expect(counted).toEqual([]);
+  });
+
+  it("counts no screens for an app from before the shape, which has none", async () => {
+    const made = await setup();
+    const counted: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      usage: {
+        open: async () => {},
+        seen: async () => {},
+        count: async (...told) => void counted.push(told.join(" ")),
+      },
+    });
+    const { cookie } = await made.enter("max");
+    for (const what of ["screen=home", "screen=docs", "event=note_saved"])
+      expect((await door(said(cookie, what), "notes")).status, what).toBe(400);
+    expect(counted).toEqual([]);
+  });
+});
+
 describe("an app in the shape, at its own address", () => {
   const kitFiles: Record<string, string> = {
     "react.js": "export const React = 1;",

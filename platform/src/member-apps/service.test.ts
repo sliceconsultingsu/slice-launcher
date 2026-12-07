@@ -2026,6 +2026,13 @@ describe("an app in the shape", () => {
     expect(record.files.map((file) => file.path)).not.toContain("server.ts");
     expect(record.source!.map((file) => file.path)).toContain("server.ts");
     expect(record.tools!.map((tool) => tool.name)).toEqual(["add_item", "list_items"]);
+    // What the app counts for itself, so that only a name it lists is ever counted.
+    expect(record.events).toEqual([{ name: "item_added", label: "Items added" }]);
+    // And what its bar calls each screen, for Manage to call it the same.
+    expect(record.sections).toEqual([
+      { screen: "home", label: "List" },
+      { screen: "about", label: "About" },
+    ]);
     expect(record.toolsBy).toBeUndefined();
     expect((await repository.load()).memberApps[0]).toMatchObject({
       database: "db-for-notes",

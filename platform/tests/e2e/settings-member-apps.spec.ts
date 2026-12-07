@@ -1478,3 +1478,138 @@ test("a member builds an app by hand: a first screen, a new file, a file from th
     await riley.context.close();
   }
 });
+
+test("the people who run an app see how each screen is used and what the app counts", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const noor = await signIn(browser, "noor@example.test");
+  const screen = (title: string) =>
+    `import { Page } from "@slice/kit";\nexport default function Screen() {\n  return <Page title="${title}" />;\n}\n`;
+  // An app in the shape: a bar of three sections, one screen reached from another, and two
+  // things the app counts for itself, each with what to call it.
+  const files = [
+    {
+      path: "app.json",
+      text: JSON.stringify({
+        shape: 1,
+        name: "Project hours",
+        description: "Hours logged on each project this week.",
+        sections: [
+          { screen: "home", label: "This week", icon: "calendar" },
+          { screen: "log", label: "Log hours", icon: "clock" },
+          { screen: "projects", label: "Projects", icon: "folder" },
+        ],
+        events: [
+          { name: "hours_logged", label: "Hours logged" },
+          { name: "week_exported", label: "Weeks exported" },
+        ],
+      }),
+    },
+    { path: "guide.md", text: "# Project hours\n\nLog your hours against a project each week." },
+    { path: "screens/home.tsx", text: screen("This week") },
+    { path: "screens/log.tsx", text: screen("Log hours") },
+    { path: "screens/projects.tsx", text: screen("Projects") },
+    { path: "screens/one-project.tsx", text: screen("One project") },
+  ];
+  // slice-e2e-only: the harness serves nothing at an app's address, so this stands in for it.
+  await riley.context.route("https://project-hours.apps.slice-e2e-only.test/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Project hours</title>",
+    }),
+  );
+  const uses = (
+    context: BrowserContext,
+    opens: number,
+    seconds: number,
+    counts: { kind: "screen" | "event"; name: string; times: number }[],
+  ) =>
+    context.request.post("/__e2e/app-use", {
+      headers: { origin: origin() },
+      data: { appId: "project-hours", opens, seconds, counts },
+    });
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    await member(owner.context, noor.context, "Noor Example");
+    expect(
+      (
+        await riley.context.request.post("/__e2e/member-app", {
+          headers: { origin: origin() },
+          data: {
+            id: "project-hours",
+            name: "Project hours",
+            description: "Hours logged on each project this week.",
+            files,
+          },
+        })
+      ).status(),
+    ).toBe(200);
+    expect(
+      (
+        await uses(riley.context, 3, 1500, [
+          { kind: "screen", name: "home", times: 6 },
+          { kind: "screen", name: "log", times: 4 },
+          { kind: "screen", name: "one-project", times: 2 },
+          { kind: "event", name: "hours_logged", times: 4 },
+          { kind: "event", name: "week_exported", times: 1 },
+        ])
+      ).status(),
+    ).toBe(200);
+    expect(
+      (
+        await uses(noor.context, 2, 600, [
+          { kind: "screen", name: "home", times: 3 },
+          { kind: "screen", name: "log", times: 2 },
+          { kind: "screen", name: "projects", times: 1 },
+          { kind: "event", name: "hours_logged", times: 2 },
+        ])
+      ).status(),
+    ).toBe(200);
+
+    const { page } = riley;
+    await page.goto("/build/project-hours?open=manage");
+    const manage = page.getByRole("dialog", { name: "Manage Project hours" });
+    await expect(manage.getByRole("heading", { name: "Analytics" })).toBeVisible();
+    // Each screen under the name the app's bar gives it, most shown first; a screen that is not
+    // in the bar under its own name. Totals and how many people, and nobody's name.
+    const lists = manage.locator("ul.overview-list");
+    await expect(manage.getByRole("heading", { name: "By screen" })).toBeVisible();
+    await expect(lists.nth(1).getByRole("listitem")).toHaveText([
+      "This week9 times, 2 people",
+      "Log hours6 times, 2 people",
+      "One project2 times, 1 person",
+      "Projects1 time, 1 person",
+    ]);
+    await expect(manage.getByRole("heading", { name: "What people did" })).toBeVisible();
+    await expect(lists.nth(2).getByRole("listitem")).toHaveText([
+      "Hours logged6 times, 2 people",
+      "Weeks exported1 time, 1 person",
+    ]);
+    await expect(lists.nth(1).getByRole("link")).toHaveCount(0);
+    await expect(
+      manage.getByText(/Screens, and what the app counts for itself, are totals/),
+    ).toBeVisible();
+    // The app keeps nothing on Slice OS: it is screens only.
+    const behind = manage.getByRole("region", { name: "Behind the scenes" });
+    await expect(behind.getByText("Data kept on Slice OS")).toBeVisible();
+    await accessible(page);
+    await manage
+      .getByRole("heading", { name: "By person" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: test.info().outputPath("manage-screens-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await manage
+      .getByRole("heading", { name: "By person" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+    await page.screenshot({ path: test.info().outputPath("manage-screens-mobile.png") });
+  } finally {
+    await Promise.all([owner, riley, noor].map(({ context }) => context.close()));
+  }
+});

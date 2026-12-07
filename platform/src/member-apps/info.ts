@@ -10,7 +10,16 @@ import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
 import { offeredName } from "./app-tools";
 import { memberAppDescriptor, memberApps, shownVersion, toolsApproved } from "./registry";
-import type { AppUsage } from "../usage/usage";
+import type { AppUsage, Count } from "../usage/usage";
+
+/**
+ * A screen's name as a person reads it, for one that is not a section of the app's bar and so
+ * has no label of its own: "team-tasks" is "Team tasks", "home" is "Home".
+ */
+export const screenLabel = (name: string) => {
+  const words = name.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 /** One tool as the app's page lists it. */
 export interface ToolInfo {
@@ -62,9 +71,20 @@ export interface AppInfo {
    * How the app has been used lately (src/usage/usage.ts), for its owners and editors. Left out
    * for a skill, which has no pages to count, and where use is not being read.
    */
-  use?: Omit<AppUsage, "people"> & {
+  use?: Omit<AppUsage, "people" | "screens" | "events"> & {
     people: { id: string; name: string; opens: number; seconds: number; lastDay: string }[];
+    /**
+     * How often each screen was shown and each thing the app counts happened, with what to call
+     * it. Totals and how many people: never who.
+     */
+    screens: (Count & { label: string })[];
+    events: (Count & { label: string })[];
   };
+  /**
+   * Whether the version being shown keeps data on Slice OS, in a database of the app's own, for
+   * the app's owners and editors. Left out for a skill.
+   */
+  server?: boolean;
 }
 
 export interface AppInfoDeps {
@@ -96,7 +116,8 @@ export async function appInfo(
   // The guide of the version this person is shown; for the owners and editors of an offline app,
   // the latest one.
   const shown = shownVersion(app, runs) ?? (runs && app.latest ? app.latest : null);
-  const guide = shown === null ? "" : ((await repository.version(appId, shown))?.guide ?? "");
+  const version = shown === null ? null : await repository.version(appId, shown);
+  const guide = version?.guide ?? "";
   // Tools are agreed to, and offered to other people, for the live version only.
   const approved = toolsApproved(app);
   const live =
@@ -155,9 +176,22 @@ export async function appInfo(
               name: called(memberId),
               ...counted,
             })),
+            // A screen is called what the app's bar calls it, where it is a section of the bar.
+            screens: used.screens.map((screen) => ({
+              ...screen,
+              label:
+                version?.sections?.find((section) => section.screen === screen.name)?.label ??
+                screenLabel(screen.name),
+            })),
+            // Called what the version being shown calls it; a name it no longer lists, by name.
+            events: used.events.map((event) => ({
+              ...event,
+              label: version?.events?.find((item) => item.name === event.name)?.label ?? event.name,
+            })),
           },
         }
       : {}),
+    ...(app.kind === "skill" ? {} : { server: Boolean(version?.server) }),
     ...(app.kind === "skill" ? {} : { history: { details: app.historyDetails?.level ?? null } }),
     ...(app.kind === "skill" ? {} : { model: { allowed: Boolean(app.modelAccess) } }),
     versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({

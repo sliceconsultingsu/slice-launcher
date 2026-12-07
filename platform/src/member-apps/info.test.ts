@@ -72,7 +72,7 @@ async function setup() {
     managers: ["ana-member"],
     people: [{ memberId: "max-member", powers: [] }],
   });
-  return { repository, save };
+  return { repository, save, apps };
 }
 async function status(run: () => Promise<unknown>) {
   try {
@@ -109,6 +109,11 @@ describe("what the app's page in the launcher shows", () => {
           { memberId: "gone-member", opens: 1, seconds: 0, lastDay: "2026-12-09" },
         ],
         byDay: [{ day: "2026-12-10", people: 2, opens: 4, seconds: 240 }],
+        screens: [
+          { name: "home", times: 9, people: 2 },
+          { name: "team-tasks", times: 2, people: 1 },
+        ],
+        events: [{ name: "task_closed", times: 3, people: 1 }],
       };
     };
     for (const runner of ["ana", "sam", "owner"]) {
@@ -133,7 +138,16 @@ describe("what the app's page in the launcher shows", () => {
           },
         ],
         byDay: [{ day: "2026-12-10", people: 2, opens: 4, seconds: 240 }],
+        // Totals inside the app, each with what to call it. A screen is called by its name; a
+        // count the version being shown does not list is called by the name it was counted under.
+        screens: [
+          { name: "home", label: "Home", times: 9, people: 2 },
+          { name: "team-tasks", label: "Team tasks", times: 2, people: 1 },
+        ],
+        events: [{ name: "task_closed", label: "task_closed", times: 3, people: 1 }],
       });
+      // The app keeps nothing on Slice OS: it was published with screens only.
+      expect(told.server, runner).toBe(false);
       expect(
         told.sharing!.people.map((person) => person.id),
         runner,
@@ -148,6 +162,57 @@ describe("what the app's page in the launcher shows", () => {
     expect(await appInfo(who("ana"), repository, "notes")).not.toHaveProperty("use");
   });
 
+  it("calls a screen what the app's bar calls it, and a count what the app's app.json calls it", async () => {
+    const { repository, apps } = await setup();
+    // Ana publishes the app again in the shape: a bar of two sections, a screen that is not in
+    // the bar, and one thing it counts for itself.
+    const screen = 'import { Page } from "@slice/kit";\nexport default () => <Page title="x" />;\n';
+    await apps.publish(who("ana"), "notes", {
+      files: [
+        {
+          path: "app.json",
+          text: JSON.stringify({
+            shape: 1,
+            name: "Notes",
+            description: "Shared notes.",
+            sections: [
+              { screen: "home", label: "This week" },
+              { screen: "archive", label: "Older notes" },
+            ],
+            events: [{ name: "note_saved", label: "Notes saved" }],
+          }),
+        },
+        { path: "guide.md", text: "# Third guide" },
+        { path: "screens/home.tsx", text: screen },
+        { path: "screens/archive.tsx", text: screen },
+        { path: "screens/one-note.tsx", text: screen },
+      ],
+    });
+    const usage = async () => ({
+      days: 30,
+      from: "2026-12-08",
+      people: [],
+      byDay: [],
+      screens: [
+        { name: "home", times: 5, people: 2 },
+        { name: "one-note", times: 3, people: 1 },
+        { name: "archive", times: 1, people: 1 },
+      ],
+      events: [
+        { name: "note_saved", times: 4, people: 2 },
+        // Counted by an earlier version, under a name this one no longer lists.
+        { name: "note_pinned", times: 1, people: 1 },
+      ],
+    });
+    const told = await appInfo(who("ana"), repository, "notes", { usage });
+    expect(told.use!.screens.map((row) => row.label)).toEqual([
+      "This week",
+      "One note",
+      "Older notes",
+    ]);
+    expect(told.use!.events.map((row) => row.label)).toEqual(["Notes saved", "note_pinned"]);
+  });
+
   it("gives the people who run the app its guide and its versions, newest first", async () => {
     const { repository } = await setup();
     expect(await appInfo(who("ana"), repository, "notes")).toEqual({
@@ -156,6 +221,8 @@ describe("what the app's page in the launcher shows", () => {
       history: { details: null },
       // Whether it may ask the outside model: not until a Slice admin says.
       model: { allowed: false },
+      // Whether it keeps data on Slice OS.
+      server: false,
       // Who it is shared with, as the people who run it are shown it.
       sharing: {
         visibility: "private",

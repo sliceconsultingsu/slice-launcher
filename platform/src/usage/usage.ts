@@ -34,7 +34,7 @@ export interface AppUse {
 }
 
 const missingTable = (error: unknown) =>
-  error instanceof Error && /no such table: app_usage/.test(error.message);
+  error instanceof Error && /no such table: app_(usage|counts)/.test(error.message);
 function failed(event: string, error: unknown) {
   if (missingTable(error)) return;
   console.error(
@@ -83,6 +83,38 @@ export async function recordSeen(db: Database, memberId: string, appId: string, 
   }
 }
 
+/** What is counted inside an app: one of its screens being shown, or something the app names. */
+export type Counted = "screen" | "event";
+/**
+ * The most one person adds to one count in a day. Past it the count stays where it is, so a
+ * page that reports in a loop cannot make a number mean nothing.
+ */
+export const MOST_A_DAY = 1000;
+
+/**
+ * Counts one showing of a screen, or one thing an app counts for itself, for one person. The
+ * caller has already checked that the app has a screen, or lists a count, by that name.
+ */
+export async function recordCount(
+  db: Database,
+  memberId: string,
+  appId: string,
+  kind: Counted,
+  name: string,
+  now = new Date(),
+) {
+  try {
+    await db
+      .prepare(
+        `INSERT INTO app_counts(member_id, app_id, day, kind, name, times) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT(member_id, app_id, day, kind, name) DO UPDATE SET times = times + 1 WHERE times < ${MOST_A_DAY}`,
+      )
+      .bind(memberId, appId, dayOf(now), kind, name)
+      .run();
+  } catch (error) {
+    failed("app_count_not_recorded", error);
+  }
+}
+
 /** One person's use of each app over the last `days` days, most used first. */
 export async function ownUsage(
   db: Database,
@@ -117,6 +149,39 @@ export interface AppUsage {
   people: { memberId: string; opens: number; seconds: number; lastDay: string }[];
   /** Each day the app was used, oldest first. */
   byDay: { day: string; people: number; opens: number; seconds: number }[];
+  /** Each screen that was shown, most shown first: how often, and to how many people. */
+  screens: Count[];
+  /** Each thing the app counted for itself, most often first. */
+  events: Count[];
+}
+/** One total. It says how many people, and never who. */
+export interface Count {
+  name: string;
+  times: number;
+  people: number;
+}
+
+/**
+ * What was counted inside one app since a day. Read apart from the rest of its use, so that
+ * until its table exists the rest is still shown.
+ */
+async function appCounts(db: Database, appId: string, from: string) {
+  try {
+    const { results } = await db
+      .prepare(
+        "SELECT kind, name, SUM(times) AS times, COUNT(DISTINCT member_id) AS people FROM app_counts WHERE app_id = ? AND day >= ? GROUP BY kind, name ORDER BY times DESC, name LIMIT 200",
+      )
+      .bind(appId, from)
+      .all<Count & { kind: Counted }>();
+    const of = (kind: Counted) =>
+      results
+        .filter((row) => row.kind === kind)
+        .map(({ name, times, people }) => ({ name, times, people }));
+    return { screens: of("screen"), events: of("event") };
+  } catch (error) {
+    failed("app_counts_not_read", error);
+    return { screens: [], events: [] };
+  }
 }
 
 /** Everyone's use of one app over the last `days` days. Nothing on record is an empty answer. */
@@ -128,6 +193,7 @@ export async function appUsage(
 ): Promise<AppUsage> {
   const back = dayOf(new Date(now.getTime() - (days - 1) * 86400_000));
   const from = back > APP_ANALYTICS_FROM ? back : APP_ANALYTICS_FROM;
+  const counts = appCounts(db, appId, from);
   try {
     const [people, byDay] = await Promise.all([
       db
@@ -143,20 +209,22 @@ export async function appUsage(
         .bind(appId, from)
         .all<AppUsage["byDay"][number]>(),
     ]);
-    return { days, from, people: people.results, byDay: byDay.results };
+    return { days, from, people: people.results, byDay: byDay.results, ...(await counts) };
   } catch (error) {
     failed("app_use_not_read", error);
-    return { days, from, people: [], byDay: [] };
+    return { days, from, people: [], byDay: [], ...(await counts) };
   }
 }
 
 /** Deletes everything on record about one person's use, when they are removed from Slice. */
 export async function forgetUsage(db: Database, memberId: string) {
-  try {
-    await db.prepare("DELETE FROM app_usage WHERE member_id = ?").bind(memberId).run();
-  } catch (error) {
-    failed("app_use_not_deleted", error);
-  }
+  // Each table apart, so that one that is not there yet does not keep the other.
+  for (const table of ["app_usage", "app_counts"])
+    try {
+      await db.prepare(`DELETE FROM ${table} WHERE member_id = ?`).bind(memberId).run();
+    } catch (error) {
+      failed("app_use_not_deleted", error);
+    }
 }
 
 /** What a person does on a page that shows they are still there. */

@@ -1,6 +1,7 @@
 // What the launcher hands a member's AI before it builds an app: how to work with someone who has
 // never built one, the rules in one place, and a small starter app that already works. The
 // numbers come from the code's own limits, so the guide cannot drift from what the launcher does.
+import { MOST_EVENTS } from "../app-shape/kit/names";
 import { MOST } from "../app-shape/server";
 import { listStarter, starter as shapeStarter } from "../app-shape/starter";
 import {
@@ -192,11 +193,11 @@ Write a new app as source in the app shape. Slice OS builds it, so you need no b
 
 Every app on Slice has the same format, so a member who knows one app knows them all. Slice OS supplies the frame: the app's bar, with its sections down the side on a desktop and along the bottom on a phone, in Slice OS's own look. You list the sections; you do not write a bar, a header, a menu of your own or a way back to Slice OS. Slice OS also supplies the app's settings (who can open it, Public or Private, the people named on it) and its About page, and links to them from the frame. Do not build a settings or sharing screen.
 
-Every app comes with three levels of access and with management and analytics, all supplied by Slice OS, so you package none of them yourself. The levels are owner, editor and viewer: a viewer opens the app; an editor also changes it and chooses which version is live; an owner also shares it, takes it offline and deletes it. Owners and editors get Manage, in the app's bar on Slice OS and as "Manage this app" in the app's own frame: analytics (who used the app, how often and for how long, day by day and person by person), who can open the app and as what, and what is behind it (what is live, who last changed it, its tools, what it is allowed to read). Tell the member this exists when you hand the app over. If the app needs management screens of its own, such as approving entries or reading everyone's answers, list them in "sections" with "managers": true: the bar shows them to owners and editors only. That hides the link and nothing more, so the screen itself must check useMe().manager, and server code must check X-Slice-Manager, before showing or changing anything.
+Every app comes with three levels of access and with management and analytics, all supplied by Slice OS, so you package none of them yourself. The levels are owner, editor and viewer: a viewer opens the app; an editor also changes it and chooses which version is live; an owner also shares it, takes it offline and deletes it. Owners and editors get Manage, in the app's bar on Slice OS and as "Manage this app" in the app's own frame: analytics (who used the app, how often and for how long, day by day and person by person, and how often each screen was shown), who can open the app and as what, and what is behind it (what is live, who last changed it, its tools, what it is allowed to read). Tell the member this exists when you hand the app over. If the app needs management screens of its own, such as approving entries or reading everyone's answers, list them in "sections" with "managers": true: the bar shows them to owners and editors only. That hides the link and nothing more, so the screen itself must check useMe().manager, and server code must check X-Slice-Manager, before showing or changing anything.
 
 Send these files with slice_app_publish (or to an upload address), and leave out "name", "description" and "guide":
 
-- app.json: { "shape": 1, "name": "...", "description": "...", "sections": [...] } and, if the app has them, "powers". Nothing else.
+- app.json: { "shape": 1, "name": "...", "description": "...", "sections": [...] } and, if the app has them, "powers" and "events". Nothing else.
 - "sections" is the app's bar: up to 5 of { "screen": "tasks", "label": "Tasks", "icon": "list" }, in the order they are shown. Add "managers": true to one that is for the app's owners and editors only. "screen" is a screen's name, "label" is one or two words, and "icon" is one of: home, people, person, list, chart, calendar, search, settings, star, folder, chat, check, clock, document, grid, map, book, briefcase. List the places a person moves between. A screen reached from another screen, such as one item's own page, is a screen that is not listed. An app with one screen lists that one.
 - guide.md: what the app is for and how to use it, for the people it is shared with.
 - screens/home.tsx: the first screen, at "/". Every other file directly in screens/ is a screen at its own address: screens/tasks.tsx is at "/tasks". A screen's name is lower-case letters, digits and hyphens, it ends in .tsx, and its default export is a React component.
@@ -237,6 +238,7 @@ What "@slice/kit" gives every app, in Slice's look. Use these before writing mar
       ? 'one of the lists the app keeps on Slice OS, shared by everyone who can open the app. See "Saving data in the shape" below.'
       : "one of the lists an app keeps on Slice OS. It is not switched on yet, so do not use it."
   }
+- track(name): counts something a person did, such as track("task_closed"), for the people who run the app. Manage shows them how often it happened and for how many people, never who. List each name in app.json first: "events": [{ "name": "task_closed", "label": "Tasks closed" }], up to ${MOST_EVENTS}; a name that is not listed is not counted. Slice OS already counts each screen shown, so do not track those. Count what tells an owner whether the app is doing its job, not every click.
 
 ${server ? DATA_SECTION : ""}## An app from before the shape
 

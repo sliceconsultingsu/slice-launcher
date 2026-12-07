@@ -8,7 +8,7 @@ import { readTools } from "../member-apps/app-tools";
 import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../member-apps/publish";
 import type { StoredFile } from "../member-apps/files";
 import { checkImports, compileServer, compileSource } from "./compile";
-import { ICONS, MOST_SECTIONS, type BarSection } from "./kit/names";
+import { EVENT_NAME, ICONS, MOST_EVENTS, MOST_SECTIONS, type BarSection } from "./kit/names";
 import { ENTRY, entryFor, pageFor } from "./page";
 import { JAVASCRIPT, SERVER_FILE, SHAPE, ShapeError, ending, isCode, screenName } from "./rules";
 
@@ -50,6 +50,12 @@ const about = z.strictObject({
     .min(1)
     .max(MOST_SECTIONS)
     .optional(),
+  // What the app counts for itself: a screen calls track("name"), and the people who run the app
+  // are shown the label in Manage. Names are checked below, in words.
+  events: z
+    .array(z.strictObject({ name: z.string().max(80), label: z.string().trim().min(1).max(60) }))
+    .max(MOST_EVENTS)
+    .default([]),
   // What the app offers a member's AI, answered by server.ts. Read by readTools, which words
   // each refusal for the builder's AI.
   tools: z.unknown().optional(),
@@ -75,6 +81,8 @@ export interface Built {
   server: string | null;
   /** The tools the app offers a member's AI, from its app.json. Its server code answers them. */
   tools: AppToolDeclaration[];
+  /** What the app counts for itself, from its app.json. */
+  events: { name: string; label: string }[];
 }
 
 /** What a build may hold: its sizes, and whether an app can have server code just now. */
@@ -157,7 +165,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join(".");
     refuse(
-      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers" and "tools".`,
+      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers", "tools" and "events" (up to ${MOST_EVENTS}, each { "name", "label" }).`,
     );
   }
   let tools: AppToolDeclaration[];
@@ -166,6 +174,15 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
   } catch (error) {
     // The same refusals as for any app's tools, with where an app in the shape lists them.
     refuse(`app.json, "tools": ${(error as Error).message}`);
+  }
+  const counted = new Set<string>();
+  for (const event of parsed.data.events) {
+    if (!EVENT_NAME.test(event.name))
+      refuse(
+        `app.json, "events": "${event.name.slice(0, 40)}" cannot be a name. Use lower-case letters, digits and underscores, starting with a letter, such as "task_closed".`,
+      );
+    if (counted.has(event.name)) refuse(`app.json, "events": "${event.name}" is listed twice.`);
+    counted.add(event.name);
   }
   const guide = read("guide.md")?.trim();
   if (!guide) refuse("An app in the shape has a guide.md that says how to use it.");
@@ -254,6 +271,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     sections,
     server,
     tools,
+    events: parsed.data.events,
   };
 }
 
@@ -298,5 +316,7 @@ export function readShaped(value: unknown, most: BuildLimits): Bundle & { source
     server: app.server,
     tools: app.tools,
     source: app.source,
+    events: app.events,
+    sections: app.sections.map(({ screen, label }) => ({ screen, label })),
   };
 }

@@ -46,7 +46,7 @@ export default function About() {
 `;
 
 const LIST_HOME = `import { useState } from "react";
-import { Button, Empty, Field, Notice, Page, Person, Section, useData } from "@slice/kit";
+import { Button, Empty, Field, Notice, Page, Person, Section, track, useData } from "@slice/kit";
 
 type Item = { title: string; done: boolean };
 
@@ -64,7 +64,19 @@ export default function Home() {
       {items.canAdd && (
         <Section title="Add an item">
           <Field label="Item" value={title} onChange={setTitle} maxLength={500} />
-          <Button onClick={() => attempt(items.add({ title }).then(() => setTitle("")))}>Add</Button>
+          <Button
+            onClick={() =>
+              attempt(
+                items.add({ title }).then(() => {
+                  setTitle("");
+                  // Counted for the people who run the app, under a name app.json lists.
+                  track("item_added");
+                }),
+              )
+            }
+          >
+            Add
+          </Button>
         </Section>
       )}
       {items.rows?.length === 0 && (
@@ -192,6 +204,8 @@ export function listStarter(name: string, description: string): SentFile[] {
             { screen: "home", label: "List", icon: "list" },
             { screen: "about", label: "About", icon: "document" },
           ],
+          // What the app counts for the people who run it: track("item_added") in a screen.
+          events: [{ name: "item_added", label: "Items added" }],
           tools: LIST_TOOLS,
         },
         null,

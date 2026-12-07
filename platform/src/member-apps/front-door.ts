@@ -43,6 +43,8 @@ export type FrontDoorDeps = {
   usage?: {
     open(memberId: string, appId: string): Promise<void>;
     seen(memberId: string, appId: string): Promise<void>;
+    /** One showing of a screen, or one thing the app counts for itself, already checked. */
+    count?(memberId: string, appId: string, kind: "screen" | "event", name: string): Promise<void>;
   };
   /**
    * Answers a question about Slice's history (src/history/history.ts). Left out, an app's page
@@ -65,6 +67,8 @@ export type FrontDoorDeps = {
 /** The address, at every app, that a page reports to while it is in use, and its script. */
 const SEEN_PATH = "/__slice/seen";
 const SEEN_SCRIPT = seenScript(SEEN_PATH);
+// Where the kit says a screen was shown, and where an app's track() says something happened.
+const COUNT_PATH = "/__slice/count";
 /**
  * Added to the end of a page the launcher serves, so the time a person spends in an app can be
  * counted. It is the one thing the launcher adds to an app's page: a script from the launcher's
@@ -348,6 +352,32 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     if (url.pathname === SEEN_PATH) {
       if (request.method !== "POST") return text(405, "Method not allowed", { Allow: "POST" });
       await deps.usage?.seen(member.id, appId);
+      return new Response(null, { status: 204 });
+    }
+    // What is counted inside the app: a screen it has, or a name its app.json lists. Anything
+    // else is refused in words, so a mistyped name is found in the preview and nothing is kept
+    // under a name the app never gave.
+    if (url.pathname === COUNT_PATH) {
+      if (request.method !== "POST") return text(405, "Method not allowed", { Allow: "POST" });
+      const screen = url.searchParams.get("screen");
+      const event = url.searchParams.get("event");
+      const version = await record(appId, shown);
+      const kind =
+        screen !== null &&
+        version?.shape &&
+        version.files.some((file) => screenName(file.path) === screen)
+          ? "screen"
+          : event !== null && version?.events?.some((item) => item.name === event)
+            ? "event"
+            : null;
+      if (kind === null)
+        return json(400, {
+          error:
+            event !== null
+              ? `This app counts nothing named "${event.slice(0, 40)}". List it in app.json under "events", as { "name", "label" }.`
+              : "Say which screen was shown, or what happened.",
+        });
+      await deps.usage?.count?.(member.id, appId, kind, (kind === "screen" ? screen : event)!);
       return new Response(null, { status: 204 });
     }
     if (url.pathname === `${SEEN_PATH}.js`) {

@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { database, migrate, reset } from "../../tests/database";
 import {
   APP_ANALYTICS_FROM,
+  MOST_A_DAY,
   appUsage,
   forgetUsage,
   ownUsage,
+  recordCount,
   recordOpen,
   recordSeen,
   seenScript,
@@ -134,6 +136,8 @@ describe("reading one app's use by everyone, for the people who run it", () => {
         { day: "2026-12-09", people: 2, opens: 2, seconds: 90 },
         { day: "2026-12-10", people: 1, opens: 1, seconds: 75 },
       ],
+      screens: [],
+      events: [],
     });
     expect(await appUsage(fixture.db, "nothing", 30, on("10", "12:00:00"))).toMatchObject({
       people: [],
@@ -169,11 +173,113 @@ describe("reading one app's use by everyone, for the people who run it", () => {
         throw new TypeError("D1_ERROR: ana@example.test could not be read");
       },
     };
-    expect(await appUsage(broken as never, "notes")).toMatchObject({ people: [], byDay: [] });
-    expect(logged).toHaveBeenCalledTimes(1);
+    expect(await appUsage(broken as never, "notes")).toMatchObject({
+      people: [],
+      byDay: [],
+      screens: [],
+      events: [],
+    });
+    // Once for its use and once for what was counted inside it, which are read apart.
+    expect(logged).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
     logged.mockRestore();
   });
+});
+
+describe("counting what happens inside an app", () => {
+  const on = (day: string, time: string) => new Date(`2026-12-${day}T${time}Z`);
+
+  it("adds up each screen and each thing the app counts, with how many people and never who", async () => {
+    await recordCount(fixture.db, "ana", "notes", "screen", "home", on("09", "10:00:00"));
+    await recordCount(fixture.db, "ana", "notes", "screen", "home", on("09", "10:05:00"));
+    await recordCount(fixture.db, "max", "notes", "screen", "home", on("10", "09:00:00"));
+    await recordCount(fixture.db, "max", "notes", "screen", "tasks", on("10", "09:01:00"));
+    await recordCount(fixture.db, "max", "notes", "event", "task_closed", on("10", "09:02:00"));
+    // A screen and a count of the same name are two things, and another app's are not this one's.
+    await recordCount(fixture.db, "max", "notes", "event", "home", on("10", "09:03:00"));
+    await recordCount(fixture.db, "ana", "ledger", "screen", "home", on("10", "09:00:00"));
+    const told = await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"));
+    // Most often first, then by name.
+    expect(told.screens).toEqual([
+      { name: "home", times: 3, people: 2 },
+      { name: "tasks", times: 1, people: 1 },
+    ]);
+    expect(told.events).toEqual([
+      { name: "home", times: 1, people: 1 },
+      { name: "task_closed", times: 1, people: 1 },
+    ]);
+    expect(JSON.stringify([told.screens, told.events])).not.toMatch(/ana|max/);
+  });
+
+  it("leaves out what was counted before the people who run an app were shown its use", async () => {
+    await recordCount(
+      fixture.db,
+      "ana",
+      "notes",
+      "screen",
+      "home",
+      new Date("2026-12-07T10:00:00Z"),
+    );
+    await recordCount(
+      fixture.db,
+      "max",
+      "notes",
+      "screen",
+      "tasks",
+      new Date(`${APP_ANALYTICS_FROM}T10:00:00Z`),
+    );
+    const told = await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"));
+    expect(told.screens.map((screen) => screen.name)).toEqual(["tasks"]);
+  });
+
+  it("stops adding to one person's count for a day once it could mean nothing", async () => {
+    await fixture.db
+      .prepare(
+        "INSERT INTO app_counts(member_id, app_id, day, kind, name, times) VALUES ('ana', 'notes', '2026-12-10', 'event', 'task_closed', ?)",
+      )
+      .bind(MOST_A_DAY - 1)
+      .run();
+    for (let again = 0; again < 3; again += 1)
+      await recordCount(fixture.db, "ana", "notes", "event", "task_closed", on("10", "09:00:00"));
+    const told = await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"));
+    expect(told.events).toEqual([{ name: "task_closed", times: MOST_A_DAY, people: 1 }]);
+    // The next day starts again.
+    await recordCount(fixture.db, "ana", "notes", "event", "task_closed", on("11", "09:00:00"));
+    expect((await appUsage(fixture.db, "notes", 30, on("11", "12:00:00"))).events[0].times).toBe(
+      MOST_A_DAY + 1,
+    );
+  });
+
+  it("is forgotten with the rest of a person's use when they are removed", async () => {
+    await recordOpen(fixture.db, "ana", "notes", on("09", "10:00:00"));
+    await recordCount(fixture.db, "ana", "notes", "screen", "home", on("09", "10:00:00"));
+    await recordCount(fixture.db, "max", "notes", "screen", "home", on("09", "10:00:00"));
+    await forgetUsage(fixture.db, "ana");
+    const told = await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"));
+    expect(told.people).toEqual([]);
+    expect(told.screens).toEqual([{ name: "home", times: 1, people: 1 }]);
+  });
+
+  it("shows the rest of an app's use, and forgets it, while its own table is not there yet", async () => {
+    // The code is released before its migration: app_usage exists and app_counts does not.
+    const before = await database();
+    try {
+      await migrate(before.db);
+      await before.db.prepare("DROP TABLE app_counts").run();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      await recordOpen(before.db, "ana", "notes", on("09", "10:00:00"));
+      await recordCount(before.db, "ana", "notes", "screen", "home", on("09", "10:00:00"));
+      const told = await appUsage(before.db, "notes", 30, on("10", "12:00:00"));
+      expect(told.people).toHaveLength(1);
+      expect(told.screens).toEqual([]);
+      await forgetUsage(before.db, "ana");
+      expect((await appUsage(before.db, "notes", 30, on("10", "12:00:00"))).people).toEqual([]);
+      expect(logged).not.toHaveBeenCalled();
+      logged.mockRestore();
+    } finally {
+      await before.runtime.dispose();
+    }
+  }, 30_000);
 });
 
 describe("when use cannot be recorded", () => {
@@ -181,6 +287,7 @@ describe("when use cannot be recorded", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await recordOpen(bare.db, "ana", "notes");
     await recordSeen(bare.db, "ana", "notes");
+    await recordCount(bare.db, "ana", "notes", "screen", "home");
     await forgetUsage(bare.db, "ana");
     expect(await ownUsage(bare.db, "ana")).toEqual([]);
     expect(logged).not.toHaveBeenCalled();
@@ -196,8 +303,9 @@ describe("when use cannot be recorded", () => {
     };
     await recordOpen(broken as never, "ana", "notes");
     await recordSeen(broken as never, "ana", "notes");
+    await recordCount(broken as never, "ana", "notes", "event", "task_closed");
     expect(await ownUsage(broken as never, "ana")).toEqual([]);
-    expect(logged).toHaveBeenCalledTimes(3);
+    expect(logged).toHaveBeenCalledTimes(4);
     expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
     logged.mockRestore();
   });

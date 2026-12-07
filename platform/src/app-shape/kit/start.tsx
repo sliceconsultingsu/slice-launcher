@@ -1,9 +1,10 @@
 // How every app in the shape starts: Slice OS's entry (src/app-shape/page.ts) hands the app's
 // screens, and what the app says about itself, to start(), which shows the screen for the
 // address inside the app's frame and changes it when the person moves.
-import type { ComponentType } from "react";
+import { useEffect, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { Frame } from "./frame";
+import { screenShown } from "./count";
+import { Frame, screenAt } from "./frame";
 import { Link, Page, useScreen } from "./index";
 import type { AppAbout } from "./names";
 
@@ -17,7 +18,14 @@ export function screenFor(address: string, screens: Screens): ComponentType | nu
 
 /** The screen for the address, or a plain page saying there is none. */
 function Shown({ screens }: { screens: Screens }) {
-  const Screen = screenFor(useScreen(), screens);
+  const address = useScreen();
+  const Screen = screenFor(address, screens);
+  // Each screen a person is shown is counted, for the people who run the app: once when they
+  // arrive at it, however they got there.
+  const name = Screen ? screenAt(address) : null;
+  useEffect(() => {
+    if (name) screenShown(name);
+  }, [name]);
   if (Screen) return <Screen />;
   return (
     <Page title="There is no page here.">

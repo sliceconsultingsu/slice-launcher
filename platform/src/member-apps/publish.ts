@@ -88,6 +88,10 @@ export interface Bundle {
    * an app from before the shape.
    */
   source?: StoredFile[];
+  /** For an app in the shape: what it counts for itself, from its app.json. */
+  events?: { name: string; label: string }[];
+  /** For an app in the shape: which screen each section of its bar opens, and its label. */
+  sections?: { screen: string; label: string }[];
 }
 
 function refuse(message: string): never {
