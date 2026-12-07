@@ -66,3 +66,17 @@ const SCREEN = /^screens\/([a-z][a-z0-9-]*)\.(?:tsx|jsx)$/;
 export const screenName = (path: string) => SCREEN.exec(path)?.[1] ?? null;
 /** The address a screen is at: the first screen at "/", every other at its name. */
 export const screenAddress = (name: string) => (name === "home" ? "/" : `/${name}`);
+
+/**
+ * The folder whose files are served to people outside Slice, at an app a Slice admin has opened
+ * (docs/member-apps.md, "Pages open to people outside Slice").
+ */
+export const OPEN = "open/";
+const OPEN_SCREEN = /^open\/([a-z][a-z0-9-]*)\.(?:tsx|jsx)$/;
+/**
+ * An open screen's name from its file: "open/form.tsx" is "form". Null for any other file,
+ * including the parts open screens share, which are kept in a folder under open/.
+ */
+export const openScreenName = (path: string) => OPEN_SCREEN.exec(path)?.[1] ?? null;
+/** The address an open screen is at: "home" at "/open", every other under it by name. */
+export const openScreenAddress = (name: string) => (name === "home" ? "/open" : `/open/${name}`);

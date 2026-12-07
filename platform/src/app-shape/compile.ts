@@ -4,7 +4,16 @@
 // left to fail in front of the person using the app.
 import { parse, type Node } from "acorn";
 import { transform } from "sucrase";
-import { LIBRARIES, SERVER_LIBRARY, ShapeError, WRITTEN, ending, isCode, resolve } from "./rules";
+import {
+  LIBRARIES,
+  OPEN,
+  SERVER_LIBRARY,
+  ShapeError,
+  WRITTEN,
+  ending,
+  isCode,
+  resolve,
+} from "./rules";
 import { SERVER_KIT } from "./server/built";
 
 /**
@@ -97,6 +106,11 @@ export function checkImports(path: string, built: string, files: ReadonlySet<str
       if (!files.has(target))
         throw new ShapeError(
           `${where}: the app has no file "${target}". Write the file's whole name, ending included, such as "./parts/list.tsx".`,
+        );
+      // What is under open/ is served to anyone, and so is everything it imports.
+      if (path.startsWith(OPEN) && !target.startsWith(OPEN))
+        throw new ShapeError(
+          `${where}: "${target}" is not under ${OPEN}. A file under ${OPEN} is served to people outside Slice, so it can import ${WRITTEN.join(", ")} and other files under ${OPEN}, and nothing else.`,
         );
       if (!isCode(target))
         throw new ShapeError(
