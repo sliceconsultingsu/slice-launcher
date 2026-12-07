@@ -40,8 +40,13 @@ export const tilesFor = (view: Told) => [
 export const everyTile = (view: Told) => [...tilesFor(view), ...skillTiles(view.apps)];
 
 /** How many apps and skills each of the launcher's tabs holds for this person. */
-export function tabCounts(tiles: readonly VisibleApp[], query = ""): Record<TabId, number> {
+export function tabCounts(
+  tiles: readonly VisibleApp[],
+  query = "",
+  withUnlisted = false,
+): Record<TabId, number> {
   const counts = {} as Record<TabId, number>;
-  for (const tab of browse(tiles, query)) counts[tab.id] = tab.tiles.length + tab.skills.length;
+  for (const tab of browse(tiles, query, withUnlisted))
+    counts[tab.id] = tab.tiles.length + tab.skills.length;
   return counts;
 }

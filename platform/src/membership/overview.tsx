@@ -3,6 +3,7 @@
 // they run and what they did lately. It shows only what Slice already knows. What they said about
 // themselves is on their profile, one tab over, and is not repeated here.
 // Kept as plain functions of the membership view so each part can be tested without a browser.
+import { useState, type ReactNode } from "react";
 import { browse } from "../lib/app-sections";
 import { tilesFor } from "../lib/app-tiles";
 import { apps as builtIn, getAppUrl } from "../lib/apps";
@@ -239,42 +240,126 @@ const shortDay = (on: string) =>
     timeZone: "UTC",
   });
 
+/** A day with its weekday, such as "Tue, Dec 2", for the numbers shown over a chart. */
+const weekDay = (on: string) =>
+  new Date(`${on}T12:00:00Z`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
+/**
+ * The numbers for one point of a chart, shown over it while a pointer or the arrow keys are on
+ * it. `where` is how far along the chart the point is, from 0 to 1. Near either end it hangs to
+ * the inside, so it stays within the card.
+ */
+function ChartTip({
+  where,
+  side = where < 0.2 ? "start" : where > 0.8 ? "end" : "middle",
+  children,
+}: {
+  where: number;
+  side?: "start" | "middle" | "end";
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className="chart-tip"
+      data-side={side}
+      style={{ left: `${(where * 100).toFixed(2)}%` }}
+      role="status"
+    >
+      {children}
+    </span>
+  );
+}
+
 const BAR = { step: 10, width: 7, height: 64 };
 /**
  * A person's time in apps on each of the last days, a bar a day. A day with none has no bar.
- * Drawn here, with no chart library: thirty rectangles, each saying its day and its time.
+ * Drawn here, with no chart library: thirty rectangles. Pointing at a day, tapping it, or moving
+ * to it with the arrow keys shows that day's numbers over it.
  */
-export function DayBars({ days, today }: { days: readonly DayUse[]; today: string }) {
+export function DayBars({
+  days,
+  today,
+  startingAt = null,
+}: {
+  days: readonly DayUse[];
+  today: string;
+  /** The day whose numbers start shown, counted from the oldest, which only a test asks for. */
+  startingAt?: number | null;
+}) {
+  const [at, setAt] = useState<number | null>(startingAt);
   const all = lastDays(today).map(
     (on) => days.find((item) => item.day === on) ?? { day: on, opens: 0, seconds: 0 },
   );
   const most = all.reduce((top, item) => (item.seconds > top.seconds ? item : top), all[0]!);
   // With no time on any day there is nothing to draw, and an empty chart would say otherwise.
   if (most.seconds === 0) return null;
+  const shown = at === null ? undefined : all[at];
+  // The arrow keys start from the newest day going left and from the oldest going right.
+  const move = (by: number) =>
+    setAt((was) => Math.min(Math.max((was ?? (by > 0 ? -1 : all.length)) + by, 0), all.length - 1));
   return (
-    <figure className="use-days">
+    <figure
+      className="use-days"
+      // The chart can be reached with the keyboard so its numbers are not for a pointer only.
+      tabIndex={0}
+      aria-label="Your time in apps by day. The left and right arrow keys read each day."
+      onKeyDown={(event) => {
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          event.preventDefault();
+          move(event.key === "ArrowRight" ? 1 : -1);
+        } else if (event.key === "Escape") setAt(null);
+      }}
+      onBlur={() => setAt(null)}
+      // A finger has no hover: a tapped day stays shown until something else is tapped.
+      onPointerLeave={(event) => event.pointerType === "mouse" && setAt(null)}
+    >
+      {shown && at !== null && (
+        <ChartTip where={(at + 0.5) / all.length}>
+          <strong>{weekDay(shown.day)}</strong>
+          <span>
+            {shown.seconds > 0 || shown.opens > 0
+              ? `${timeSpent(shown.seconds)} · ${uses(shown.opens)}`
+              : "No app use"}
+          </span>
+        </ChartTip>
+      )}
       <svg
         viewBox={`0 0 ${all.length * BAR.step} ${BAR.height}`}
         preserveAspectRatio="none"
         role="img"
         aria-label={`Your time in apps on each of the last ${all.length} days. The most was on ${shortDay(most.day)}: ${timeSpent(most.seconds)}.`}
       >
-        {all.map((item, at) => {
+        {all.map((item, index) => {
           // A day with any use is tall enough to be seen beside the longest one.
           const tall =
             item.seconds > 0 ? Math.max((item.seconds / most.seconds) * (BAR.height - 2), 2) : 0;
           return (
-            tall > 0 && (
+            <g key={item.day} className={index === at ? "on" : undefined}>
+              {/* The whole height of the day answers a pointer, so a short bar is easy to hit. */}
               <rect
-                key={item.day}
-                x={at * BAR.step + (BAR.step - BAR.width) / 2}
-                y={BAR.height - tall}
-                width={BAR.width}
-                height={tall}
-              >
-                <title>{`${shortDay(item.day)}: ${timeSpent(item.seconds)}, ${uses(item.opens)}`}</title>
-              </rect>
-            )
+                className="use-hit"
+                x={index * BAR.step}
+                y={0}
+                width={BAR.step}
+                height={BAR.height}
+                onPointerEnter={() => setAt(index)}
+                onPointerDown={() => setAt(index)}
+              />
+              {tall > 0 && (
+                <rect
+                  className="use-bar"
+                  x={index * BAR.step + (BAR.step - BAR.width) / 2}
+                  y={BAR.height - tall}
+                  width={BAR.width}
+                  height={tall}
+                />
+              )}
+            </g>
           );
         })}
       </svg>
@@ -286,34 +371,65 @@ export function DayBars({ days, today }: { days: readonly DayUse[]; today: strin
   );
 }
 
+const people = (count: number) =>
+  count === 0 ? "No one yet" : count === 1 ? "1 person" : `${count} people`;
+
 const SPARK = { width: 72, height: 20 };
-/** How many people used an app each day, as a small line. Nothing where there is under two days. */
-export function Spark({ trend, from, today }: { trend: AppTrend; from: string; today: string }) {
+/**
+ * How many people used an app each day, as a small line. Nothing where there is under two days.
+ * Pointing at it shows the day under the pointer and how many people that was.
+ */
+export function Spark({
+  trend,
+  from,
+  today,
+  startingAt = null,
+}: {
+  trend: AppTrend;
+  from: string;
+  today: string;
+  /** The day whose number starts shown, counted from the first, which only a test asks for. */
+  startingAt?: number | null;
+}) {
+  const [at, setAt] = useState<number | null>(startingAt);
   const days = daysBetween(from, today);
   if (days.length < 2 || trend.people === 0) return null;
   const counts = days.map((on) => trend.byDay.find((item) => item.day === on)?.people ?? 0);
   const most = Math.max(...counts, 1);
-  const points = counts
-    .map(
-      (count, at) =>
-        `${((at / (counts.length - 1)) * (SPARK.width - 4) + 2).toFixed(1)},${(SPARK.height - 2 - (count / most) * (SPARK.height - 4)).toFixed(1)}`,
-    )
-    .join(" ");
+  const x = (index: number) => (index / (counts.length - 1)) * (SPARK.width - 4) + 2;
+  const y = (count: number) => SPARK.height - 2 - (count / most) * (SPARK.height - 4);
+  const points = counts.map((count, index) => `${x(index).toFixed(1)},${y(count).toFixed(1)}`);
+  const count = at === null ? undefined : counts[at];
   return (
-    <svg
-      className="use-spark"
-      viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
-      width={SPARK.width}
-      height={SPARK.height}
-      role="img"
-      aria-label={`People each day since ${shortDay(from)}: ${most} at most.`}
+    <span
+      className="use-spark-wrap"
+      onPointerMove={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        const along = box.width > 0 ? (event.clientX - box.left) / box.width : 0;
+        setAt(Math.min(Math.max(Math.round(along * (counts.length - 1)), 0), counts.length - 1));
+      }}
+      onPointerLeave={() => setAt(null)}
     >
-      <polyline points={points} />
-    </svg>
+      {at !== null && count !== undefined && (
+        <ChartTip where={x(at) / SPARK.width} side="end">
+          <strong>{shortDay(days[at]!)}</strong>
+          <span>{count === 0 ? "No one" : people(count)}</span>
+        </ChartTip>
+      )}
+      <svg
+        className="use-spark"
+        viewBox={`0 0 ${SPARK.width} ${SPARK.height}`}
+        width={SPARK.width}
+        height={SPARK.height}
+        role="img"
+        aria-label={`People each day since ${shortDay(from)}: ${most} at most.`}
+      >
+        <polyline points={points.join(" ")} />
+        {at !== null && count !== undefined && <circle cx={x(at)} cy={y(count)} r={2.5} />}
+      </svg>
+    </span>
   );
 }
-const people = (count: number) =>
-  count === 0 ? "No one yet" : count === 1 ? "1 person" : `${count} people`;
 
 export function Overview({
   view,

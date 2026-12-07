@@ -881,7 +881,9 @@ summary:focus-visible {
   margin-top: 18px;
 }
 .use-days {
+  position: relative;
   margin: 0;
+  border-radius: 6px;
 }
 .use-days svg {
   display: block;
@@ -889,6 +891,57 @@ summary:focus-visible {
   height: 96px;
   border-bottom: 1px solid var(--line);
   fill: var(--accent);
+}
+/* The whole height of a day answers a pointer; the day pointed at is marked behind its bar. */
+.use-days .use-hit {
+  fill: transparent;
+}
+.use-days .on .use-hit {
+  fill: var(--hover);
+}
+/* A bar lets the pointer through to its day, so pointing at the bar itself reads that day. */
+.use-days .use-bar {
+  pointer-events: none;
+}
+.use-days .on .use-bar {
+  fill: var(--accent-hover);
+}
+/* The numbers for one point of a chart, over it while a pointer or the arrow keys are on it. */
+.chart-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  box-shadow: var(--lift-shadow);
+  color: var(--surface);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.chart-tip[data-side="start"] {
+  transform: translateX(-14px);
+}
+.chart-tip[data-side="end"] {
+  transform: translateX(calc(-100% + 14px));
+}
+.chart-tip strong {
+  font-weight: 600;
+}
+.use-spark-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.use-spark circle {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1;
 }
 .use-days figcaption {
   display: flex;
@@ -3127,6 +3180,22 @@ button.member-row:hover,
 }
 .app-toolbar .secondary-button {
   gap: 8px;
+}
+/* For a Slice admin: brings the private apps nobody put them on into All apps. */
+.unlisted-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+  color: var(--ink-soft);
+  font-size: 14px;
+  cursor: pointer;
+}
+.unlisted-switch input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
 }
 @media (max-width: 440px) {
   .app-toolbar .new-menu {

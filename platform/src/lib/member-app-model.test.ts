@@ -156,6 +156,7 @@ describe("tiles for apps members made", () => {
   });
 
   it("opens every other app in the same place, for a Slice admin and for someone it is shared with", () => {
+    // A Slice admin nobody put on a private app is told about it, and it is kept off their lists.
     const theirs = {
       id: "notes",
       visibility: "private" as const,
@@ -174,7 +175,7 @@ describe("tiles for apps members made", () => {
       ],
       "slice.example",
     );
-    expect(tile).toMatchObject({ sections: ["shared"], href: "/build/notes" });
+    expect(tile).toMatchObject({ sections: [], unlisted: true, href: "/build/notes" });
     // Someone who can only open it gets the same address, and nothing while it is offline.
     const viewer = (live: boolean) =>
       memberTiles(
@@ -200,11 +201,15 @@ describe("tiles for apps members made", () => {
     expect(shelf(told("mine", { ...owned, visibility: "public" }))).toEqual(["yours", "firmwide"]);
     expect(shelf(told("notes", { visibility: "public", role: null }))).toEqual(["firmwide"]);
     expect(shelf(told("notes"))).toEqual(["shared"]);
-    // A Slice admin, who may change an app's settings without being one of its owners.
+    // A Slice admin, who may change an app's settings without being one of its owners: nobody
+    // shared it with them, so it is on no list, and it is marked so they can ask for it.
     const theirs = { ...mine, managers: ["ana"] };
-    expect(shelf(told("notes", { canManage: true, role: null, settings: theirs }))).toEqual([
-      "shared",
-    ]);
+    const admins = told("notes", { canManage: true, role: null, settings: theirs });
+    expect(shelf(admins)).toEqual([]);
+    expect(memberTiles([admins], "slice.example")[0].unlisted).toBe(true);
+    expect(memberTiles([told("notes")], "slice.example")[0].unlisted).toBeUndefined();
+    // Once it is open to everyone it is one of the firm's for them too.
+    expect(shelf({ ...admins, visibility: "public" })).toEqual(["firmwide"]);
   });
 
   it("says whether the person manages the app, so the card can offer its settings", () => {
@@ -450,6 +455,9 @@ describe("skill tiles", () => {
     expect(
       sections(skill("a", { role: "editor", canEdit: true }, { manage: { ...manage } })),
     ).toEqual(["shared"]);
+    // A private skill a Slice admin is not on is kept off their lists, as an app is.
+    const admins = skill("a", { role: null, canManage: true }, { manage: { ...manage } });
+    expect(skillTiles([admins])[0]).toMatchObject({ sections: [], unlisted: true });
   });
 
   it("say where one stands only when its owner has not built it", () => {

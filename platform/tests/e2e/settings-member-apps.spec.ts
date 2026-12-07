@@ -1235,6 +1235,94 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
       fullPage: true,
     });
 
+    // A Slice admin can open every app, but nobody shared Riley's private apps with them, so
+    // those are kept off the launcher until the admin asks for them.
+    await owner.page.goto("/");
+    const others = owner.page.getByRole("checkbox", { name: /^Private apps you are not on/ });
+    const card = (name: string) => owner.page.getByRole("link", { name, exact: true });
+    await expect(others).not.toBeChecked();
+    await expect(card("Example app")).toBeVisible();
+    await expect(card("Budget check")).toHaveCount(0);
+    await expect(card("Field notes")).toHaveCount(0);
+    await others.check();
+    await expect(card("Budget check")).toHaveAttribute("href", "/build/budget-check");
+    await expect(card("Field notes")).toBeVisible();
+    await accessible(owner.page);
+    await owner.page.screenshot({
+      path: test.info().outputPath("launcher-private-switch-desktop.png"),
+      fullPage: true,
+    });
+    await owner.page.setViewportSize({ width: 390, height: 844 });
+    await expect(card("Budget check")).toBeVisible();
+    expect(
+      await owner.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await owner.page.screenshot({
+      path: test.info().outputPath("launcher-private-switch-mobile.png"),
+      fullPage: true,
+    });
+    await owner.page.setViewportSize({ width: 1280, height: 720 });
+    // They were not shared with the admin, so they are under All apps and nowhere else.
+    const lent = await tab(owner.page, "Shared with you");
+    await expect(lent.getByRole("link", { name: "Budget check", exact: true })).toHaveCount(0);
+    await tab(owner.page, "All apps");
+    // The choice lasts while the browser tab is open.
+    await owner.page.reload();
+    await expect(others).toBeChecked();
+    await expect(card("Budget check")).toBeVisible();
+    await others.uncheck();
+    await expect(card("Budget check")).toHaveCount(0);
+    // Someone who is not an admin has no private apps kept from them, and no switch.
+    await expect(
+      noor.page.getByRole("checkbox", { name: /^Private apps you are not on/ }),
+    ).toHaveCount(0);
+
+    // Noor's overview draws her time in apps by day. Pointing at a day, or moving to it with the
+    // arrow keys, shows that day's numbers over it.
+    const yesterday = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+    expect(
+      (
+        await noor.context.request.post("/__e2e/app-use", {
+          headers: { origin: origin() },
+          data: { appId: "field-notes", opens: 2, seconds: 600, on: yesterday },
+        })
+      ).status(),
+    ).toBe(200);
+    await noor.page.setViewportSize({ width: 1280, height: 900 });
+    await noor.page.goto("/account");
+    const chart = noor.page.locator("figure.use-days");
+    await expect(chart).toBeVisible();
+    await expect(chart.getByRole("status")).toHaveCount(0);
+    await chart.locator(".use-hit").nth(28).hover();
+    await expect(chart.getByRole("status")).toContainText("10 min · 2 uses");
+    await accessible(noor.page);
+    await noor.page.screenshot({
+      path: test.info().outputPath("overview-chart-numbers-desktop.png"),
+      fullPage: true,
+    });
+    await noor.page.mouse.move(2, 2);
+    await expect(chart.getByRole("status")).toHaveCount(0);
+    // On a phone the numbers stay inside the page.
+    await noor.page.setViewportSize({ width: 390, height: 844 });
+    await chart.locator(".use-hit").nth(28).hover();
+    await expect(chart.getByRole("status")).toContainText("10 min · 2 uses");
+    expect(
+      await noor.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await noor.page.screenshot({
+      path: test.info().outputPath("overview-chart-numbers-mobile.png"),
+      fullPage: true,
+    });
+    await noor.page.mouse.move(2, 2);
+    await noor.page.setViewportSize({ width: 1280, height: 900 });
+    await chart.focus();
+    await noor.page.keyboard.press("ArrowLeft");
+    await expect(chart.getByRole("status")).toBeVisible();
+    await noor.page.keyboard.press("ArrowLeft");
+    await expect(chart.getByRole("status")).toContainText("10 min · 2 uses");
+    await noor.page.keyboard.press("Escape");
+    await expect(chart.getByRole("status")).toHaveCount(0);
+
     // Tidy up, so later tests start as they did before.
     for (const id of ["field-notes", "budget-check"])
       await send(riley.context, { type: "memberapp.delete", id });

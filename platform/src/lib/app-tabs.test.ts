@@ -76,11 +76,25 @@ describe("how many each tab holds", () => {
       apps: [
         member("p-own", { role: "owner", canManage: true }),
         member("p-open", { visibility: "public" }),
-        member("p-lent"),
+        member("p-lent", { role: "viewer" }),
       ],
     });
     expect(tabCounts(tiles)).toEqual({ all: 3, yours: 1, firmwide: 1, shared: 1 });
     expect(tabCounts(tiles, "p-own")).toEqual({ all: 1, yours: 1, firmwide: 0, shared: 0 });
+  });
+
+  it("leaves out the private apps a Slice admin is not on until they ask for them", () => {
+    const tiles = everyTile({
+      appHost: "apps.example",
+      apps: [
+        member("p-own", { role: "owner", canManage: true }),
+        // Nobody put the admin on this one: they are told about it only because they are an admin.
+        member("p-theirs", { canManage: true, canEdit: true }),
+      ],
+    });
+    expect(tabCounts(tiles)).toEqual({ all: 1, yours: 1, firmwide: 0, shared: 0 });
+    // Asked for, it is under All apps and nowhere else: it was not shared with them.
+    expect(tabCounts(tiles, "", true)).toEqual({ all: 2, yours: 1, firmwide: 0, shared: 0 });
   });
 
   it("is nothing in every tab for someone with no apps", () => {

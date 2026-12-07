@@ -21,6 +21,12 @@ export type VisibleApp = {
   canManage: boolean;
   /** Every list the app is on for this person. */
   sections: readonly SectionId[];
+  /**
+   * Set for a private app or skill nobody put this person on, which they are told about only
+   * because they are a Slice admin. It is on no list, All apps included, until they ask to be
+   * shown these.
+   */
+  unlisted?: boolean;
   /** The app's owners, as far as this person was told them. Shown on its card. */
   owners?: readonly AppOwner[];
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */
@@ -59,21 +65,32 @@ export function memberSections(view: AppView): SectionId[] {
   return [open ? "firmwide" : "shared"];
 }
 
+/**
+ * Whether something a member made is private and this person is not on it. Only a Slice admin is
+ * told about one of those: they can open and run every app, but nobody shared this one with them,
+ * so it is kept off their lists until they ask for it.
+ */
+export const isUnlisted = (view: AppView) => view.visibility === "private" && view.role === null;
+
 const byName = (a: VisibleApp, b: VisibleApp) =>
   a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" });
 
 /**
  * Every tab with its apps, and its skills apart from them, each in alphabetical order, including
  * a tab with none. A search keeps the
- * apps whose name or description contains every word typed, in any order and any case.
+ * apps whose name or description contains every word typed, in any order and any case. The
+ * private apps a Slice admin is not on are left out unless `withUnlisted` is set, and are then
+ * under All apps only.
  */
-export function browse(tiles: readonly VisibleApp[], query = "") {
+export function browse(tiles: readonly VisibleApp[], query = "", withUnlisted = false) {
   const words = query.toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
   const matches = ({ app }: VisibleApp) => {
     const text = `${app.name} ${app.description}`.toLocaleLowerCase("en");
     return words.every((word) => text.includes(word));
   };
-  const found = tiles.filter(matches).sort(byName);
+  const found = tiles
+    .filter((tile) => (withUnlisted || !tile.unlisted) && matches(tile))
+    .sort(byName);
   return TABS.map(({ id, title }) => {
     const here = id === "all" ? found : found.filter((tile) => tile.sections.includes(id));
     return {

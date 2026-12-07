@@ -18,7 +18,7 @@ import { Skills } from "../../src/skills/service";
 import { memorySkillStore } from "../../src/skills/store";
 import { memoryFiles } from "../member-apps/memory-files";
 import { database, migrate, reset } from "../database";
-import { APP_ANALYTICS_FROM, appUsage, ownUsage } from "../../src/usage/usage";
+import { APP_ANALYTICS_FROM, appUsage, ownUsage, ownUsageByDay } from "../../src/usage/usage";
 import { authConfig, keyPair, createIdentityKey } from "./identity";
 
 import { workspacePort } from "../../workspace-ports";
@@ -150,16 +150,23 @@ const server = createServer(async (req, res) => {
           // slice-e2e-only: stands in for the signed-in person using an app at its own address,
           // which the harness does not serve. Counted on the first day an app's owners and
           // editors are shown use, or today once that day has passed.
-          const { appId, opens, seconds, counts } = JSON.parse(body?.toString() ?? "{}") as {
+          const { appId, opens, seconds, counts, on } = JSON.parse(body?.toString() ?? "{}") as {
             appId: string;
             opens: number;
             seconds: number;
+            /** The day it happened, as YYYY-MM-DD, for a test of a person's own use by day. */
+            on?: string;
             /** What was counted inside the app: screens shown and what the app counts itself. */
             counts?: { kind: "screen" | "event"; name: string; times: number }[];
           };
           const me = (await repo.load()).members.find((m) => m.subject === identity.subject);
           const today = new Date().toISOString().slice(0, 10);
-          const day = today > APP_ANALYTICS_FROM ? today : APP_ANALYTICS_FROM;
+          const day =
+            on && /^\d{4}-\d{2}-\d{2}$/.test(on)
+              ? on
+              : today > APP_ANALYTICS_FROM
+                ? today
+                : APP_ANALYTICS_FROM;
           if (!me) response = new Response(null, { status: 403 });
           else {
             await fixture.db
@@ -198,6 +205,7 @@ const server = createServer(async (req, res) => {
             photos,
             appHost: APP_HOST,
             usage: (memberId) => ownUsage(fixture.db, memberId),
+            usageByDay: (memberId) => ownUsageByDay(fixture.db, memberId),
           });
       } catch (error) {
         response = errorResponse(error);
