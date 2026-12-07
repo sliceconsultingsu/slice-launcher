@@ -105,6 +105,9 @@ function Tiles({
   );
 }
 
+/** Where a browser tab remembers that a Slice admin asked for the private apps they are not on. */
+const UNLISTED_KEY = "slice.apps.unlisted";
+
 /** What a tab says when it has no apps and nothing is being searched for. */
 const NOTHING: Record<TabId, string> = {
   all: "No apps have been shared with you yet.",
@@ -212,6 +215,7 @@ export function AppGridView({
   startingQuery = "",
   startingTab = "all",
   startingNewOpen = false,
+  startingUnlisted = false,
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
@@ -226,9 +230,21 @@ export function AppGridView({
   startingTab?: TabId;
   /** Whether the plus button's list starts open, which only a test asks for. */
   startingNewOpen?: boolean;
+  /** Whether the private apps a Slice admin is not on start shown, which only a test asks for. */
+  startingUnlisted?: boolean;
 }) {
   const [query, setQuery] = useState(startingQuery);
   const [tab, setTab] = useState<TabId>(startingTab);
+  // A Slice admin can ask to be shown the private apps nobody put them on. It lasts while this
+  // browser tab is open, so coming back from one of those apps does not hide the rest again.
+  const [unlisted, setUnlisted] = useState(startingUnlisted);
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(UNLISTED_KEY) === "1") setUnlisted(true);
+    } catch {
+      // A browser that keeps nothing for the page shows them only until the page is left.
+    }
+  }, []);
   // The page's side bar has a place for the tabs (src/lib/site-header.tsx). They are shown there
   // once the page is in a browser; anywhere without that place they stay beside the tiles.
   const [slot, setSlot] = useState<Element | null>(null);
@@ -245,6 +261,17 @@ export function AppGridView({
     setTab(next);
     const { pathname, search } = window.location;
     window.history.replaceState(null, "", pathname + search + (next === "all" ? "" : `#${next}`));
+  };
+  const showUnlisted = (next: boolean) => {
+    setUnlisted(next);
+    // They are under All apps only, so that is where turning them on goes.
+    if (next) pick("all");
+    try {
+      if (next) window.sessionStorage.setItem(UNLISTED_KEY, "1");
+      else window.sessionStorage.removeItem(UNLISTED_KEY);
+    } catch {
+      // As above.
+    }
   };
   if (state.kind === "loading") return <div className="app-grid" aria-busy="true" />;
   if (state.kind === "error")
@@ -265,7 +292,11 @@ export function AppGridView({
     );
   const waiting = state.waiting ?? [];
   const toolsWaiting = state.toolsWaiting ?? [];
-  const tabs = browse(state.apps, query);
+  // Only a Slice admin is told about a private app they are not on, so only they have any of
+  // these, and only then is there a switch for them.
+  const kept = state.apps.filter((item) => item.unlisted).length;
+  const listed = state.apps.length - (unlisted ? 0 : kept);
+  const tabs = browse(state.apps, query, unlisted);
   const current = tabs.find((item) => item.id === tab) ?? tabs[0];
   const searching = query.trim() !== "";
   // A tab's skills (docs/skills.md) are listed under its apps, in a section of their own.
@@ -297,6 +328,18 @@ export function AppGridView({
             onChange={(event) => search(event.target.value)}
           />
         </label>
+        {kept > 0 && (
+          <label className="unlisted-switch">
+            <input
+              type="checkbox"
+              checked={unlisted}
+              onChange={(event) => showUnlisted(event.target.checked)}
+            />
+            <span>
+              Private apps you are not on <span className="app-tab-count">{kept}</span>
+            </span>
+          </label>
+        )}
         {canStart && onNew && (
           <NewMenu onNew={onNew} disabled={starting !== false} startingOpen={startingNewOpen} />
         )}
@@ -332,7 +375,7 @@ export function AppGridView({
           </ul>
         </div>
       )}
-      {state.apps.length === 0 ? (
+      {listed === 0 ? (
         <div className="empty-catalog">
           <h2>{NOTHING.all}</h2>
           {canStart && <p className="grid-note">Use the plus button to make one.</p>}
@@ -379,7 +422,11 @@ export function AppGridView({
   // Someone with no apps at all has nothing to narrow, so there is no list beside the page.
   if (state.apps.length === 0) return main;
   const rail = (
-    <AppTabsView counts={tabCounts(state.apps, query)} current={current.id} onPick={pick} />
+    <AppTabsView
+      counts={tabCounts(state.apps, query, unlisted)}
+      current={current.id}
+      onPick={pick}
+    />
   );
   return (
     <div className={slot ? "app-browser app-browser-wide" : "app-browser"}>

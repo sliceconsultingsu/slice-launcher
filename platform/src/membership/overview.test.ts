@@ -7,11 +7,13 @@ import { monthFrom, OwnProfile, type Editing } from "./own-profile";
 import {
   actionLine,
   activityByDay,
+  DayBars,
   daysBetween,
   lastDays,
   Overview,
   SHOWN_ACTIVITY,
   SHOWN_APPS,
+  Spark,
   timeSpent,
   totalTime,
   usageRows,
@@ -430,9 +432,14 @@ describe("a person's own use of apps on the overview", () => {
     expect(html).toContain(
       'aria-label="Your time in apps on each of the last 30 days. The most was on Dec 1: 1 hr 20 min."',
     );
-    expect(html.match(/<rect /g)).toHaveLength(2);
-    expect(html).toContain("<title>Dec 1: 1 hr 20 min, 3 uses</title>");
-    expect(html).toContain("<title>Nov 30: under a minute, 1 use</title>");
+    expect(html.match(/<rect class="use-bar"/g)).toHaveLength(2);
+    // Every day answers a pointer, with or without a bar. No day's numbers are shown until one
+    // is pointed at.
+    expect(html.match(/<rect class="use-hit"/g)).toHaveLength(30);
+    expect(html).not.toContain("chart-tip");
+    expect(html).toContain(
+      'tabindex="0" aria-label="Your time in apps by day. The left and right arrow keys read each day."',
+    );
     expect(html).toContain("<figcaption><span>Nov 8</span><span>Today</span></figcaption>");
     // Each app has a bar as long as its share of the longest.
     expect(html).toContain('<span class="use-name">Team notes</span>');
@@ -496,6 +503,57 @@ describe("a person's own use of apps on the overview", () => {
     expect(loading).toContain("Loading your app use…");
     expect(loading).not.toContain("use-total");
     expect(render({ activity: { kind: "error" } })).toContain("Your app use could not be loaded.");
+  });
+});
+
+describe("the numbers shown over a chart", () => {
+  const days = [
+    { day: "2026-11-30", opens: 1, seconds: 20 },
+    { day: "2026-12-01", opens: 3, seconds: 4800 },
+  ];
+  const bars = (startingAt: number | null) =>
+    renderToStaticMarkup(createElement(DayBars, { days, today: "2026-12-07", startingAt }));
+
+  it("gives a day's date, time and uses over that day, and marks its bar", () => {
+    // Thirty days end on Dec 7, so Dec 1 is the 24th of them, counted from none.
+    const html = bars(23);
+    expect(html).toContain(
+      '<span class="chart-tip" data-side="middle" style="left:78.33%" role="status"><strong>Tue, Dec 1</strong><span>1 hr 20 min · 3 uses</span></span>',
+    );
+    expect(html.match(/<g class="on">/g)).toHaveLength(1);
+    expect(html).toContain('<g class="on"><rect class="use-hit" x="230"');
+    expect(bars(22)).toContain("<strong>Mon, Nov 30</strong><span>under a minute · 1 use</span>");
+  });
+
+  it("says so for a day with no use, and stays inside the card at either end", () => {
+    const first = bars(0);
+    expect(first).toContain('data-side="start"');
+    expect(first).toContain("<strong>Sun, Nov 8</strong><span>No app use</span>");
+    expect(bars(29)).toContain('data-side="end"');
+    expect(bars(29)).toContain("<strong>Mon, Dec 7</strong>");
+  });
+
+  it("gives the day and how many people over the small line for an owned app", () => {
+    const trend = {
+      appId: "notes",
+      people: 4,
+      opens: 8,
+      byDay: [
+        { day: "2026-12-09", people: 1 },
+        { day: "2026-12-11", people: 4 },
+      ],
+    };
+    const line = (startingAt: number | null) =>
+      renderToStaticMarkup(
+        createElement(Spark, { trend, from: "2026-12-08", today: "2026-12-12", startingAt }),
+      );
+    expect(line(null)).not.toContain("chart-tip");
+    expect(line(null)).not.toContain("<circle");
+    expect(line(3)).toContain("<strong>Dec 11</strong><span>4 people</span>");
+    // The point it is about is marked on the line.
+    expect(line(3)).toContain('<circle cx="53" cy="2" r="2.5">');
+    expect(line(1)).toContain("<strong>Dec 9</strong><span>1 person</span>");
+    expect(line(0)).toContain("<strong>Dec 8</strong><span>No one</span>");
   });
 });
 
