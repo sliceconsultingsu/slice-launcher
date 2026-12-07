@@ -122,14 +122,15 @@ A new app is written as source in one shape, and Slice OS builds it ([design](su
 
 **The parts.** An app says it is in the shape with an `app.json` at the top.
 
-| Part    | Where                          | What it is                                                                                              |
-| ------- | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| About   | `app.json`, `guide.md`         | `{ "shape": 1, "name", "description", "sections"?, "powers"?, "events"?, "tools"? }`, and how to use it |
-| Screens | `screens/*.tsx`                | One file per screen. `screens/home.tsx` is the first screen; `screens/tasks.tsx` is `/tasks`            |
-| Parts   | any other `.ts` or `.tsx` file | Pieces the screens share, in another folder such as `parts/`                                            |
-| Look    | `app.css`                      | The app's own styles, loaded after Slice's look. Optional                                               |
-| Media   | pictures and fonts, `.json`    | Served as they are. The app's icon is `icon.svg` at the top, as for any app                             |
-| Data    | `server.ts`                    | What the app keeps on Slice OS and who may change it. Optional, and never served                        |
+| Part    | Where                                 | What it is                                                                                                                  |
+| ------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| About   | `app.json`, `guide.md`                | `{ "shape": 1, "name", "description", "sections"?, "powers"?, "events"?, "tools"? }`, and how to use it                     |
+| Screens | `screens/*.tsx`                       | One file per screen. `screens/home.tsx` is the first screen; `screens/tasks.tsx` is `/tasks`                                |
+| Parts   | any other `.ts` or `.tsx` file        | Pieces the screens share, in another folder such as `parts/`                                                                |
+| Open    | `open/*.tsx`, and the rest of `open/` | One file per [screen for people outside Slice](#open-screens-in-the-shape): `open/sign-up.tsx` is `/open/sign-up`. Optional |
+| Look    | `app.css`                             | The app's own styles, loaded after Slice's look. Optional                                                                   |
+| Media   | pictures and fonts, `.json`           | Served as they are. The app's icon is `icon.svg` at the top, as for any app                                                 |
+| Data    | `server.ts`                           | What the app keeps on Slice OS and who may change it. Optional, and never served                                            |
 
 **What Slice OS supplies.** An app does not contain, and cannot send, its `index.html` or its entry (`app.entry.js`): Slice OS writes both. Its screens import React and `@slice/kit` and nothing else. The kit (`platform/src/app-shape/kit/`) is Slice's look as components (`Page`, `Section`, `Button`, `Field`, `TextArea`, `Select`, `Dialog`, `Tabs`, `Person`, `Profile`, `Empty`, `Notice`, `Badge`, `Rows` and `Row`, `Link`) and seven hooks and helpers: `useMe()` for who is signed in, `usePerson()` for one person's profile from Slice OS, `useData()` for a list the app keeps on Slice OS, `useStored()` for something kept in this browser only, `useScreen()` and `go()` for moving between screens, and `track()` for [counting something a person did](#counting-inside-an-app).
 
@@ -221,15 +222,15 @@ An app with server code can also offer tools: things the AI of the people it is 
 
 Offered to every active member's connected AI while member apps are on:
 
-| Tool                | Does                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `slice_app_create`  | Reserves an ID and records the caller as the app's owner.                              |
-| `slice_app_publish` | Stores a version's files and guide and puts it live.                                   |
-| `slice_app_status`  | For an app's owners and editors: their role, whether it is live, its versions          |
-| `slice_app_list`    | The apps the caller owns or edits, their role on each, and how many more they can make |
-| `slice_app_guide`   | The builder's guide and a starter app. Changes nothing.                                |
-| `slice_app_upload`  | A one-time address to send a larger app's files to from a terminal.                    |
-| `slice_app_files`   | For an app's owners and editors: its files, and the text of those changed by hand.     |
+| Tool                | Does                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `slice_app_create`  | Reserves an ID and records the caller as the app's owner.                                                                      |
+| `slice_app_publish` | Stores a version's files and guide and puts it live.                                                                           |
+| `slice_app_status`  | For an app's owners and editors: their role, whether it is live, its versions                                                  |
+| `slice_app_list`    | The apps the caller owns or edits, their role on each, and how many more they can make                                         |
+| `slice_app_guide`   | The builder's guide and a starter app; with `"about": "open"`, how to build screens for people outside Slice. Changes nothing. |
+| `slice_app_upload`  | A one-time address to send a larger app's files to from a terminal.                                                            |
+| `slice_app_files`   | For an app's owners and editors: its files, and the text of those changed by hand.                                             |
 
 `slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace) or went back to version N in [History](#history). `slice_app_files` returns up to 300 KB of text a call. Once server code is on it also takes `"tools"`: the [tools the app offers](#tools-for-a-members-ai).
 
@@ -246,11 +247,11 @@ An app can have pages that anyone opens without signing in: a sign-up form behin
 - **A Slice admin decides, app by app.** On the app's page, under **Open pages**, a Slice admin opens the app to people outside Slice or closes it. ([Pictures](images/open-pages/README.md).) Nobody else can: not the app's owners, not an editor, not an AI. Any member can publish an app with no review, so an app that could open itself would let any member put a page on Slice's address in front of the whole web. The choice is about the app, so it outlasts a new version, and each change is an **Activity** entry. Everyone who can see the app's page is told whether it is open, and **Manage** lists it.
 - **The address says what is open.** At an app a Slice admin has opened, three kinds of address answer without a sign-in:
 
-  | Address               | What answers                                                         |
-  | --------------------- | -------------------------------------------------------------------- |
-  | `/open` and `/open/…` | The app's files under `open/`. `/open` is `open/index.html`          |
-  | `/api/open/…`         | The app's server code, told that nobody is identified                |
-  | `/__slice/kit/1/…`    | React, the kit and Slice's look, which are public in this repository |
+  | Address               | What answers                                                                                   |
+  | --------------------- | ---------------------------------------------------------------------------------------------- |
+  | `/open` and `/open/…` | The app's files under `open/`, and in the shape its open screens. `/open` is `open/index.html` |
+  | `/api/open/…`         | The app's server code, told that nobody is identified                                          |
+  | `/__slice/kit/1/…`    | React, the kit and Slice's look, which are public in this repository                           |
 
   Everything else stays for members: every other page and file, `/api/…` outside `/api/open/`, the app's tools, and all of `/__slice/` but the kit. Whoever reads an app's code, or decides whether to open it, can tell what an outsider reaches by looking at one folder and one prefix.
 
@@ -263,7 +264,15 @@ An app can have pages that anyone opens without signing in: a sign-up form behin
 - **Limits, per app.** One change is at most 64 KB. An app's open addresses take 120 changes and 600 reads a minute, and 5,000 changes a day (UTC). Past a limit the answer is 413 or 429, with a sentence the app's page can show. The limits are per app and not per visitor, because the people in one room, on one network, look like one visitor. The price is that one person sending junk can use up an app's minute, or its day, for everyone. The minute limits are Cloudflare rate limits (`OPEN_CHANGE_LIMITER` and `OPEN_READ_LIMITER`), which Cloudflare counts per location and approximately: a brake, not an exact count. The daily limit is a count in Slice OS's own database (`open_changes`). If that count cannot be kept, changes are refused with 503 and reads go on.
 - **Search engines are asked to stay away** (`X-Robots-Tag: noindex, nofollow`). The browser rules are the same as on every other answer: an open page loads, calls and posts only to its own address and cannot be framed.
 
-**The app shape has no open screens yet.** Slice OS writes the page of an app in [the shape](#the-app-shape), and it does not yet write one for `open/`. That is the second part of this work. Until it is released, open pages are for an app that publishes its own files under `open/` and reads `X-Slice-Outside` in its own `worker.js`.
+<a id="open-screens-in-the-shape"></a>**Open screens in the shape.** An app in [the shape](#the-app-shape) has a screen for people outside Slice as one file directly in `open/`: `open/sign-up.tsx` is at `/open/sign-up`, and `open/home.tsx`, if there is one, is at `/open`. Whatever else is under `open/` is a piece, a picture or data for those screens, and `open/app.css` is their stylesheet.
+
+- **A page and an entry of their own.** For an app with open screens Slice OS writes `open/index.html` and `open/app.entry.js`, which load the open screens and nothing else. The member side's page and entry are never served to an outsider, so no member screen's code is either. A file under `open/` may import React, `@slice/kit` and other files under `open/`, and nothing else, and the build refuses one that reaches outside the folder. An app with files under `open/` cannot have a member screen named `open`.
+- **A plain frame.** The open entry starts the kit with `startOpen()`, which no app calls itself. It draws the screen in Slice's look with no bar, no sections and no link into Slice OS, and ends the page with one line: "A page made by a member of Slice Consulting. Nobody at Slice will ask for your password here." The app's own code shares the page and could hide the line, so it is a courtesy to the visitor and not a protection.
+- **The kit asks Slice OS nothing there.** The components, `useStored`, `useScreen`, `go` and `Link` work, and a link to a member screen loads that page, which asks for a sign-in. `useMe()` and `usePerson()` answer null, `useData()` answers no rows and "This list is for members.", and `track()` counts nothing, all without a request. The kit goes by how the page was started and not by its address, because an app with no open screens may have a member screen named `open`.
+- **Server code.** In `server.ts`, a route under `/api/open/` is answered for a request Slice OS marked as outside, and only for one. The route is told `outside: true` and `me` as `{ id: "outside", name: "", manager: false, powers: [] }`, and the app's lists do what the route asks whatever their rules say, because the route is the app deciding what an outsider may do. An entry added there is by `outside`. An outside request to anything else (the lists under `/api/data/`, the app's tools, any other route) is refused with 403, and so is a request under `/api/open/` that names a member, which Slice OS never sends while open pages are on.
+- **An open screen's address** answers the open page when it is opened as a page, as a member screen's address answers the app's page. An address under `/open/` that is neither a file nor an open screen answers 404.
+- **While open pages are switched off** for all of Slice OS, an app in the shape may be published with open screens and none of them is reachable: `/open/…` answers a member 404 and everyone else the sign-in, and a member's request under `/api/open/` is refused by the app's own code with 403.
+- **The builder's guide** says how to build open screens as a part of its own, which `slice_app_guide` hands over when called with `{ "about": "open" }`, because the guide itself has to fit in one tool result. The guide points to that part only while open pages are switched on; while they are off, the part says that an app cannot have such screens yet.
 
 ## How it is kept safe
 
@@ -294,24 +303,24 @@ A page can always send its viewer to another address, and a browser policy canno
 
 For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, the kit in `kit/`, and its server side in `server/`, where `built.ts` is written by the kit's build), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
 
-| What                                  | Where                                                                                                                        |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Rules for IDs, limits                 | `platform/src/member-apps/rules.ts`, `publish.ts`                                                                            |
-| Create, publish, status, list         | `platform/src/member-apps/service.ts`, `tools.ts`                                                                            |
-| Sign-in across addresses              | `platform/src/member-apps/app-sessions.ts`, `pass-route.ts`                                                                  |
-| Answering an app's address            | `platform/src/member-apps/front-door.ts`                                                                                     |
-| Which requests are for an app address | `platform/src/platform/address.ts`, `src/ai-connections/oauth.ts`                                                            |
-| The registry, in the membership state | `platform/src/membership/domain.ts` (`memberapp.*` commands)                                                                 |
-| Tables                                | `platform/migrations/0011_member_apps.sql`                                                                                   |
-| The builder's guide and starter app   | `platform/src/member-apps/guide.ts`                                                                                          |
-| Upload addresses                      | `platform/src/member-apps/uploads.ts`, `upload-route.ts`, `platform/migrations/0012_app_uploads.sql`                         |
-| The app's page and the tiles          | `platform/src/lib/member-about-view.tsx`, `member-app-model.ts`                                                              |
-| Starting an app from the plus button  | `platform/src/build/new-app.ts`, `platform/src/lib/app-grid.tsx`                                                             |
-| An app's workspace                    | `platform/app/build/[appId]/page.tsx`, `platform/src/build/workspace-view.tsx`, `workspace-model.ts`                         |
-| Details and Settings over a page      | `platform/src/lib/app-popup-state.tsx`, `app-popup.tsx`                                                                      |
-| Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                                                    |
-| An app's tools for a member's AI      | `platform/src/member-apps/app-tools.ts`, `service.ts` (`offeredTools`, `callTool`), `platform/src/platform/mcp.ts`           |
-| Pages open to people outside Slice    | `platform/src/member-apps/open.ts`, `asking.ts` (`setOutside`), `front-door.ts`, `platform/migrations/0017_open_changes.sql` |
+| What                                  | Where                                                                                                                                                                                                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules for IDs, limits                 | `platform/src/member-apps/rules.ts`, `publish.ts`                                                                                                                                                                                                                    |
+| Create, publish, status, list         | `platform/src/member-apps/service.ts`, `tools.ts`                                                                                                                                                                                                                    |
+| Sign-in across addresses              | `platform/src/member-apps/app-sessions.ts`, `pass-route.ts`                                                                                                                                                                                                          |
+| Answering an app's address            | `platform/src/member-apps/front-door.ts`                                                                                                                                                                                                                             |
+| Which requests are for an app address | `platform/src/platform/address.ts`, `src/ai-connections/oauth.ts`                                                                                                                                                                                                    |
+| The registry, in the membership state | `platform/src/membership/domain.ts` (`memberapp.*` commands)                                                                                                                                                                                                         |
+| Tables                                | `platform/migrations/0011_member_apps.sql`                                                                                                                                                                                                                           |
+| The builder's guide and starter app   | `platform/src/member-apps/guide.ts`                                                                                                                                                                                                                                  |
+| Upload addresses                      | `platform/src/member-apps/uploads.ts`, `upload-route.ts`, `platform/migrations/0012_app_uploads.sql`                                                                                                                                                                 |
+| The app's page and the tiles          | `platform/src/lib/member-about-view.tsx`, `member-app-model.ts`                                                                                                                                                                                                      |
+| Starting an app from the plus button  | `platform/src/build/new-app.ts`, `platform/src/lib/app-grid.tsx`                                                                                                                                                                                                     |
+| An app's workspace                    | `platform/app/build/[appId]/page.tsx`, `platform/src/build/workspace-view.tsx`, `workspace-model.ts`                                                                                                                                                                 |
+| Details and Settings over a page      | `platform/src/lib/app-popup-state.tsx`, `app-popup.tsx`                                                                                                                                                                                                              |
+| Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                                                                                                                                                                                            |
+| An app's tools for a member's AI      | `platform/src/member-apps/app-tools.ts`, `service.ts` (`offeredTools`, `callTool`), `platform/src/platform/mcp.ts`                                                                                                                                                   |
+| Pages open to people outside Slice    | `platform/src/member-apps/open.ts`, `asking.ts` (`setOutside`), `front-door.ts`, `platform/migrations/0017_open_changes.sql`; in the shape, `platform/src/app-shape/kit/open.tsx` and `where.ts`, `server/index.ts`, `build.ts`, `page.ts`; `guide.ts` (`openGuide`) |
 
 A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, and each named person a viewer, an editor or an owner. **Private does not keep Slice's admins out.** A Slice admin can see, open, change and manage every app without being named on it. The word Private says so when it is hovered, focused or tapped, an app's settings say it beside the Private choice, and the builder's AI is told to say it when asked who can see an app.
 

@@ -11,6 +11,7 @@ import {
   MAX_TOOLS,
   TOOL_MILLISECONDS,
 } from "./app-tools";
+import { OPEN_LIMITS } from "./open";
 import { LARGE, MAX_BUNDLE_BYTES, MAX_FILE_BYTES, MAX_FILES, MAX_GUIDE } from "./publish";
 import { APP_LIMIT } from "./rules";
 
@@ -155,6 +156,143 @@ An app with server.ts can offer tools: things the AI of the people it is shared 
 
 `;
 
+// Where the guide sends an AI for screens people outside Slice can open. The whole of it is a
+// part of its own (openGuide), handed over when asked for, so the guide stays one tool result.
+const OPEN_POINTER = `## Screens for people outside Slice
+
+An app can have screens anyone opens without signing in, from a link or a QR code, such as a sign-up form. Before building one, call slice_app_guide again with { "about": "open" } and follow what it says.
+
+`;
+
+// The example's files avoid template literals so they can sit in this file unescaped.
+const OPEN_SCREEN = `import { useState } from "react";
+import { Button, Field, Notice, Page, Section } from "@slice/kit";
+
+export default function SignUp() {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [sending, setSending] = useState(false);
+  const [said, setSaid] = useState<{ kind: "note" | "error"; text: string } | null>(null);
+
+  async function send() {
+    setSending(true);
+    setSaid(null);
+    try {
+      const answer = await fetch("/api/open/sign-ups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email }),
+      });
+      if (answer.ok) {
+        setName("");
+        setEmail("");
+        setSaid({ kind: "note", text: "Thank you. You are on the list." });
+      } else {
+        // What was typed stays in the form, so the person can send it again.
+        const told = await answer.json().catch(() => null);
+        setSaid({ kind: "error", text: told?.error ?? "That did not go through. Try again in a minute." });
+      }
+    } catch {
+      setSaid({ kind: "error", text: "That did not go through. Check your connection and try again." });
+    }
+    setSending(false);
+  }
+
+  return (
+    <Page title="Info night sign-up">
+      <Section>
+        <p>Slice Consulting keeps your name and email address to send you the details of info night, and for nothing else.</p>
+        <Field label="Name" value={name} onChange={setName} />
+        <Field label="Email address" type="email" value={email} onChange={setEmail} />
+        <Button onClick={send} disabled={sending || !name || !email}>Sign up</Button>
+        {said && <Notice kind={said.kind}>{said.text}</Notice>}
+      </Section>
+    </Page>
+  );
+}`;
+
+const OPEN_SERVER = `import { refuse, serve } from "@slice/server";
+
+export default serve({
+  data: {
+    // Only the app's owners and editors read it, on a member screen, with useData("sign_ups").
+    sign_ups: { fields: { name: "text", email: "text" }, see: "managers", add: "managers", change: "managers", remove: "managers" },
+  },
+  api: {
+    "POST /api/open/sign-ups": async ({ data, body }) => {
+      const sent = (body ?? {}) as { name?: unknown; email?: unknown };
+      if (typeof sent.email !== "string" || !sent.email.includes("@")) throw refuse(400, "Write an email address.");
+      await data.sign_ups.add({ name: sent.name, email: sent.email });
+      return { ok: true };
+    },
+  },
+});`;
+
+const OPEN_GUIDE = `# Screens for people outside Slice
+
+Every address of an app asks for a Slice sign-in, except its open screens: screens anyone can open from a link or a QR code, such as a sign-up form for an info night. Build them only when the member wants people who are not members to use something. Nobody is identified on an open screen, a member included, and what an open screen collects is kept by the app.
+
+Tell the member, before you build, that a Slice admin has to open the app before anyone outside Slice can use these screens. Only a Slice admin can, on the app's page in Slice OS, under "Open pages"; you cannot ask for it. Until then people outside Slice are asked to sign in. Someone who can open the app can try its open screens first, signed in, and is answered exactly as an outsider will be. Publish as a preview and try them at the app's own address before anything goes live.
+
+## The files
+
+- open/sign-up.tsx is an open screen, at https://<app id>.<Slice's host>/open/sign-up. Every .tsx file directly in open/ is one, at its own name: lower-case letters, digits and hyphens, with a React component as its default export. open/home.tsx, if there is one, is at "/open".
+- Anything else under open/, in a folder such as open/parts/ or open/media/, is a piece, a picture or data for the open screens. open/app.css is their stylesheet; the app's own app.css is not loaded there. Use a picture by its address: <img src="/open/media/logo.png" alt="..." />.
+- Everything under open/ is served to anyone, so put nothing there that is for members. A file under open/ imports only "react", "@slice/kit" and other files under open/. An app with files under open/ cannot have a member screen named "open".
+- Slice OS draws an open screen in a plain frame: Slice's look, no bar, no sections, no link into Slice OS, and one line at the foot saying that a member of Slice Consulting made the page. Do not list open screens in "sections", and do not write a frame or a foot of your own.
+- The kit's components, useStored, useScreen, go and Link work on an open screen: <Link to="/open/thanks"> shows another open screen. A link to one of the app's member screens loads that page, which asks for a sign-in.
+- useMe, usePerson, useData and track are for members. On an open screen they answer as nobody without asking Slice OS: useMe() and usePerson() give null, useData() gives no rows and the error "This list is for members.", and track() counts nothing. Do not use them there.
+- An open screen talks to its app only with fetch("/api/open/..."), which needs server.ts.
+
+## The server code
+
+- In server.ts, an "api" address that starts with /api/open/ is answered for people outside Slice, and only for them. Nothing else is: the lists under /api/data, the app's tools and every other address refuse an outsider. Slice OS marks each such request with the header X-Slice-Outside and says nothing of who sent it, even when a member did.
+- There, "outside" is true and "me" is { id: "outside", name: "", manager: false, powers: [] }. The request carries what the page sent and three headers (Content-Type, Accept, Accept-Language): no cookie, no name, no network address. Nothing tells one visitor from another, so do not try to.
+- There, data.<list> does what the route asks whatever the list's rules say, because the route is the app deciding what an outsider may do. So decide in the route: check what was sent, add only what the form is for, and return nothing from a list unless every visitor may read it. An entry an outsider adds has "by" { id: "outside", name: "" }.
+- Give a list that outsiders fill "see", "add", "change" and "remove" of "managers" (or a power), so that only the right members read it, on a member screen with useData.
+- A request that changes something is accepted only from the app's own pages, which a fetch from an open screen is.
+- The limits are for the whole app, not for each visitor: ${OPEN_LIMITS.bodyBytes / 1024} KB in one request, ${OPEN_LIMITS.changesAMinute} changes a minute, ${OPEN_LIMITS.readsAMinute} reads a minute and ${thousands(OPEN_LIMITS.changesADay)} changes a day. Past one, Slice OS answers 429 (413 for a request that is too large) with { "error": "..." }, a sentence to show the person.
+- Nothing checks that a visitor is a person, so an open form collects some junk. Keep the form short and let the list's fields check what is sent.
+
+## What an open page should say
+
+- Say on the page who is collecting what and why, and ask for no more than the purpose needs.
+- Never ask for a password, or for anything that signs a person in anywhere.
+- Keep what the person typed when a submission is refused, and say plainly to try again.
+- Put anything that is not meant for every visitor behind an ID that cannot be guessed, such as crypto.randomUUID() made in server.ts, since an open address has no other lock.
+- Search engines are told not to list open pages. People reach one by its link, so give the member the address to share or to put in a QR code.
+
+## An example
+
+One open screen and the address it sends to. Add a member screen that reads the list with useData("sign_ups") for the people who run the app.
+
+open/sign-up.tsx:
+
+\`\`\`
+${OPEN_SCREEN}
+\`\`\`
+
+server.ts:
+
+\`\`\`
+${OPEN_SERVER}
+\`\`\`
+`;
+
+const OPEN_OFF = `# Screens for people outside Slice
+
+An app cannot have screens for people outside Slice yet: every address of an app asks for a Slice sign-in. Tell the member so plainly if what they want needs people who are not members to use it, and do not put files under open/.
+`;
+
+/**
+ * How to build screens people outside Slice can open (docs/member-apps.md, "Pages open to people
+ * outside Slice"), for an AI that asks slice_app_guide about them. While open pages are switched
+ * off for all of Slice OS, or an app cannot have server code, it says only that there are none.
+ */
+export function openGuide(options: { enabled: boolean; server: boolean }): string {
+  return options.enabled && options.server ? OPEN_GUIDE : OPEN_OFF;
+}
+
 const TOOLS_SECTION = `## Tools for a member's AI
 
 An app with worker.js can offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Offer them only if the member wants the app used that way; most apps need none.
@@ -167,7 +305,7 @@ An app with worker.js can offer tools: things the AI of the people it is shared 
 
 `;
 
-function guideText(server: boolean): string {
+function guideText(server: boolean, open: boolean): string {
   const data = server
     ? `An app from before the shape saves and shares data with one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1); with Slice's history, below, it is the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. A new app that saves data is written in the shape, with server.ts.`
     : `An app cannot save anything between visits, share data between people or offer tools to an AI yet: there is no server code and no database. If the member needs a tracker, a sign-up sheet or anything two people both see, say so plainly and offer what is possible now (a calculator, a checklist for one sitting, a reference page, a guide). Do not use localStorage as if it were shared storage.`;
@@ -240,7 +378,7 @@ What "@slice/kit" gives every app, in Slice's look. Use these before writing mar
   }
 - track(name): counts something a person did, such as track("task_closed"), for the people who run the app. Manage shows them how often it happened and for how many people, never who. List each name in app.json first: "events": [{ "name": "task_closed", "label": "Tasks closed" }], up to ${MOST_EVENTS}; a name that is not listed is not counted. Slice OS already counts each screen shown, so do not track those. Count what tells an owner whether the app is doing its job, not every click.
 
-${server ? DATA_SECTION : ""}## An app from before the shape
+${server ? DATA_SECTION : ""}${server && open ? OPEN_POINTER : ""}## An app from before the shape
 
 An app with no app.json is plain files, as described here. Use this only to change an app that already exists and is not in the shape.
 
@@ -305,10 +443,13 @@ const ICON_SVG = [
   "",
 ].join("\n");
 
-/** The guide and the starter app, for an app with or without server code. */
-export function builderGuide(options: { server: boolean }): BuilderGuide {
+/**
+ * The guide and the starter app, for an app with or without server code. With `open`, the guide
+ * says where to read about screens for people outside Slice.
+ */
+export function builderGuide(options: { server: boolean; open?: boolean }): BuilderGuide {
   return {
-    guide: guideText(options.server),
+    guide: guideText(options.server, options.open === true),
     shapeStarter: [
       ...shapeStarter("My app", "What this app is for, in one line.").map((file) => ({
         path: file.path,

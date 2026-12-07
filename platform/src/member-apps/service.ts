@@ -59,6 +59,11 @@ export type MemberAppsDeps = {
   origin: string;
   /** Cloudflare, for an app's server code. Left out while server code is switched off. */
   cloud?: AppCloud;
+  /**
+   * True while pages open to people outside Slice are switched on for all of Slice OS
+   * (OPEN_PAGES_ENABLED). The builder's guide says how to build them only then.
+   */
+  openPages?: boolean;
   /** Makes a one-time upload address's token (src/member-apps/uploads.ts). */
   startUpload?: (identity: Identity, appId: string, preview: boolean) => Promise<string>;
   /**
@@ -226,6 +231,11 @@ export class MemberApps {
   /** Whether an app can include server code (worker.js) and a database of its own. */
   get serverEnabled(): boolean {
     return Boolean(this.deps.cloud);
+  }
+
+  /** Whether pages open to people outside Slice are switched on for all of Slice OS. */
+  get openEnabled(): boolean {
+    return this.deps.openPages === true;
   }
 
   /** Current membership, for someone who is an active member right now. */

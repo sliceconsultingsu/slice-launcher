@@ -20,7 +20,7 @@ afterAll(async () => {
 
 const who = (name: string) => ({ subject: `${name}-sub`, email: `${name}@example.test` });
 /** An owner and active members Ana and Max; Pia has only asked to join. */
-async function setup(options: { memberApps?: boolean; server?: boolean } = {}) {
+async function setup(options: { memberApps?: boolean; server?: boolean; open?: boolean } = {}) {
   const repository = new Repository(fixture.db);
   for (const name of ["owner", "ana", "max", "pia"]) {
     let state = await repository.load();
@@ -58,6 +58,7 @@ async function setup(options: { memberApps?: boolean; server?: boolean } = {}) {
     files,
     origin: "https://slice.example",
     startUpload: async () => "t".repeat(43),
+    ...(options.open ? { openPages: true } : {}),
     ...(options.server
       ? {
           cloud: { ensureDatabase: async () => "db-1", uploadServer: async () => {} },
@@ -278,6 +279,41 @@ describe("the tools a builder's AI gets", () => {
     await call("ana", "slice_app_create", notes);
     const published = await call("ana", "slice_app_publish", version({ files: given.starter }));
     expect(published.isError).toBeFalsy();
+  });
+
+  it("hands over the part of the guide about screens for people outside Slice when asked for it", async () => {
+    const { call } = await setup();
+    const given = (await call("ana", "slice_app_guide", { about: "open" })).structuredContent as {
+      guide: string;
+      starter?: unknown;
+    };
+    // Open pages are off for all of Slice OS here, as they are when Slice OS is released.
+    expect(given.guide).toContain("cannot have screens for people outside Slice yet");
+    expect(given).not.toHaveProperty("starter");
+    expect((await call("ana", "slice_app_guide", { about: "everything" })).isError).toBe(true);
+    const whole = (await call("ana", "slice_app_guide", {})).structuredContent as { guide: string };
+    expect(whole.guide).not.toContain("people outside Slice");
+  });
+
+  it("says how to build screens for people outside Slice once open pages are switched on", async () => {
+    const { call } = await setup({ server: true, open: true });
+    const whole = (await call("ana", "slice_app_guide", {})).structuredContent as { guide: string };
+    expect(whole.guide).toContain('call slice_app_guide again with { "about": "open" }');
+    const given = (await call("ana", "slice_app_guide", { about: "open" })).structuredContent as {
+      guide: string;
+    };
+    expect(given.guide).toContain("open/sign-up.tsx");
+    expect(given.guide).toContain("a Slice admin has to open the app");
+    // Open pages on without server code is still nothing an app can build.
+    await reset(fixture.db);
+    const screensOnly = await setup({ open: true });
+    expect(
+      (
+        (await screensOnly.call("ana", "slice_app_guide", { about: "open" })).structuredContent as {
+          guide: string;
+        }
+      ).guide,
+    ).toContain("cannot have screens for people outside Slice yet");
   });
 
   it("publishes the guide's starter in the app shape as source, with no name sent beside it", async () => {

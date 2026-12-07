@@ -9,14 +9,16 @@ import { z } from "zod";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
 import { MAX_TOOL_DESCRIPTION, MAX_TOOL_NAME, MAX_TOOLS } from "./app-tools";
-import { builderGuide } from "./guide";
+import { builderGuide, openGuide } from "./guide";
 import { LARGE, MAX_GUIDE } from "./publish";
 import { MAX_READ_BYTES, type MemberApps } from "./service";
 
 /** The largest request the AI connection reads when member apps are on: one publish. */
 export const MAX_PUBLISH_REQUEST_BYTES = 2_000_000;
 
-const GUIDE = `Read this first when a member asks for an app. It returns the builder's guide (how to work with someone who has never built an app, what a Slice app can and cannot be, the limits, and how to send a larger app from a folder) and a small starter app to adapt. It changes nothing.`;
+const GUIDE = `Read this first when a member asks for an app. It returns the builder's guide (how to work with someone who has never built an app, what a Slice app can and cannot be, the limits, and how to send a larger app from a folder) and a small starter app to adapt. It changes nothing.
+
+Called with { "about": "open" } it returns instead how to build screens that people outside Slice can open without signing in, such as a sign-up form behind a QR code. Read that before building one.`;
 
 const UPLOAD = `For an AI that can run commands: a one-time address to send an app's files to from a terminal, for an app too large to type into slice_app_publish (up to ${LARGE.files} files and ${LARGE.bundleBytes / (1024 * 1024)} MB). POST the same JSON as slice_app_publish, without "id" (and with "replaces" if the member changed the app by hand), to the address within ten minutes. It works once. slice_app_guide has a recipe that builds the JSON from a folder. If you cannot run commands, use slice_app_publish.`;
 
@@ -123,8 +125,26 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
   const { writes, reads } = TOOL_HINTS;
   server.registerTool(
     "slice_app_guide",
-    { description: GUIDE, inputSchema: z.object({}).strict(), annotations: reads },
-    () => run(async () => ({ ...builderGuide({ server: service.serverEnabled }) })),
+    {
+      description: GUIDE,
+      inputSchema: z
+        .object({
+          about: z
+            .enum(["open"])
+            .optional()
+            .describe(
+              'Leave out for the builder\'s guide. "open" for screens people outside Slice can open.',
+            ),
+        })
+        .strict(),
+      annotations: reads,
+    },
+    ({ about }) =>
+      run(async () =>
+        about === "open"
+          ? { guide: openGuide({ enabled: service.openEnabled, server: service.serverEnabled }) }
+          : { ...builderGuide({ server: service.serverEnabled, open: service.openEnabled }) },
+      ),
   );
   server.registerTool(
     "slice_app_upload",
