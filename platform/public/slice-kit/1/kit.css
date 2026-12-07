@@ -578,3 +578,70 @@ textarea {
     font-size: 22px;
   }
 }
+
+/* A person's profile, read from Slice OS (kit/profile.tsx): who they are, then a card for each
+   part they filled in, as on a person's page on Slice OS. */
+.kit-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 20px;
+}
+.kit-profile-head h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+.kit-profile-head p {
+  margin: 2px 0 0;
+}
+.kit-profile-note,
+.kit-profile-wait {
+  color: var(--muted);
+  font-size: 13px;
+}
+.kit-profile-words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.kit-jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kit-jobs li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.kit-jobs li:first-child {
+  padding-top: 0;
+}
+.kit-jobs li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.kit-jobs h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.kit-jobs p {
+  margin: 2px 0 0;
+}
+.kit-jobs .kit-profile-words {
+  margin-top: 8px;
+}
+.kit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kit-chips li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 13px;
+}

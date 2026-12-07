@@ -10,8 +10,27 @@ import { starter } from "../../src/app-shape/starter";
 import { appPolicy } from "../../src/member-apps/front-door";
 import { limits } from "../../src/member-apps/publish";
 
+// One screen more than the starter has, for the kit's part that reads a profile from Slice OS.
+// It is not in the app's bar: a screen reached by its address.
+const PEOPLE = `import { Page, Profile, useMe, useScreen } from "@slice/kit";
+
+export default function People() {
+  const me = useMe();
+  // /people shows the person signed in; /people?id=<member ID> would need a part of its own.
+  const other = new URLSearchParams(window.location.search).get("id");
+  useScreen();
+  return (
+    <Page title="Profile">
+      <Profile id={other ?? me?.id} />
+    </Page>
+  );
+}
+`;
 const app = buildApp(
-  starter("Kickoff checklist", "What to do before a project starts."),
+  [
+    ...starter("Kickoff checklist", "What to do before a project starts."),
+    { path: "screens/people.tsx", text: PEOPLE },
+  ],
   limits(false),
 );
 process.stdout.write(

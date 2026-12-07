@@ -18,6 +18,7 @@ import type { HistoryAnswer, HistoryAsk, HistoryReader } from "../history/histor
 import { appReader, HISTORY_PATH, PICTURE_PATH, pictureFor, REFUSED } from "../history/for-apps";
 import type { Asking } from "../history/for-apps";
 import { KIT, KIT_FILES, KIT_FONTS, screenName } from "../app-shape/rules";
+import { PEOPLE_PATH, personForApp } from "../people/for-apps";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -318,6 +319,15 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         appReader(state, app, "page"),
       );
       return json(told.status, told.body);
+    }
+    // One person's profile, as a member is shown it on the person's page on Slice OS, so an app
+    // shows it and keeps no copy. Under the same rule as the organization above, one person at
+    // a time, and never a phone number or an email address (src/people/for-apps.ts). Someone
+    // the page is not told about is answered exactly like nobody.
+    if (url.pathname.startsWith(`${PEOPLE_PATH}/`)) {
+      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+      const person = personForApp(state, member, app, url.pathname.slice(PEOPLE_PATH.length + 1));
+      return person ? json(200, person) : json(404, { error: "This profile is not available." });
     }
     // A member's Slice OS picture, for an app that is told people's details and under the same
     // rule as the history. It is asked for by the member's ID, so the app never learns the name
