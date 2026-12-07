@@ -126,7 +126,7 @@ describe("the tabs", () => {
     // A search does not find one either.
     expect(names("all", withTheirs, "payroll")).toEqual([]);
     const asked = (id: TabId, query = "") =>
-      browse(withTheirs, query, true)
+      browse(withTheirs, query, { unlisted: true })
         .find((tab) => tab.id === id)!
         .tiles.map((item) => item.app.name);
     expect(asked("all")).toEqual([

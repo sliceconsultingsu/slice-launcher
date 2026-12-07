@@ -168,6 +168,39 @@ describe("the app page", () => {
     expect(html).not.toContain("@");
   });
 
+  it("lets its owners say what the app is for, up to three use cases", () => {
+    const box = (html: string, name: string) =>
+      html
+        .match(/<label class="check-label"><input[^>]*><span>[^<]*<\/span><\/label>/g)!
+        .find((label) => label.includes(`<span>${name}</span>`))!;
+    const none = loaded({ canManage: true, settings });
+    expect(none).toContain("<legend>What it is for</legend>");
+    expect(none).toContain("Up to three.");
+    for (const name of [
+      "Recruiting",
+      "Client work",
+      "Operations",
+      "Alumni",
+      "Marketing",
+      "Training",
+    ])
+      expect(box(none, name)).not.toContain("checked");
+    const two = loaded({
+      canManage: true,
+      settings: { ...settings, uses: ["alumni", "training"] },
+    });
+    expect(box(two, "Alumni")).toContain("checked");
+    expect(box(two, "Training")).toContain("checked");
+    expect(box(two, "Recruiting")).not.toContain("disabled");
+    // With three chosen the others wait until one is taken off.
+    const three = loaded({
+      canManage: true,
+      settings: { ...settings, uses: ["recruiting", "alumni", "training"] },
+    });
+    expect(box(three, "Marketing")).toContain("disabled");
+    expect(box(three, "Alumni")).not.toContain("disabled");
+  });
+
   it("says a public app is managed by Slice's admins when it has no owner", () => {
     expect(loaded({ visibility: "public", managers: [], owners: [] })).toContain(
       "Public · Managed by Slice&#x27;s admins",

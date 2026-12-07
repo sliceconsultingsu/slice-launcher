@@ -1238,7 +1238,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     // A Slice admin can open every app, but nobody shared Riley's private apps with them, so
     // those are kept off the launcher until the admin asks for them.
     await owner.page.goto("/");
-    const others = owner.page.getByRole("checkbox", { name: /^Private apps you are not on/ });
+    const others = owner.page.getByRole("checkbox", { name: /^Private \d/ });
     const card = (name: string) => owner.page.getByRole("link", { name, exact: true });
     await expect(others).not.toBeChecked();
     await expect(card("Example app")).toBeVisible();
@@ -1273,9 +1273,7 @@ test("the launcher sorts a person's apps into tabs, searches them, and opens det
     await others.uncheck();
     await expect(card("Budget check")).toHaveCount(0);
     // Someone who is not an admin has no private apps kept from them, and no switch.
-    await expect(
-      noor.page.getByRole("checkbox", { name: /^Private apps you are not on/ }),
-    ).toHaveCount(0);
+    await expect(noor.page.getByRole("checkbox", { name: /^Private \d/ })).toHaveCount(0);
 
     // Noor's overview draws her time in apps by day. Pointing at a day, or moving to it with the
     // arrow keys, shows that day's numbers over it.
@@ -1816,5 +1814,178 @@ test("a Slice admin opens an app's pages to people outside Slice, and the people
     await expect(manage.getByRole("button", { name: open })).toBeVisible();
   } finally {
     await Promise.all([owner, riley].map(({ context }) => context.close()));
+  }
+});
+
+test("an app's owners say what it is for, and the launcher narrows, groups and sorts by it", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  // Someone who has published nothing yet, so the hourly limit on publishing is far off.
+  const quinn = await signIn(browser, "quinn@example.test");
+  const noor = await signIn(browser, "noor@example.test");
+  const made = ["applicant-tracker", "event-sign-in", "deck-checker"];
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, quinn.context, "Quinn Example");
+    await member(owner.context, noor.context, "Noor Example");
+    const me = async (context: BrowserContext) =>
+      (await (await context.request.get("/api/membership")).json()).me.id as string;
+    const quinnId = await me(quinn.context);
+    const noorId = await me(noor.context);
+    const publish = (id: string, name: string, description: string, by = quinn) =>
+      by.context.request.post("/__e2e/member-app", {
+        headers: { origin: origin() },
+        data: {
+          id,
+          name,
+          description,
+          guide: `# ${name}\n\nOpen it and start typing.`,
+          powers: [],
+          files: [{ path: "index.html", text: `<!doctype html><title>${name}</title>` }],
+        },
+      });
+    // Published in this order, so the last one is the most recently updated.
+    for (const [id, name, description, by] of [
+      ["applicant-tracker", "Applicant tracker", "Each applicant, round by round.", quinn],
+      ["event-sign-in", "Event sign-in", "Scan in at info sessions.", quinn],
+      ["deck-checker", "Deck checker", "Checks a deck against the house style.", quinn],
+    ] as const)
+      expect((await publish(id, name, description, by)).status()).toBe(200);
+    const open = (id: string, by: string, uses?: string[]) => ({
+      type: "app.update",
+      id,
+      visibility: "public",
+      managers: [by],
+      editors: [],
+      people: [],
+      ...(uses ? { uses } : {}),
+    });
+    await send(quinn.context, open("applicant-tracker", quinnId));
+    await send(quinn.context, open("event-sign-in", quinnId, ["recruiting", "marketing"]));
+    // Quinn hands the third one to Noor, so Noor owns an app without publishing one.
+    await send(quinn.context, open("deck-checker", noorId, ["client-work", "training"]));
+
+    // Quinn says what Applicant tracker is for, in its settings.
+    const page = quinn.page;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "More for Applicant tracker" }).click();
+    await page.getByRole("button", { name: "Settings for Applicant tracker" }).click();
+    const settings = page.getByRole("dialog", { name: "Settings for Applicant tracker" });
+    const uses = settings.getByRole("group", { name: "What it is for" });
+    await expect(uses.getByRole("checkbox")).toHaveCount(6);
+    await uses.getByRole("checkbox", { name: "Recruiting" }).check();
+    await uses.getByRole("checkbox", { name: "Operations" }).check();
+    await uses.getByRole("checkbox", { name: "Alumni" }).check();
+    // Three is the most: the rest wait until one is taken off.
+    await expect(uses.getByRole("checkbox", { name: "Marketing" })).toBeDisabled();
+    await uses.getByRole("checkbox", { name: "Operations" }).uncheck();
+    await uses.getByRole("checkbox", { name: "Alumni" }).uncheck();
+    await expect(uses.getByRole("checkbox", { name: "Marketing" })).toBeEnabled();
+    await uses.scrollIntoViewIfNeeded();
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("use-cases-settings-desktop.png") });
+    await settings.getByRole("button", { name: "Save changes" }).click();
+    await expect(settings.getByRole("status").filter({ hasText: "Changes saved." })).toBeVisible();
+    await settings.getByRole("button", { name: "Close" }).click();
+    // The save kept who the app is open to.
+    const saved = (await (await quinn.context.request.get("/api/membership")).json()).apps.find(
+      (app: { id: string }) => app.id === "applicant-tracker",
+    );
+    expect(saved).toMatchObject({ visibility: "public", uses: ["recruiting"] });
+
+    // Noor sees what each app is for on its card.
+    const hers = noor.page;
+    await hers.setViewportSize({ width: 1280, height: 900 });
+    await hers.goto("/");
+    const cards = hers.locator(".app-card h3");
+    const tags = (name: string) =>
+      hers
+        .locator(".app-card", { has: hers.getByRole("link", { name, exact: true }) })
+        .getByRole("list", { name: "Use cases" })
+        .getByRole("listitem");
+    await expect(cards).toHaveText(["Applicant tracker", "Deck checker", "Event sign-in"]);
+    await expect(tags("Applicant tracker")).toHaveText(["Recruiting"]);
+    await expect(tags("Event sign-in")).toHaveText(["Recruiting", "Marketing"]);
+    // Only the use cases her apps have are offered, and picking one narrows every tab.
+    const chips = hers.getByRole("group", { name: "Narrow to a use case" }).getByRole("button");
+    await expect(chips).toHaveText(["Recruiting", "Client work", "Marketing", "Training"]);
+    await chips.filter({ hasText: "Training" }).click();
+    await expect(chips.filter({ hasText: "Training" })).toHaveAttribute("aria-pressed", "true");
+    await expect(cards).toHaveText(["Deck checker"]);
+    const tabs = hers.getByRole("navigation", { name: "Which apps to show" }).getByRole("button");
+    await expect(tabs.first()).toHaveText("All apps 1");
+    // A second one widens it: an app with either is kept.
+    await chips.filter({ hasText: "Marketing" }).click();
+    await expect(cards).toHaveText(["Deck checker", "Event sign-in"]);
+    await chips.filter({ hasText: "Training" }).click();
+    await chips.filter({ hasText: "Marketing" }).click();
+    await expect(cards).toHaveCount(3);
+
+    // Grouped by use case, an app is under each of its own, with a count beside the heading.
+    const group = hers.getByLabel("Group by");
+    const sort = hers.getByLabel("Sort by");
+    await expect(group).toHaveValue("kind");
+    await group.selectOption("use");
+    const headings = hers.locator(".app-section-title");
+    await expect(headings).toHaveText([
+      "Recruiting 2",
+      "Client work 1",
+      "Marketing 1",
+      "Training 1",
+    ]);
+    await expect(
+      hers.getByRole("region", { name: "Recruiting 2" }).locator(".app-card h3"),
+    ).toHaveText(["Applicant tracker", "Event sign-in"]);
+    await accessible(hers);
+    await hers.screenshot({
+      path: test.info().outputPath("launcher-use-cases-desktop.png"),
+      fullPage: true,
+    });
+    // By owner, her own apps come first.
+    await group.selectOption("owner");
+    await expect(headings).toHaveText(["You 1", "Quinn Example 2"]);
+    // The browser keeps how she arranged them.
+    await hers.reload();
+    await expect(group).toHaveValue("owner");
+    await expect(headings).toHaveText(["You 1", "Quinn Example 2"]);
+
+    // As one list: by name, by the last change, and by her own use.
+    await group.selectOption("none");
+    await expect(headings).toHaveCount(0);
+    await expect(cards).toHaveText(["Applicant tracker", "Deck checker", "Event sign-in"]);
+    await sort.selectOption("updated");
+    await expect(cards).toHaveText(["Deck checker", "Event sign-in", "Applicant tracker"]);
+    const yesterday = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+    expect(
+      (
+        await noor.context.request.post("/__e2e/app-use", {
+          headers: { origin: origin() },
+          data: { appId: "event-sign-in", opens: 4, seconds: 900, on: yesterday },
+        })
+      ).status(),
+    ).toBe(200);
+    await sort.selectOption("used");
+    await expect(cards).toHaveText(["Event sign-in", "Applicant tracker", "Deck checker"]);
+
+    // On a phone the row wraps under the search box and nothing runs off the side.
+    await sort.selectOption("name");
+    await group.selectOption("use");
+    await hers.setViewportSize({ width: 390, height: 844 });
+    await expect(headings.first()).toHaveText("Recruiting 2");
+    expect(
+      await hers.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await accessible(hers);
+    await hers.screenshot({
+      path: test.info().outputPath("launcher-use-cases-mobile.png"),
+      fullPage: true,
+    });
+  } finally {
+    for (const id of made.slice(0, 2))
+      await send(quinn.context, { type: "memberapp.delete", id }).catch(() => {});
+    await send(noor.context, { type: "memberapp.delete", id: made[2] }).catch(() => {});
+    await Promise.all([owner, quinn, noor].map(({ context }) => context.close()));
   }
 });

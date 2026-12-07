@@ -25,6 +25,8 @@ export interface AppCardProps {
   standingLabel?: string;
   /** The app's owners, shown in the card's lower right corner. Leave out when it has none. */
   owners?: ReactNode;
+  /** What the app is for, as short names, shown under its description. Leave out when untagged. */
+  tags?: readonly string[];
 }
 
 /** Marks an app that is still being built; used on its launcher card and guide page. */
@@ -64,6 +66,7 @@ export function AppCard({
   unavailableLabel = "Coming soon",
   standingLabel,
   owners,
+  tags = [],
 }: AppCardProps) {
   return (
     <article
@@ -90,6 +93,18 @@ export function AppCard({
         )}
       </h3>
       <p className="mt-1.5 line-clamp-3 text-[13.5px] leading-5 text-(--muted)">{description}</p>
+      {tags.length > 0 && (
+        <ul aria-label="Use cases" className="m-0 mt-2.5 flex list-none flex-wrap gap-1.5 p-0">
+          {tags.map((tag) => (
+            <li
+              key={tag}
+              className="rounded-full border border-(--line) px-2 py-px text-[11.5px] leading-4 text-(--ink-soft)"
+            >
+              {tag}
+            </li>
+          ))}
+        </ul>
+      )}
       {(!href || standingLabel || owners) && (
         // The card's last line sits on its lower edge, so the owners line up across a row.
         <div className="mt-auto flex items-end gap-3 pt-4">

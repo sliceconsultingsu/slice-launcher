@@ -2,6 +2,7 @@
 // pages, app APIs, AI tools and the membership screens all get the same answer.
 import type { AppDescriptor } from "../platform/contracts";
 import type { AppRole, AppSettings, Member, State } from "./contracts";
+import { knownUseCases } from "./use-cases";
 
 /** An app's saved settings, or private with nobody added when none were ever saved. */
 export function settingsFor(state: State, appId: string): AppSettings & { editors: string[] } {
@@ -13,6 +14,8 @@ export function settingsFor(state: State, appId: string): AppSettings & { editor
     // Settings saved before editors existed have none.
     editors: saved?.editors ?? [],
     people: saved?.people ?? [],
+    // What it is for, where its owners said. An ID since taken off the list is not told.
+    ...(saved?.uses?.length ? { uses: knownUseCases(saved.uses) } : {}),
   };
 }
 

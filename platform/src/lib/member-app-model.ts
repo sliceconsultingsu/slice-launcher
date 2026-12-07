@@ -32,6 +32,12 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
 const listsOf = (view: AppView): Pick<VisibleApp, "sections" | "unlisted"> =>
   isUnlisted(view) ? { sections: [], unlisted: true } : { sections: memberSections(view) };
 
+/** What a tile is arranged by besides its name: what it is for, and when it last changed. */
+const arrangedBy = (view: AppView): Pick<VisibleApp, "uses" | "updatedAt"> => ({
+  ...(view.uses?.length ? { uses: view.uses } : {}),
+  ...(view.member?.updatedAt ? { updatedAt: view.member.updatedAt } : {}),
+});
+
 /**
  * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
  * page on Slice OS, for everyone who can open it. It is on the tabs an app would be on, by the
@@ -58,6 +64,7 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
       ...listsOf(view),
+      ...arrangedBy(view),
       // Its owners are shown on its card and its page, as an app's are, as far as the server
       // told this viewer who they are.
       owners: ownersOf(view),
@@ -107,6 +114,7 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     const openable = view.member.live || (manage?.preview ?? null) !== null;
     const shared = {
       ...listsOf(view),
+      ...arrangedBy(view),
       app,
       isPrivate: view.visibility === "private",
       canManage: view.canManage,

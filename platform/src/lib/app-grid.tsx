@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { startApp, startSkill } from "../build/new-app";
+import type { AppUse } from "../usage/usage";
 import type { View } from "../membership/contracts";
 import { loadView, MembershipRequestError, saveCommand } from "../membership/membership-client";
 import { AppGridView, type AppGridState, type NewKind } from "./app-grid-view";
@@ -13,6 +14,10 @@ export { tilesFor } from "./app-tiles";
 export type GridLoad =
   { kind: "loading" } | { kind: "error" } | { kind: "join" } | { kind: "ready"; view: View };
 
+/** The seconds a person spent in each app, by app ID, for sorting their apps by it. */
+export const usedSeconds = (usage: readonly Pick<AppUse, "appId" | "seconds">[]) =>
+  Object.fromEntries(usage.map((item) => [item.appId, item.seconds]));
+
 /** What the grid shows for a membership view. */
 export function gridState(load: GridLoad): AppGridState {
   if (load.kind !== "ready") return load;
@@ -24,6 +29,7 @@ export function gridState(load: GridLoad): AppGridState {
     waiting: waitingForAdmin(view.apps, view.me.owner),
     toolsWaiting: toolsWaitingForAdmin(view.apps, view.me.owner),
     canMake: view.appHost !== null,
+    me: view.me.id,
   };
 }
 
@@ -35,6 +41,21 @@ export function AppGrid() {
   const [load, setLoad] = useState<GridLoad>({ kind: "loading" });
   const [starting, setStarting] = useState<false | NewKind>(false);
   const [problem, setProblem] = useState("");
+  // A person's own use of each app, read once, and only when they sort their apps by it.
+  const [used, setUsed] = useState<Record<string, number> | null>(null);
+  const askedForUsed = useRef(false);
+  const loadUsed = useCallback(() => {
+    if (askedForUsed.current) return;
+    askedForUsed.current = true;
+    fetch("/api/membership?view=mine", { cache: "no-store", redirect: "error" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load app use.");
+        return (await response.json()) as { usage?: AppUse[] };
+      })
+      .then((mine) => setUsed(usedSeconds(mine.usage ?? [])))
+      // Without it the apps stay in order of name, and the next visit asks again.
+      .catch(() => setUsed({}));
+  }, []);
 
   const reload = useCallback(async () => {
     try {
@@ -86,6 +107,8 @@ export function AppGrid() {
         onNew={(kind) => void start(kind)}
         starting={starting}
         problem={problem}
+        used={used}
+        onNeedUsed={loadUsed}
       />
       {popup.element}
     </>

@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { PRIVATE_NOTE } from "@slice/ui";
 import type { AppRole, AppSettings, Command, View } from "../membership/contracts";
+import { MOST_USE_CASES, USE_CASES } from "../membership/use-cases";
 import {
   addPerson,
   candidates,
@@ -14,6 +15,7 @@ import {
   ROLES,
   setPower,
   setRole,
+  setUse,
   startingDraft,
   toCommand,
   type Draft,
@@ -250,6 +252,30 @@ export function AppManage({
             </p>
           )}
         </div>
+        <fieldset className="manage-group">
+          <legend>What it is for</legend>
+          <p className="field-note">
+            Up to three. Everyone who can open it sees these on its card, and can narrow and group
+            their apps by them.
+          </p>
+          <div className="use-picks">
+            {USE_CASES.map((item) => {
+              const on = (draft.uses ?? []).includes(item.id);
+              return (
+                <label key={item.id} className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    // With three chosen, one has to be taken off before another is added.
+                    disabled={!on && (draft.uses ?? []).length >= MOST_USE_CASES}
+                    onChange={(event) => edit(setUse(draft, item.id, event.target.checked))}
+                  />
+                  <span>{item.name}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
         {confirming ? (
           <div className="notice manage-confirm" role="alert">
             <p>{publicConfirmation(app.name, view.counts ?? null)}</p>
