@@ -14,6 +14,7 @@ import { Skills } from "../skills/service";
 import { kvDownloads } from "../skills/downloads";
 import { kvSkillStore } from "../skills/store";
 import { answerHistory } from "../history/history";
+import { detectorForServer } from "../detector/for-apps";
 import { historyForServer, type Asking } from "../history/for-apps";
 import { modelForServer } from "../models/for-apps";
 import { kvPhotos } from "../membership/photo";
@@ -51,6 +52,15 @@ type MemberAppsEnv = {
   OPEN_PAGES_ENABLED?: string;
   OPEN_CHANGE_LIMITER?: RateLimit;
   OPEN_READ_LIMITER?: RateLimit;
+  /**
+   * Slice's own detector, which a listed app's server code may ask (docs/detector.md): the
+   * binding to its Worker (slice-detector, which has no address of its own), the IDs of the apps
+   * that may use it, with commas between, and the limit on how often one app may ask. Without
+   * the binding no app can ask, whatever the list says.
+   */
+  DETECTOR?: Fetcher;
+  DETECTOR_APPS?: string;
+  DETECTOR_LIMITER?: RateLimit;
 };
 
 /** The dispatch namespace's name. It must match the APPS binding in platform/wrangler.jsonc. */
@@ -268,6 +278,22 @@ export const serverModel = (source: MemberAppsEnv, asking: unknown, body: unknow
       model: source.APP_MODEL,
       limiter: source.MODEL_LIMITER,
       fetch: (input, init) => fetch(input, init),
+    },
+    asking,
+    body,
+  );
+
+/**
+ * Answers an app's server code asking Slice's detector about a text (src/detector/for-apps.ts).
+ * Reached the same way as the model above.
+ */
+export const serverDetector = (source: MemberAppsEnv, asking: unknown, body: unknown) =>
+  detectorForServer(
+    {
+      loadState: () => new Repository(source.MEMBERSHIP_DB).load(),
+      allowed: source.DETECTOR_APPS,
+      service: source.DETECTOR,
+      limiter: source.DETECTOR_LIMITER,
     },
     asking,
     body,

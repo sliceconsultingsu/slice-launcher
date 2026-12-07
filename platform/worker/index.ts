@@ -8,6 +8,7 @@ import { apps } from "../src/lib/apps";
 import {
   memberAppRequest,
   memberAppsService,
+  serverDetector,
   serverHistory,
   serverModel,
   skillsService,
@@ -57,5 +58,10 @@ export class AppHistory extends WorkerEntrypoint<CloudflareEnv> {
   /** A chosen app's question for the outside model (docs/models.md), with its answer. */
   model(asking: unknown, body: unknown) {
     return serverModel(this.env, asking, body);
+  }
+
+  /** A listed app's text for Slice's detector (docs/detector.md), with its answer. */
+  detector(asking: unknown, body: unknown) {
+    return serverDetector(this.env, asking, body);
   }
 }
