@@ -41,6 +41,8 @@ const about = z.strictObject({
         screen: z.string().max(40),
         label: z.string().trim().min(1).max(24),
         icon: z.enum(ICONS).optional(),
+        // Shown in the bar to the app's owners and editors only.
+        managers: z.boolean().optional(),
       }),
     )
     .min(1)

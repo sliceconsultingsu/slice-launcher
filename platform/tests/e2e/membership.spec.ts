@@ -55,7 +55,9 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     // Their own use of apps is there too, with nothing counted yet.
     await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
     await expect(member.getByText("Nothing in the last 30 days.")).toBeVisible();
-    await expect(member.getByText("Only you can see this.")).toBeVisible();
+    await expect(
+      member.getByText("The owners and editors of an app, and Slice's admins, see your use"),
+    ).toBeVisible();
     await member.getByRole("link", { name: "Finish your profile" }).click();
     await expect(member).toHaveURL(/\/account#profile$/);
     await expect(mine(member).last()).toHaveAttribute("aria-current", "page");

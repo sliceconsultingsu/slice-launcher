@@ -1,7 +1,9 @@
 // App use: how often a person opens each app and how long they are active in it, kept as one
-// row per person, app and day. It is shown only to the person it is about (docs/membership.md).
+// row per person, app and day. It is shown to the person it is about and, for one app at a time,
+// to that app's owners and editors (docs/membership.md).
 // Nothing here may ever stop an app from opening: every failure is swallowed, and until the
 // table exists (code is released before its migration) there is simply no use on record.
+import { APP_ANALYTICS_FROM } from "./since";
 
 type Database = Pick<D1Database, "prepare">;
 
@@ -100,6 +102,51 @@ export async function ownUsage(
   } catch (error) {
     failed("app_use_not_read", error);
     return [];
+  }
+}
+
+export { APP_ANALYTICS_FROM };
+
+/** One app's use by everyone, as its owners and editors are shown it. */
+export interface AppUsage {
+  /** How many days back it reaches, today included. */
+  days: number;
+  /** The first day counted, as YYYY-MM-DD: `days` back, or the day analytics began if later. */
+  from: string;
+  /** Each person who used the app, most time first. */
+  people: { memberId: string; opens: number; seconds: number; lastDay: string }[];
+  /** Each day the app was used, oldest first. */
+  byDay: { day: string; people: number; opens: number; seconds: number }[];
+}
+
+/** Everyone's use of one app over the last `days` days. Nothing on record is an empty answer. */
+export async function appUsage(
+  db: Database,
+  appId: string,
+  days = 30,
+  now = new Date(),
+): Promise<AppUsage> {
+  const back = dayOf(new Date(now.getTime() - (days - 1) * 86400_000));
+  const from = back > APP_ANALYTICS_FROM ? back : APP_ANALYTICS_FROM;
+  try {
+    const [people, byDay] = await Promise.all([
+      db
+        .prepare(
+          "SELECT member_id AS memberId, SUM(opens) AS opens, SUM(seconds) AS seconds, MAX(day) AS lastDay FROM app_usage WHERE app_id = ? AND day >= ? GROUP BY member_id ORDER BY seconds DESC, opens DESC, member_id LIMIT 500",
+        )
+        .bind(appId, from)
+        .all<AppUsage["people"][number]>(),
+      db
+        .prepare(
+          "SELECT day, COUNT(*) AS people, SUM(opens) AS opens, SUM(seconds) AS seconds FROM app_usage WHERE app_id = ? AND day >= ? GROUP BY day ORDER BY day LIMIT 400",
+        )
+        .bind(appId, from)
+        .all<AppUsage["byDay"][number]>(),
+    ]);
+    return { days, from, people: people.results, byDay: byDay.results };
+  } catch (error) {
+    failed("app_use_not_read", error);
+    return { days, from, people: [], byDay: [] };
   }
 }
 

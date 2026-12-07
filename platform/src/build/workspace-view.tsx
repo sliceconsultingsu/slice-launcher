@@ -696,6 +696,15 @@ export function WorkspaceContent({
               History
             </button>
           )}
+          {/* For everyone who runs the app: how it is used, who it is shared with, what is
+              behind it. Slice OS supplies it for every app. */}
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => actions.onPopup("manage")}
+          >
+            Manage
+          </button>
           {app.canShare && (
             <button
               className="secondary-button"
@@ -926,6 +935,19 @@ export function WorkspaceView({ appId }: { appId: string }) {
         .catch(() => {}),
     here: true,
   });
+  // "Manage this app" in an app's own frame leads here with ?open=manage: show Manage once the
+  // page knows the person runs the app. The address then drops the request, so a reload or a
+  // copied link shows the app and not the pop-up again.
+  const asked = useRef(false);
+  const runs = view?.apps.find((item) => item.id === appId)?.canEdit ?? false;
+  const openManage = popup.open;
+  useEffect(() => {
+    if (asked.current || !view) return;
+    asked.current = true;
+    if (new URLSearchParams(window.location.search).get("open") !== "manage") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (runs) openManage("manage", appId);
+  }, [view, runs, appId, openManage]);
 
   const working = async (work: () => Promise<void>, fallback: string) => {
     setBusy(true);

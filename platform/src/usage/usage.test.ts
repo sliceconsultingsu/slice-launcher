@@ -1,6 +1,14 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
-import { forgetUsage, ownUsage, recordOpen, recordSeen, seenScript } from "./usage";
+import {
+  APP_ANALYTICS_FROM,
+  appUsage,
+  forgetUsage,
+  ownUsage,
+  recordOpen,
+  recordSeen,
+  seenScript,
+} from "./usage";
 
 let fixture: Awaited<ReturnType<typeof database>>;
 let bare: Awaited<ReturnType<typeof database>>;
@@ -99,6 +107,72 @@ describe("reading a person's own use", () => {
     await recordOpen(fixture.db, "max", "notes", at("10:00:00"));
     await forgetUsage(fixture.db, "ana");
     expect(await rows()).toMatchObject([{ member_id: "max" }]);
+  });
+});
+
+describe("reading one app's use by everyone, for the people who run it", () => {
+  const on = (day: string, time: string) => new Date(`2026-12-${day}T${time}Z`);
+
+  it("adds up each person and each day, and no other app", async () => {
+    await recordOpen(fixture.db, "ana", "notes", on("09", "10:00:00"));
+    await recordSeen(fixture.db, "ana", "notes", on("09", "10:01:00"));
+    await recordOpen(fixture.db, "max", "notes", on("09", "11:00:00"));
+    await recordSeen(fixture.db, "max", "notes", on("09", "11:00:30"));
+    await recordOpen(fixture.db, "max", "notes", on("10", "09:00:00"));
+    await recordSeen(fixture.db, "max", "notes", on("10", "09:01:15"));
+    await recordOpen(fixture.db, "ana", "ledger", on("10", "09:00:00"));
+    expect(await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"))).toEqual({
+      days: 30,
+      from: APP_ANALYTICS_FROM,
+      // Most time first.
+      people: [
+        { memberId: "max", opens: 2, seconds: 105, lastDay: "2026-12-10" },
+        { memberId: "ana", opens: 1, seconds: 60, lastDay: "2026-12-09" },
+      ],
+      // Oldest day first.
+      byDay: [
+        { day: "2026-12-09", people: 2, opens: 2, seconds: 90 },
+        { day: "2026-12-10", people: 1, opens: 1, seconds: 75 },
+      ],
+    });
+    expect(await appUsage(fixture.db, "nothing", 30, on("10", "12:00:00"))).toMatchObject({
+      people: [],
+      byDay: [],
+    });
+  });
+
+  it("leaves out what was counted while a person was told only they could see it", async () => {
+    // The day before analytics began, and the day it did.
+    await recordOpen(fixture.db, "ana", "notes", new Date("2026-12-07T10:00:00Z"));
+    await recordOpen(fixture.db, "max", "notes", new Date(`${APP_ANALYTICS_FROM}T10:00:00Z`));
+    const told = await appUsage(fixture.db, "notes", 30, on("10", "12:00:00"));
+    expect(told.people.map((person) => person.memberId)).toEqual(["max"]);
+    expect(told.byDay.map((day) => day.day)).toEqual([APP_ANALYTICS_FROM]);
+    // The person still sees all of their own.
+    expect(await ownUsage(fixture.db, "ana", 30, on("10", "12:00:00"))).toHaveLength(1);
+  });
+
+  it("reaches back only as far as it is asked to, once that is later than the start", async () => {
+    await recordOpen(fixture.db, "ana", "notes", new Date("2027-01-01T10:00:00Z"));
+    await recordOpen(fixture.db, "ana", "notes", new Date("2027-02-20T10:00:00Z"));
+    const told = await appUsage(fixture.db, "notes", 30, new Date("2027-02-20T12:00:00Z"));
+    expect(told.from).toBe("2027-01-22");
+    expect(told.byDay.map((day) => day.day)).toEqual(["2027-02-20"]);
+  });
+
+  it("is empty, without failing, where there is no table or the read fails", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await appUsage(bare.db, "notes")).toMatchObject({ people: [], byDay: [] });
+    expect(logged).not.toHaveBeenCalled();
+    const broken = {
+      prepare: () => {
+        throw new TypeError("D1_ERROR: ana@example.test could not be read");
+      },
+    };
+    expect(await appUsage(broken as never, "notes")).toMatchObject({ people: [], byDay: [] });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
+    logged.mockRestore();
   });
 });
 

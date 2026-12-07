@@ -1,7 +1,8 @@
 // What a member app's page in the launcher shows beyond the membership view: its guide, the tools
-// it offers to a member's AI and, for its owners and editors, its published versions. An app
-// someone is not on is answered exactly like one that does not exist.
-import { editsApp } from "../membership/app-access";
+// it offers to a member's AI and, for its owners and editors, what it takes to manage it: its
+// published versions, who it is shared with and how it is used. An app someone is not on is
+// answered exactly like one that does not exist.
+import { editsApp, settingsFor } from "../membership/app-access";
 import { MembershipError } from "../membership/contracts";
 import type { Identity } from "../membership/contracts";
 import { effectivePermissions } from "../membership/domain";
@@ -9,6 +10,7 @@ import type { Repository } from "../membership/repository";
 import { authorizeMember } from "../platform/access";
 import { offeredName } from "./app-tools";
 import { memberAppDescriptor, memberApps, shownVersion, toolsApproved } from "./registry";
+import type { AppUsage } from "../usage/usage";
 
 /** One tool as the app's page lists it. */
 export interface ToolInfo {
@@ -48,6 +50,26 @@ export interface AppInfo {
    * for the app's owners and editors. Left out for a skill.
    */
   model?: { allowed: boolean };
+  /**
+   * Who the app is shared with, for its owners and editors. An owner changes it in the app's
+   * settings; an editor is shown it and cannot.
+   */
+  sharing?: {
+    visibility: "private" | "public";
+    people: { id: string; name: string; role: "owner" | "editor" | "viewer" }[];
+  };
+  /**
+   * How the app has been used lately (src/usage/usage.ts), for its owners and editors. Left out
+   * for a skill, which has no pages to count, and where use is not being read.
+   */
+  use?: Omit<AppUsage, "people"> & {
+    people: { id: string; name: string; opens: number; seconds: number; lastDay: string }[];
+  };
+}
+
+export interface AppInfoDeps {
+  /** Everyone's use of one app lately. Left out, the app's page shows none. */
+  usage?: (appId: string) => Promise<AppUsage>;
 }
 
 /** How many versions an app's History lists. Every version is kept; older ones are not listed. */
@@ -57,6 +79,7 @@ export async function appInfo(
   identity: Identity,
   repository: Repository,
   appId: string,
+  deps: AppInfoDeps = {},
 ): Promise<AppInfo> {
   const state = await repository.load();
   const member = authorizeMember(state, identity);
@@ -101,9 +124,40 @@ export async function appInfo(
   if (!runs) return { guide, ...tools };
   const name = (memberId: string) =>
     state.members.find((item) => item.id === memberId)?.name || "A former member";
+  const settings = settingsFor(state, appId);
+  // Someone who has not said their name yet is still a member, and is not called a former one.
+  const called = (memberId: string) => {
+    const found = state.members.find((item) => item.id === memberId);
+    return found ? found.name || "A member with no name yet" : "A former member";
+  };
+  const listed = (ids: readonly string[], role: "owner" | "editor" | "viewer") =>
+    ids.map((id) => ({ id, name: called(id), role }));
+  // Someone named more than once is listed once, as the most they are.
+  const people = [
+    ...listed(settings.managers, "owner"),
+    ...listed(settings.editors, "editor"),
+    ...listed(
+      settings.people.map((person) => person.memberId),
+      "viewer",
+    ),
+  ].filter((person, at, all) => all.findIndex((other) => other.id === person.id) === at);
+  const used = app.kind === "skill" || !deps.usage ? null : await deps.usage(appId);
   return {
     guide,
     ...tools,
+    sharing: { visibility: settings.visibility, people },
+    ...(used
+      ? {
+          use: {
+            ...used,
+            people: used.people.map(({ memberId, ...counted }) => ({
+              id: memberId,
+              name: called(memberId),
+              ...counted,
+            })),
+          },
+        }
+      : {}),
     ...(app.kind === "skill" ? {} : { history: { details: app.historyDetails?.level ?? null } }),
     ...(app.kind === "skill" ? {} : { model: { allowed: Boolean(app.modelAccess) } }),
     versions: (await repository.versions(appId, HISTORY_LENGTH)).map((record) => ({

@@ -18,7 +18,7 @@ import { Skills } from "../../src/skills/service";
 import { memorySkillStore } from "../../src/skills/store";
 import { memoryFiles } from "../member-apps/memory-files";
 import { database, migrate, reset } from "../database";
-import { ownUsage } from "../../src/usage/usage";
+import { APP_ANALYTICS_FROM, appUsage, ownUsage } from "../../src/usage/usage";
 import { authConfig, keyPair, createIdentityKey } from "./identity";
 
 import { workspacePort } from "../../workspace-ports";
@@ -67,6 +67,7 @@ const server = createServer(async (req, res) => {
       req.url?.startsWith("/api/skills/") ||
       req.url?.startsWith("/api/photos") ||
       req.url === "/__e2e/member-app" ||
+      req.url === "/__e2e/app-use" ||
       req.url === "/__e2e/skill"
     ) {
       const body =
@@ -139,8 +140,31 @@ const server = createServer(async (req, res) => {
           );
         } else if (icon)
           response = await iconRequest(request, identity, icon[1], { service: memberApps });
-        else if (info) response = Response.json(await appInfo(identity, repo, info[1]));
-        else if (files)
+        else if (info)
+          response = Response.json(
+            await appInfo(identity, repo, info[1], {
+              usage: (appId) => appUsage(fixture.db, appId),
+            }),
+          );
+        else if (req.url === "/__e2e/app-use") {
+          // slice-e2e-only: stands in for the signed-in person using an app at its own address,
+          // which the harness does not serve. Counted on the first day an app's owners and
+          // editors are shown use, or today once that day has passed.
+          const { appId, opens, seconds } = JSON.parse(body?.toString() ?? "{}");
+          const me = (await repo.load()).members.find((m) => m.subject === identity.subject);
+          const today = new Date().toISOString().slice(0, 10);
+          const day = today > APP_ANALYTICS_FROM ? today : APP_ANALYTICS_FROM;
+          if (!me) response = new Response(null, { status: 403 });
+          else {
+            await fixture.db
+              .prepare(
+                "INSERT INTO app_usage(member_id, app_id, day, opens, seconds, last_seen) VALUES (?, ?, ?, ?, ?, ?)",
+              )
+              .bind(me.id, appId, day, opens, seconds, new Date().toISOString())
+              .run();
+            response = Response.json({ day });
+          }
+        } else if (files)
           response = await filesRequest(request, identity, files[1], { service: memberApps });
         else if (req.url === "/__e2e/member-app") {
           // slice-e2e-only: stands in for a member's AI creating and publishing an app.
@@ -174,7 +198,8 @@ const server = createServer(async (req, res) => {
       req.url === "/organization" ||
       req.url === "/platform" ||
       req.url === "/connect-ai" ||
-      /^\/build\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
+      // With ?open=manage, the address an app's own frame links to for the people who run it.
+      /^\/build\/[a-z][a-z0-9-]{2,31}(?:\?open=manage)?$/.test(req.url ?? "") ||
       /^\/skills\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[a-z0-9-]+)*$/.test(req.url ?? "") ||
       /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "") ||

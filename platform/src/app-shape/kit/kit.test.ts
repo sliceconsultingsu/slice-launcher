@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Frame, screenAt } from "./frame";
+import { Frame, linksFor, screenAt, sectionsFor } from "./frame";
 import {
   Badge,
   Button,
@@ -247,6 +247,47 @@ describe("the frame every app is shown in", () => {
     expect(html(createElement(App, { screens }))).toBe(
       '<main class="kit-page"><h1>Home</h1></main>',
     );
+  });
+
+  it("keeps a section for the people who run the app out of everyone else's bar", () => {
+    const sections = [...about.sections, { screen: "numbers", label: "Numbers", managers: true }];
+    expect(sectionsFor(sections, false).map((section) => section.screen)).toEqual([
+      "home",
+      "tasks",
+    ]);
+    expect(sectionsFor(sections, true).map((section) => section.screen)).toEqual([
+      "home",
+      "tasks",
+      "numbers",
+    ]);
+    // Until Slice OS has said who is signed in, nobody is shown it.
+    const frame = html(createElement(Frame, { about: { ...about, sections } }));
+    expect(frame).not.toContain("Numbers");
+  });
+
+  it("links the people who run the app to Manage on Slice OS, and everyone to the app's page", () => {
+    const me = {
+      id: "riley",
+      name: "Riley Example",
+      manager: false,
+      powers: [],
+      app: { id: "notes", name: "Team notes" },
+      slice: "https://slice.example",
+    };
+    expect(linksFor(null)).toEqual([]);
+    // An app told nothing about Slice OS's address links nowhere.
+    expect(linksFor({ ...me, slice: undefined })).toEqual([]);
+    expect(linksFor(me)).toEqual([
+      { label: "About this app", short: "Details", href: "https://slice.example/about/notes" },
+      { label: "Open in Slice OS", short: "Open", href: "https://slice.example/build/notes" },
+    ]);
+    const running = linksFor({ ...me, manager: true });
+    expect(running[0]).toEqual({
+      label: "Manage this app",
+      short: "Manage",
+      href: "https://slice.example/build/notes?open=manage",
+    });
+    expect(running.slice(1)).toEqual(linksFor(me));
   });
 
   it("knows the screen an address shows, and has a picture for every icon the build accepts", () => {

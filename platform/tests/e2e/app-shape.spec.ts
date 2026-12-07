@@ -118,7 +118,12 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   const bar = page.getByRole("navigation", { name: "Kickoff checklist" });
   await expect(bar.getByRole("link")).toHaveText(["Home", "About"]);
   await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("link", { name: "About and settings" })).toHaveAttribute(
+  // Riley runs the app, so the frame leads to Manage, which Slice OS supplies for every app.
+  await expect(page.getByRole("link", { name: "Manage this app" })).toHaveAttribute(
+    "href",
+    `${SLICE}/build/shaped?open=manage`,
+  );
+  await expect(page.getByRole("link", { name: "About this app" })).toHaveAttribute(
     "href",
     `${SLICE}/about/shaped`,
   );
@@ -155,13 +160,18 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   await page.reload();
   await expect(page.getByText("Nothing here yet")).toBeVisible();
 
-  // On a phone the sections run along the bottom, and the head keeps one link to the app's page.
+  // On a phone the sections run along the bottom, and the head keeps one link to Slice OS: Manage
+  // for someone who runs the app, the app's page for everyone else.
   await page.setViewportSize({ width: 390, height: 844 });
   const list = page.locator(".kit-bar-list");
   await expect(list).toHaveCSS("position", "fixed");
   const box = (await list.boundingBox())!;
   expect(Math.round(box.y + box.height)).toBe(844);
-  await expect(page.getByRole("link", { name: "Details" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Manage", exact: true })).toHaveAttribute(
+    "href",
+    `${SLICE}/build/shaped?open=manage`,
+  );
+  await expect(page.getByRole("link", { name: "Manage this app" })).toBeHidden();
   await expect(page.getByRole("link", { name: "Open in Slice OS" })).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await accessible(page);

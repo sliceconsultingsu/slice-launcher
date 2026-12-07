@@ -1,7 +1,7 @@
 "use client";
 // An app's pop-ups: Details for everyone who can see the app and Settings for its owners, both
-// behind its card's three dots, and History for its owners and editors, from its own view. What is shown follows the membership view; the server
-// enforces access on its own.
+// behind its card's three dots, and History and Manage for its owners and editors, from its own
+// view. What is shown follows the membership view; the server enforces access on its own.
 import { PrivateHint } from "@slice/ui";
 import Markdown, { type Components } from "react-markdown";
 import { messageFor } from "../build/model";
@@ -11,6 +11,7 @@ import { ManageBody } from "./about-view";
 import { yourAccess } from "./app-manage-model";
 import { AppDialog } from "./app-dialog";
 import { AppHistory } from "./app-history";
+import { AppManage } from "./app-manage-panel";
 import type { AppPopupKind } from "./app-grid-view";
 import type { VisibleApp } from "./app-sections";
 import { getAppUrl } from "./apps";
@@ -145,6 +146,7 @@ export function AppPopup({
   notice = "",
   error = "",
   here = false,
+  onKind,
   onClose,
 }: {
   kind: AppPopupKind;
@@ -164,9 +166,31 @@ export function AppPopup({
   error?: string;
   /** Whether the page showing this is the app's own workspace, so Details offers no way in. */
   here?: boolean;
+  /** Shows another of the app's pop-ups in this one's place. */
+  onKind?: (kind: AppPopupKind) => void;
   onClose: () => void;
 }) {
   const { app } = tile;
+  if (kind === "manage")
+    return (
+      <AppDialog title={`Manage ${app.name}`} onClose={onClose}>
+        {member?.kind === "loading" && <p role="status">Loading…</p>}
+        {member?.kind === "loaded" &&
+          (member.info?.sharing ? (
+            <AppManage
+              told={told}
+              info={member.info}
+              onShare={told.settings && onKind ? () => onKind("settings") : undefined}
+              onHistory={
+                member.info.versions?.length && onKind ? () => onKind("history") : undefined
+              }
+            />
+          ) : (
+            <p>Only this app&apos;s owners and editors can manage it.</p>
+          ))}
+        {!member && <p>This app is managed by Slice&apos;s admins.</p>}
+      </AppDialog>
+    );
   if (kind === "details")
     return (
       <AppDialog title={app.name} onClose={onClose}>
