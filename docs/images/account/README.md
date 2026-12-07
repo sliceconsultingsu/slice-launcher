@@ -12,7 +12,7 @@ The account has two screens, each a tab: Overview and Profile.
 The firm's screens are on their own pages, reached from the side bar ([membership](../../membership.md#where-the-firms-screens-are)).
 
 - [Organization: positions and projects, for someone who assigns them](positions-admin-desktop.png), [on a phone](positions-admin-mobile.png), and [for a member who reads them](positions-member-desktop.png): one semester's positions and client teams. Someone who assigns them has the board: the people on the left, to drag onto a position or a team. The people and clients are invented.
-- The board at work: [a person carried over a position](positions-drag-desktop.png), [the pop-up that asks for an office](positions-place-desktop.png), which also places a person without dragging, and [what the board says after a drop, with Undo](positions-undo-desktop.png).
+- The board at work: [a person carried over a position](positions-drag-desktop.png), [the pop-up that asks for an office](positions-place-desktop.png) ([on a phone](positions-place-mobile.png)), which also places a person without dragging, and [what the board says after a drop, with Undo](positions-undo-desktop.png).
 - [Platform: access levels](platform-desktop.png), for a Slice admin.
 - [The side bar on Organization](side-bar-organization-desktop.png) and [on the launcher](side-bar-launcher-desktop.png): the same bar on both, captured by `platform/tests/e2e/settings.spec.ts`.
 
