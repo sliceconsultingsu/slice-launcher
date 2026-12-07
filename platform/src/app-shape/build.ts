@@ -3,12 +3,14 @@
 // launcher already stores and serves, with the source kept beside it. A build either works or
 // throws a ShapeError; it never hands back part of an app.
 import { z } from "zod";
+import type { AppToolDeclaration } from "../membership/contracts";
+import { readTools } from "../member-apps/app-tools";
 import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../member-apps/publish";
 import type { StoredFile } from "../member-apps/files";
-import { checkImports, compileSource } from "./compile";
+import { checkImports, compileServer, compileSource } from "./compile";
 import { ICONS, MOST_SECTIONS, type BarSection } from "./kit/names";
 import { ENTRY, entryFor, pageFor } from "./page";
-import { JAVASCRIPT, SHAPE, ShapeError, ending, isCode, screenName } from "./rules";
+import { JAVASCRIPT, SERVER_FILE, SHAPE, ShapeError, ending, isCode, screenName } from "./rules";
 
 /** What a file of an app's source that is not code is served as, by its ending. */
 const KEPT: Readonly<Record<string, string>> = {
@@ -48,6 +50,9 @@ const about = z.strictObject({
     .min(1)
     .max(MOST_SECTIONS)
     .optional(),
+  // What the app offers a member's AI, answered by server.ts. Read by readTools, which words
+  // each refusal for the builder's AI.
+  tools: z.unknown().optional(),
 });
 
 export interface Built {
@@ -63,7 +68,22 @@ export interface Built {
   screens: string[];
   /** The sections of the app's bar, as its app.json lists them or the first screen alone. */
   sections: BarSection[];
+  /**
+   * The app's server code, built from its server.ts into one module that runs as it is, or null
+   * for an app that saves nothing on Slice OS. It is uploaded to run and never served.
+   */
+  server: string | null;
+  /** The tools the app offers a member's AI, from its app.json. Its server code answers them. */
+  tools: AppToolDeclaration[];
 }
+
+/** What a build may hold: its sizes, and whether an app can have server code just now. */
+export type BuildLimits = {
+  files: number;
+  fileBytes: number;
+  bundleBytes: number;
+  server?: boolean;
+};
 
 /** Whether these files are an app in the shape: they say so with an app.json. */
 export const isShaped = (files: readonly { path: string }[]) =>
@@ -73,10 +93,7 @@ function refuse(message: string): never {
   throw new ShapeError(message);
 }
 
-export function buildApp(
-  files: readonly SentFile[],
-  most: { files: number; fileBytes: number; bundleBytes: number },
-): Built {
+export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
   if (files.length > most.files) refuse(`An app can have up to ${most.files} files.`);
   const seen = new Set<string>();
   const source: StoredFile[] = [];
@@ -93,9 +110,13 @@ export function buildApp(
       refuse(`"${path}" is written by Slice OS for every app. Leave it out.`);
     if (/^api(\/|$)/i.test(path))
       refuse(`"${path}": addresses under api/ are kept for an app's server code.`);
-    if (/^(server\.(ts|js)|worker\.js)$/i.test(path))
+    if (/^(server\.(ts|js)|worker\.js)$/i.test(path) && path !== SERVER_FILE)
       refuse(
-        `"${path}": an app in the shape cannot save data on Slice OS yet. Leave it out, and keep what the app needs in the browser with useStored.`,
+        `"${path}": an app in the shape keeps its server code in one file named ${SERVER_FILE}, written with "@slice/server".`,
+      );
+    if (path === SERVER_FILE && !most.server)
+      refuse(
+        `"${path}": saving data on Slice OS is not switched on yet. Leave it out, and keep what the app needs in the browser with useStored.`,
       );
     const kind = ending(path);
     const named = path === "app.json" || path === "guide.md";
@@ -136,13 +157,28 @@ export function buildApp(
     const issue = parsed.error.issues[0];
     const where = issue?.path.join(".");
     refuse(
-      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers".`,
+      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers" and "tools".`,
     );
+  }
+  let tools: AppToolDeclaration[];
+  try {
+    tools = readTools(parsed.data.tools, parsed.data.powers);
+  } catch (error) {
+    // The same refusals as for any app's tools, with where an app in the shape lists them.
+    refuse(`app.json, "tools": ${(error as Error).message}`);
   }
   const guide = read("guide.md")?.trim();
   if (!guide) refuse("An app in the shape has a guide.md that says how to use it.");
 
-  const paths = new Set(source.map((file) => file.path));
+  // Server code is uploaded to run. It is not a file the browser is served, so no screen can
+  // import it.
+  const paths = new Set(source.map((file) => file.path).filter((path) => path !== SERVER_FILE));
+  const written = read(SERVER_FILE);
+  if (tools.length && written === null)
+    refuse(
+      `app.json, "tools": tools are answered by the app's server code. Add ${SERVER_FILE} with each tool under "tools", or leave them out of app.json.`,
+    );
+  const server = written === null ? null : compileServer(SERVER_FILE, written);
   const screens = source
     .flatMap((file) => {
       const name = screenName(file.path);
@@ -180,7 +216,7 @@ export function buildApp(
 
   const built: StoredFile[] = [];
   for (const file of source) {
-    if (file.path === "app.json" || file.path === "guide.md") continue;
+    if (file.path === "app.json" || file.path === "guide.md" || file.path === SERVER_FILE) continue;
     if (!isCode(file.path)) {
       built.push(file);
       continue;
@@ -216,6 +252,8 @@ export function buildApp(
     source,
     screens: screens.map((screen) => screen.name),
     sections,
+    server,
+    tools,
   };
 }
 
@@ -242,15 +280,14 @@ export function shapedFiles(value: unknown): SentFile[] | null {
  * What was sent to publish, as an app in the shape: built, with its name, description, powers
  * and guide read from its own files (anything sent beside the files is ignored).
  */
-export function readShaped(
-  value: unknown,
-  most: { files: number; fileBytes: number; bundleBytes: number },
-): Bundle & { source: StoredFile[] } {
+export function readShaped(value: unknown, most: BuildLimits): Bundle & { source: StoredFile[] } {
   const parsed = sent.safeParse(value);
   if (!parsed.success)
     refuse("Send the app's files as a list of { path, text } or { path, base64 }.");
   if (Array.isArray(parsed.data.tools) && parsed.data.tools.length)
-    refuse("An app in the shape cannot offer tools to an AI yet. Leave tools out.");
+    refuse(
+      `An app in the shape lists its tools in app.json, under "tools", and answers them in ${SERVER_FILE}. Leave "tools" out of the publish.`,
+    );
   const app = buildApp(parsed.data.files, most);
   return {
     name: app.name,
@@ -258,8 +295,8 @@ export function readShaped(
     guide: app.guide,
     powers: app.powers,
     files: app.built,
-    server: null,
-    tools: [],
+    server: app.server,
+    tools: app.tools,
     source: app.source,
   };
 }

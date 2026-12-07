@@ -7,6 +7,8 @@ Captured by `pnpm test:e2e` (`platform/tests/e2e/app-shape.spec.ts`) on December
 - [Under Slice OS's bar](starter-under-slice-os.png): the same app in a frame, as it is shown on Slice OS. The page around it is a stand-in for Slice OS's view of an app; the frame draws the sections and nothing else.
 - [A profile read from Slice OS, desktop](profile-desktop.png): the kit's `Profile` part on a screen added for the test, drawing a made-up person as Slice OS answers `/__slice/people/<member ID>`.
 - [The same, phone](profile-mobile.png).
+- [A list kept on Slice OS, desktop](list-desktop.png): the starter that saves data. Two made-up people each added an entry; the one looking is offered **Not done** and **Remove** on their own entry and nothing on the other, as the app's `server.ts` says.
+- [The same, phone](list-mobile.png).
 
 To retake them, run `pnpm test:e2e` and copy the files named `app-shape-*.png` from `platform/test-results/`.
 

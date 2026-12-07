@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkImports, compileSource, importsOf } from "./compile";
+import { checkImports, compileServer, compileSource, importsOf } from "./compile";
 import { resolve, screenAddress, screenName, ShapeError } from "./rules";
 
 const screen = `import { useState } from "react";
@@ -126,5 +126,101 @@ describe("the shape's own rules", () => {
       expect(screenName(path)).toBeNull();
     expect(screenAddress("home")).toBe("/");
     expect(screenAddress("tasks")).toBe("/tasks");
+  });
+});
+
+describe("building an app's server code", () => {
+  const server = `import { serve, refuse, type Config } from "@slice/server";
+
+const kept: Config = { api: { "GET /api/hello": ({ me }) => ({ hello: me.id }) } };
+export default serve({
+  ...kept,
+  tools: {
+    stop: () => {
+      throw refuse(403, "Not you.");
+    },
+  },
+});
+`;
+  type Worker = { fetch(request: Request, env: { DB: unknown }): Promise<Response> };
+  const run = async (built: string) =>
+    (
+      (await import(
+        /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(built).toString("base64")}`
+      )) as { default: Worker }
+    ).default;
+
+  it("puts Slice OS's server side in front of it, as one module that imports nothing and runs", async () => {
+    const built = compileServer("server.ts", server);
+    expect(importsOf("server.ts", built)).toEqual([]);
+    expect(built).not.toContain(": Config");
+    const worker = await run(built);
+    // What server.ts imported is Slice OS's own: a tool's refusal is answered in its words.
+    const answer = await worker.fetch(
+      new Request("https://notes.slice.example/__slice/tools/stop", {
+        method: "POST",
+        headers: { "X-Slice-Member-Id": "ana" },
+      }),
+      { DB: {} },
+    );
+    expect([answer.status, await answer.json()]).toEqual([403, { error: "Not you." }]);
+  });
+
+  it("takes what is exported by default under a name, too", async () => {
+    const built = compileServer(
+      "server.ts",
+      'import { serve } from "@slice/server";\nconst app = serve({});\nexport { app as default };\n',
+    );
+    const worker = await run(built);
+    const answer = await worker.fetch(
+      new Request("https://notes.slice.example/api/x", { headers: { "X-Slice-Member-Id": "a" } }),
+      { DB: {} },
+    );
+    expect(answer.status).toBe(404);
+  });
+
+  it("refuses any import but the server side of the kit, with the line", () => {
+    expect(
+      said(() =>
+        compileServer(
+          "server.ts",
+          'import { serve } from "@slice/server";\nimport x from "./parts/x.ts";\nexport default serve(x);',
+        ),
+      ),
+    ).toBe(
+      'server.ts, line 2: "./parts/x.ts" cannot be imported. An app\'s server code is one file, and it imports only "@slice/server".',
+    );
+    expect(
+      said(() => compileServer("server.ts", 'import React from "react";\nexport default React;')),
+    ).toContain('"react" cannot be imported');
+    expect(
+      said(() => compileServer("server.ts", "const name = 'x';\nexport default import(name);")),
+    ).toContain("line 2: import() cannot be imported");
+  });
+
+  it("needs something exported by default, and code that can run inside a function", () => {
+    expect(
+      said(() =>
+        compileServer(
+          "server.ts",
+          'import { serve } from "@slice/server";\nexport const app = serve({});',
+        ),
+      ),
+    ).toBe(
+      "server.ts: export what the app keeps by default: export default serve({ data: { ... } }).",
+    );
+    expect(
+      said(() =>
+        compileServer(
+          "server.ts",
+          'import { serve } from "@slice/server";\nconst kept = {};\nawait Promise.resolve();\nexport default serve(kept);',
+        ),
+      ),
+    ).toBe(
+      'server.ts, line 3: this cannot run as server code. "await" works only inside a function.',
+    );
+    expect(said(() => compileServer("server.ts", "export default {"))).toContain(
+      "server.ts, line 1",
+    );
   });
 });

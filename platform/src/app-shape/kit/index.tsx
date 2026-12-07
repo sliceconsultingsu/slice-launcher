@@ -15,6 +15,8 @@ import { Anchor } from "./anchor";
 export { start } from "./start";
 export { Profile, usePerson } from "./profile";
 export type { Job, PersonProfile } from "./profile";
+export { useData } from "./data";
+export type { Data, Entry } from "./data";
 export type { AppAbout, BarSection, IconName } from "./names";
 
 /**

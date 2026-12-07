@@ -2,6 +2,8 @@
 
 Status: **Ivan approved this design as written on December 1, 2026, including the limit that an app uses only React and the kit. Stage 1 of four is built** ([what is built](../../member-apps.md#the-app-shape)). He set the direction and made three of the decisions below that day; everything marked _(proposed)_ was a recommendation he approved with the rest.
 
+**Stage 4 was built on December 7, 2026**, before stages 2 and 3: an app in the shape saves data with `server.ts` and offers tools to a member's AI ([what is built](../../member-apps.md#saving-data-in-the-shape)). The design below says only "`server.ts`, `useData()` and the server side of the kit"; how an app says what it keeps and who may change it was decided when it was built, without a design of its own, and tools in the shape, which this design left out, were built with it.
+
 **Since it was approved.** Two things in the text below went out of date the same day, and it is left as approved: server code was switched on for the live site, so stage 4 no longer waits for that; and the Alumni directory was moved out of Slice OS into a member app from before the shape. So there are five apps to move, not four. The fifth has server code and nine tools, and moves with stage 4, when an app in the shape can have them.
 
 ## Why

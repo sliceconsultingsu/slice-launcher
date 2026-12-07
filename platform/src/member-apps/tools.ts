@@ -28,14 +28,15 @@ If you have not read slice_app_guide in this conversation, call it first.`;
 
 const SCREENS_ONLY = `- Screens only: HTML, CSS, JavaScript and images, sent here as files. There is no server code and no database yet, so an app cannot save anything between visits or share data between people. Do not use localStorage as if it were shared storage, and tell the member plainly if what they want needs saved data.`;
 
-const WITH_SERVER = `- Screens (HTML, CSS, JavaScript and images, sent here as files) and, when the app needs to save or share data, server code: one extra file named worker.js.
+const WITH_SERVER = `- A new app that saves or shares data is written in the app shape with one more file, server.ts, and lists any tools it offers in its app.json: slice_app_guide describes both, with a starter. The rest of this list is for an app from before the shape, which is plain files.
+- Screens (HTML, CSS, JavaScript and images, sent here as files) and, when the app needs to save or share data, server code: one extra file named worker.js.
 - worker.js is an ES module: export default { async fetch(request, env) { ... } }. It answers every address under /api/; Slice OS answers everything else from the app's files. Pages call it with fetch("/api/...").
 - env.DB is the app's own database, and with Slice's history (below) the only thing worker.js can reach. It is SQLite (Cloudflare D1): await env.DB.prepare("SELECT ... WHERE id = ?").bind(id).all(), .first() or .run(). It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS before using them, and keep existing data working when you change them.
 - Every request to worker.js carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager ("true" for the app's owners and editors, otherwise "false") and X-Slice-Powers (comma-separated). Trust these and nothing else; there are no cookies. Decide in worker.js who may read or change what, and check it there, not only on the page.
 - worker.js cannot call any other service (fetch to another address is refused, except https://slice.internal/history/... for Slice's history; slice_app_guide gives its shape), holds no secrets, gets 50 ms of processing per request, and receives at most 1 MB per request. Changes (POST, PUT, DELETE) are accepted only from the app's own pages.
 - An app with nothing to save needs no worker.js. Do not use localStorage as if it were shared storage.
 - An app with worker.js can also offer tools to the AI of the people it is shared with: list them in "tools" (up to ${MAX_TOOLS}). Slice OS offers each as "<app id>__<name>" and sends a call to worker.js as POST /__slice/tools/<name>, with the input as JSON and the same X-Slice-* headers; answer with a JSON object, or with a 4xx status and { "error": "..." } to refuse in words the AI will see. No page can reach /__slice/tools/, so a request there is always a tool call. Check in worker.js who may do what, exactly as for /api/.
-- An app's tools are offered to the people it is shared with as soon as the version that has them is live. slice_app_guide has an example.`;
+- An app's tools are offered to the people it is shared with as soon as the version that has them is live. slice_app_guide says how to describe them.`;
 
 const publish = (
   server: boolean,
@@ -208,7 +209,7 @@ export function registerMemberAppTools(server: McpServer, service: MemberApps, i
             )
             .optional()
             .describe(
-              "Tools the app offers to the AI of the people it is shared with. Needs worker.js.",
+              "Tools the app offers to the AI of the people it is shared with, for an app with worker.js. An app in the app shape lists them in its app.json and leaves this out.",
             ),
           files: z.array(file),
           replaces: z

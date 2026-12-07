@@ -118,19 +118,20 @@ What it does not count: which screen of an app was used, and anything an app wou
 
 ## The app shape
 
-A new app is written as source in one shape, and Slice OS builds it ([design](superpowers/specs/2026-12-01-app-shape-design.md), approved December 1, 2026). Stage 1 of four is built: a member's AI, or a person in the code panel, can publish an app in the shape, and it is built and served. An app from before the shape is untouched until someone moves it.
+A new app is written as source in one shape, and Slice OS builds it ([design](superpowers/specs/2026-12-01-app-shape-design.md), approved December 1, 2026). Stages 1 and 4 of four are built: a member's AI, or a person in the code panel, can publish an app in the shape, and it is built and served; and an app in the shape can [save data on Slice OS](#saving-data-in-the-shape) and offer tools to a member's AI. An app from before the shape is untouched until someone moves it.
 
 **The parts.** An app says it is in the shape with an `app.json` at the top.
 
 | Part    | Where                          | What it is                                                                                   |
 | ------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
-| About   | `app.json`, `guide.md`         | `{ "shape": 1, "name", "description", "sections"?, "powers"? }`, and how to use the app      |
+| About   | `app.json`, `guide.md`         | `{ "shape": 1, "name", "description", "sections"?, "powers"?, "tools"? }`, and how to use it |
 | Screens | `screens/*.tsx`                | One file per screen. `screens/home.tsx` is the first screen; `screens/tasks.tsx` is `/tasks` |
 | Parts   | any other `.ts` or `.tsx` file | Pieces the screens share, in another folder such as `parts/`                                 |
 | Look    | `app.css`                      | The app's own styles, loaded after Slice's look. Optional                                    |
 | Media   | pictures and fonts, `.json`    | Served as they are. The app's icon is `icon.svg` at the top, as for any app                  |
+| Data    | `server.ts`                    | What the app keeps on Slice OS and who may change it. Optional, and never served             |
 
-**What Slice OS supplies.** An app does not contain, and cannot send, its `index.html` or its entry (`app.entry.js`): Slice OS writes both. Its screens import React and `@slice/kit` and nothing else. The kit (`platform/src/app-shape/kit/`) is Slice's look as components (`Page`, `Section`, `Button`, `Field`, `TextArea`, `Select`, `Dialog`, `Tabs`, `Person`, `Profile`, `Empty`, `Notice`, `Badge`, `Rows` and `Row`, `Link`) and five hooks and helpers: `useMe()` for who is signed in, `usePerson()` for one person's profile from Slice OS, `useStored()` for something kept in this browser only, and `useScreen()` and `go()` for moving between screens.
+**What Slice OS supplies.** An app does not contain, and cannot send, its `index.html` or its entry (`app.entry.js`): Slice OS writes both. Its screens import React and `@slice/kit` and nothing else. The kit (`platform/src/app-shape/kit/`) is Slice's look as components (`Page`, `Section`, `Button`, `Field`, `TextArea`, `Select`, `Dialog`, `Tabs`, `Person`, `Profile`, `Empty`, `Notice`, `Badge`, `Rows` and `Row`, `Link`) and six hooks and helpers: `useMe()` for who is signed in, `usePerson()` for one person's profile from Slice OS, `useData()` for a list the app keeps on Slice OS, `useStored()` for something kept in this browser only, and `useScreen()` and `go()` for moving between screens.
 
 **The frame.** Since December 7, 2026 every app is drawn in one frame, so a member who knows one app knows them all, and no app writes a bar of its own. An app lists the sections of its bar in `app.json`: `"sections": [{ "screen": "tasks", "label": "Tasks", "icon": "list" }]`, up to five, in order, each naming one of its screens and optionally one of the kit's icons (`platform/src/app-shape/kit/names.ts`). Slice OS draws them down the side on a desktop and along the bottom on a phone, with the section a person is in as a raised white pill, as on Slice OS itself. A screen reached from another screen is simply not listed. A section that names a screen the app does not have is refused, with what to do. An app that lists none has one section, its first screen.
 
@@ -140,6 +141,16 @@ A new app is written as source in one shape, and Slice OS builds it ([design](su
 - **An app published before the frame** is unchanged until it is next published: its entry hands the kit its screens alone, and the kit draws them as it did.
 
 **The look is inherited.** `kit.css` holds the same values as Slice OS's own stylesheet (`platform/app/globals.css`): the grey page, white cards with a soft shadow, DM Sans, ink buttons. The typeface is Slice OS's own font files, answered beside the kit. When Slice OS's look changes, `kit.css` changes in the same pull request and every app wears the new look at once, without being published again. That is deliberate, and reverses a line of the December 1 design, which counted any visible change to a live app as a failure: the maintainer asked on December 5, 2026 for apps to inherit from Slice OS. What an app's own `app.css` sets on top is the app's to keep in step. An app from before the shape can load `/__slice/kit/1/kit.css` and use its classes, and the builder's guide tells an AI to.
+
+<a id="saving-data-in-the-shape"></a>**Saving data.** Since December 7, 2026 an app in the shape saves data with one more file, `server.ts`. It imports `@slice/server`, the server side of the kit (`platform/src/app-shape/server/`), and nothing else. In it the app names up to 12 lists, the fields of each, and who may see, add to, change and remove from each: everyone who can open the app, the person who added the entry, the app's owners and editors, or the people given one of the app's powers. Owners and editors may always do everything. The app writes no SQL and no checks of its own. Slice OS's code answers `/api/data/<list>` under those rules and tells each screen, entry by entry, what the person looking may do; `useData()` reads and changes a list through it.
+
+- **What is built.** Slice OS removes the types from `server.ts`, checks that it imports only `@slice/server` and exports something by default, and puts the server side of the kit in front of it, making one module that imports nothing. That module is uploaded as the version's Worker exactly as a `worker.js` is ([server code and a database](#server-code-and-a-database)): the same database of the app's own, the same headers saying who is asking, the same limits and the same wall around it. `server.ts` is kept with the rest of the app's source. It is never served to a browser, and no screen can import it.
+- **Where entries are kept.** In one table, `slice_entries`, in the app's own database: each entry as JSON, with who added it and when. So a list gains or loses a field without the database being changed. A list holds up to 20,000 entries and is read 200 at a time, newest first.
+- **Tools.** An app in the shape lists its tools in `app.json` under `"tools"`, in the same form and under the same limits as [any app's tools](#tools-for-a-members-ai), and answers each one in `server.ts`. A tool is handed the same lists under the same rules, for the person whose AI is calling, so it cannot do what that person could not do in the app.
+- **More than lists.** `server.ts` can answer addresses of its own under `/api/`, and is handed the app's database for a question the lists cannot answer.
+- **A mistake in what `server.ts` says**, such as a list with no fields or a rule that is none of the four, cannot be found when the app is built, because Slice OS never runs an app's code. It is said to whoever opens the preview: every request answers with the sentence.
+- **What the rules do not cover.** They are applied by Slice OS's code, but that code runs inside the app's own Worker, beside the app's code, which nobody reviews. An app whose `server.ts` answers addresses of its own, or reads its database itself, can show or change anything in its own database. This is the same trust as a `worker.js`: the wall is around the app, not inside it.
+- **Saving a version by hand** rebuilds the server code and uploads it again. As for any app, a version that is not all one person's work says whose words its tools were (`toolsBy`).
 
 **The build.** When a version is published or saved by hand, Slice OS removes the type annotations from each file of code, turns its markup into plain JavaScript, and reads the result's imports. An import of anything but the app's own files (by their whole name, ending included), `react` and `@slice/kit` is refused with the file and the line; so is a mistake in the code. Types are removed, not checked. A build either works or saves nothing. It runs inside Slice OS, in `platform/src/app-shape/`; there is no build service.
 
@@ -151,9 +162,9 @@ A new app is written as source in one shape, and Slice OS builds it ([design](su
 
 **Moving an app to the shape.** One save by hand that removes its old files and adds its source, or one publish of its source by its owner's AI. It is saved as a preview, so what people have stays until it is made live.
 
-**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3); an app in the shape cannot save data on Slice OS or offer tools to an AI (stage 4; server code has been on since December 1, 2026, so nothing else is in its way). Until then an app that needs either is built the older way.
+**Not built yet.** The code panel still lists a shaped app's files in one list (stage 2 organizes it by part and adds **New screen**); a new app still starts empty (stage 2); the four existing apps have not been moved (stage 3). An app's server code is one file: `server.ts` cannot import a file of the app's own. No app in the shape with `server.ts` has been published on the live site yet ([what has not been verified](#what-has-not-been-verified)).
 
-Pictures: [the starter, built and running](images/app-shape/README.md).
+Pictures: [the starter, built and running, and the starter that keeps a shared list](images/app-shape/README.md).
 
 ## A built-in app that has moved
 
@@ -220,7 +231,7 @@ Offered to every active member's connected AI while member apps are on:
 
 `slice_app_publish` takes `"preview": true`, and `"replaces": N` when a person changed version N by hand in [the workspace](#the-workspace) or went back to version N in [History](#history). `slice_app_files` returns up to 300 KB of text a call. Once server code is on it also takes `"tools"`: the [tools the app offers](#tools-for-a-members-ai).
 
-**The builder's guide** tells an AI how to work with someone who has never built an app: ask what problem they are solving and who will use it, say plainly what an app cannot do, start small, publish a preview, then explain how to share. It carries the limits (taken from the code, so they cannot drift), a recipe for sending a folder of files, and a starter app: a first screen, a style sheet, a script and, when server code is on, a `worker.js` that keeps a list in the app's database with the checks in the right place. The starter's server code is run against a real local database in the tests.
+**The builder's guide** tells an AI how to work with someone who has never built an app: ask what problem they are solving and who will use it, say plainly what an app cannot do, start small, publish a preview, then explain how to share. It carries the limits (taken from the code, so they cannot drift), a recipe for sending a folder of files, and starter apps: two screens in the shape; when server code is on, the same app keeping one shared list with `server.ts` and two tools; and a first screen as plain files, for an app from before the shape. The list starter is built by Slice OS in the tests and its server code is run against a real local database. Until December 7, 2026 the plain-files starter carried a `worker.js`; a new app that saves data is now written in the shape, so it no longer does.
 
 **A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and whether the person may still change the app are checked again when it is used.
 
@@ -245,7 +256,7 @@ A page can always send its viewer to another address, and a browser policy canno
 
 ## Where things are
 
-For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, and the kit in `kit/`), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
+For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, the kit in `kit/`, and its server side in `server/`, where `built.ts` is written by the kit's build), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
 
 | What                                  | Where                                                                                                              |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -305,6 +316,8 @@ After the steps above, and only once Workers for Platforms is bought on the Clou
 Without all of the binding and both secrets, a publish that includes `worker.js` is refused with "Server code is not switched on yet", and screens-only apps are unaffected.
 
 ## What has not been verified
+
+**Saving data in the shape has not been tried on the live site.** An app's `server.ts` is built into one module and uploaded the way a `worker.js` is, which has been checked there (below). What is built is run in the tests against a local database, as a tool would call it and from a real browser with three made-up people. Nobody has yet published an app in the shape with `server.ts` to the real account, so that Cloudflare accepts the built module is taken from those tests and not seen.
 
 **Server code, checked against production on December 1, 2026**, with a throwaway app (ID `server-check`) published as a preview by the maintainer's command-line connection. Its `worker.js` tried each of these and reported the result on its page, opened signed in as the maintainer:
 

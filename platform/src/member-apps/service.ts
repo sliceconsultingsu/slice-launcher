@@ -294,7 +294,7 @@ export class MemberApps {
   ) {
     // An app in the shape is sent as source, and built here before anything is saved.
     const bundle = shapedFiles(value)
-      ? readShaped(value, limits(options.large === true))
+      ? readShaped(value, { ...limits(options.large === true), server: this.serverEnabled })
       : readBundle(value, { server: this.serverEnabled, large: options.large });
     return this.store(identity, id, bundle, {
       preview: options.preview === true,
@@ -905,7 +905,11 @@ export class MemberApps {
       .map(([path]) => path);
     if (changed.length + removed.length === 0)
       throw new MembershipError(400, "Nothing has changed since this version.");
-    const bundle = readShaped({ files: [...source.values()] }, limitsFor(record?.source ?? null));
+    const bundle = readShaped(
+      { files: [...source.values()] },
+      { ...limitsFor(record?.source ?? null), server: this.serverEnabled },
+    );
+    const saving = authorizeMember(state, identity).id;
     const gone = [...new Set([...(record?.edit?.removed ?? []), ...removed])]
       .filter((path) => !source.has(path))
       .sort();
@@ -919,6 +923,13 @@ export class MemberApps {
           .sort(),
         ...(gone.length ? { removed: gone } : {}),
       },
+      // An app in the shape lists its tools in its app.json, so a save by hand can carry over
+      // words the person saving never read, or change them. As for any save by hand, a version
+      // that is not all one person's work is marked with whose it was, and its tools are not
+      // offered to anyone as their own until it is live.
+      toolsBy: record
+        ? (record.toolsBy ?? (record.publishedBy === saving ? undefined : record.publishedBy))
+        : undefined,
     });
   }
 

@@ -1,7 +1,8 @@
 // What the launcher hands a member's AI before it builds an app: how to work with someone who has
 // never built one, the rules in one place, and a small starter app that already works. The
 // numbers come from the code's own limits, so the guide cannot drift from what the launcher does.
-import { starter as shapeStarter } from "../app-shape/starter";
+import { MOST } from "../app-shape/server";
+import { listStarter, starter as shapeStarter } from "../app-shape/starter";
 import {
   MAX_TOOL_DESCRIPTION,
   MAX_TOOL_NAME,
@@ -36,17 +37,6 @@ const INDEX_HTML = `<!doctype html>
 </html>
 `;
 
-const SERVER_INDEX_HTML = INDEX_HTML.replace(
-  "      <p>Replace this with what the app is for.</p>",
-  `      <form id="add">
-        <label for="title">Add an item</label>
-        <input id="title" name="title" maxlength="200" required />
-        <button type="submit">Add</button>
-      </form>
-      <p id="status" role="status"></p>
-      <ul id="items"></ul>`,
-);
-
 const SITE_CSS = `:root {
   --ink: #1d1d1b;
   --muted: #5f5b53;
@@ -79,55 +69,6 @@ h1 {
   margin: 0;
   color: var(--muted);
 }
-label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-input {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  font: inherit;
-}
-button {
-  min-height: 44px;
-  margin-top: 12px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-button.quiet {
-  margin: 0;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-}
-ul {
-  list-style: none;
-  margin: 24px 0 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-li small {
-  display: block;
-  color: var(--muted);
-}
 `;
 
 const APP_JS = `// Who is using the app. Slice OS answers this; it never includes an email address.
@@ -142,188 +83,6 @@ fetch("/__slice/me")
     document.getElementById("greeting").textContent = "";
   });
 `;
-
-const SERVER_APP_JS = `// The app's pages talk to its own server code under /api/. Text from people is always put on
-// the page with textContent, never innerHTML, so nothing they type can run as code.
-var list = document.getElementById("items");
-var statusLine = document.getElementById("status");
-
-function show(data) {
-  document.getElementById("greeting").textContent = "Hello, " + (data.me.name || "there") + ".";
-  list.textContent = "";
-  data.items.forEach(function (item) {
-    var row = document.createElement("li");
-    var text = document.createElement("span");
-    text.textContent = item.title;
-    var by = document.createElement("small");
-    by.textContent = "Added by " + item.added_by_name;
-    text.appendChild(by);
-    row.appendChild(text);
-    if (item.added_by === data.me.id || data.me.manager) {
-      var remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "quiet";
-      remove.textContent = "Remove";
-      remove.addEventListener("click", function () {
-        send("/api/items/" + item.id, { method: "DELETE" });
-      });
-      row.appendChild(remove);
-    }
-    list.appendChild(row);
-  });
-}
-
-function load() {
-  return fetch("/api/items")
-    .then(function (response) {
-      if (!response.ok) throw new Error("load");
-      return response.json();
-    })
-    .then(show)
-    .catch(function () {
-      statusLine.textContent = "The list could not be loaded. Refresh the page to try again.";
-    });
-}
-
-function send(path, options) {
-  statusLine.textContent = "";
-  return fetch(path, options)
-    .then(function (response) {
-      return response.json().then(function (body) {
-        if (!response.ok) throw new Error(body.error || "That did not work.");
-      });
-    })
-    .then(load)
-    .catch(function (error) {
-      statusLine.textContent = error.message;
-    });
-}
-
-document.getElementById("add").addEventListener("submit", function (event) {
-  event.preventDefault();
-  var input = document.getElementById("title");
-  send("/api/items", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: input.value }),
-  }).then(function () {
-    input.value = "";
-  });
-});
-
-load();
-`;
-
-const WORKER_JS = `// The app's server code. It answers every address under /api/ for the app's pages, and the
-// app's tools under /__slice/tools/ for a member's AI. Slice OS has already checked that the
-// person is a signed-in Slice member who may open this app, and tells this code who they are in
-// the X-Slice-* headers. Who may change what is decided here, not on the page.
-function json(data, status) {
-  return new Response(JSON.stringify(data), {
-    status: status || 200,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-// One way to add an item, used by the page and by the tool, so both follow the same rules.
-async function addItem(env, me, value) {
-  const title = typeof value === "string" ? value.trim().slice(0, 200) : "";
-  if (!title) return null;
-  await env.DB.prepare(
-    "INSERT INTO items (title, added_by, added_by_name, added_at) VALUES (?, ?, ?, ?)",
-  )
-    .bind(title, me.id, me.name, new Date().toISOString())
-    .run();
-  return title;
-}
-
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const me = {
-      id: request.headers.get("X-Slice-Member-Id"),
-      name: decodeURIComponent(request.headers.get("X-Slice-Member-Name") || ""),
-      manager: request.headers.get("X-Slice-Manager") === "true",
-    };
-    // The database starts empty and is shared by every version of the app.
-    await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, added_by TEXT NOT NULL, added_by_name TEXT NOT NULL, added_at TEXT NOT NULL)",
-    ).run();
-
-    if (url.pathname === "/api/items" && request.method === "GET") {
-      const found = await env.DB.prepare(
-        "SELECT id, title, added_by, added_by_name, added_at FROM items ORDER BY id DESC LIMIT 200",
-      ).all();
-      return json({ items: found.results, me: me });
-    }
-
-    if (url.pathname === "/api/items" && request.method === "POST") {
-      const body = await request.json().catch(function () {
-        return null;
-      });
-      if (!(await addItem(env, me, body && body.title)))
-        return json({ error: "Give the item a title." }, 400);
-      return json({ ok: true }, 201);
-    }
-
-    const one = /^\\/api\\/items\\/(\\d+)$/.exec(url.pathname);
-    if (one && request.method === "DELETE") {
-      const item = await env.DB.prepare("SELECT added_by FROM items WHERE id = ?")
-        .bind(Number(one[1]))
-        .first();
-      if (!item) return json({ error: "That item is gone." }, 404);
-      // Only the person who added an item, or an owner or editor of the app, may remove it.
-      if (item.added_by !== me.id && !me.manager)
-        return json({ error: "Only the person who added this can remove it." }, 403);
-      await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(Number(one[1])).run();
-      return json({ ok: true });
-    }
-
-    // Tools for a member's AI, as listed in "tools" when publishing. No page can reach
-    // /__slice/tools/: a request here is always Slice OS passing on a tool call, for a
-    // person it has already checked. The input is JSON; the answer is a JSON object.
-    if (url.pathname === "/__slice/tools/list_items" && request.method === "POST") {
-      const found = await env.DB.prepare(
-        "SELECT id, title, added_by_name, added_at FROM items ORDER BY id DESC LIMIT 50",
-      ).all();
-      return json({ items: found.results });
-    }
-
-    if (url.pathname === "/__slice/tools/add_item" && request.method === "POST") {
-      const input = await request.json().catch(function () {
-        return null;
-      });
-      const added = await addItem(env, me, input && input.title);
-      // A 4xx answer with an error is passed to the AI in these words.
-      if (!added) return json({ error: "Give the item a title." }, 400);
-      return json({ added: added });
-    }
-
-    return json({ error: "Not found." }, 404);
-  },
-};
-`;
-
-/** The tools the starter's worker.js answers, as they are sent in "tools" when publishing. */
-const STARTER_TOOLS = [
-  {
-    name: "list_items",
-    description: "List the newest items on this app's shared list, with who added each and when.",
-    readOnly: true,
-  },
-  {
-    name: "add_item",
-    description: "Add one item to this app's shared list, as the signed-in member.",
-    readOnly: false,
-    input: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "The item, up to 200 characters.", maxLength: 200 },
-      },
-      required: ["title"],
-    },
-  },
-];
 
 const FOLDER_RECIPE = `python3 - <<'PY' > bundle.json
 import base64, json, os, sys
@@ -348,6 +107,53 @@ json.dump({
 PY
 curl -sS -X POST -H "Content-Type: application/json" --data-binary @bundle.json "THE ADDRESS FROM slice_app_upload"`;
 
+const thousands = (value: number) => value.toLocaleString("en-US");
+
+// How an app in the shape saves data and offers tools. Only for when server code is on.
+const DATA_SECTION = `## Saving data in the shape
+
+An app saves data on Slice OS with one more file, server.ts, at the top of its files. In it the app says what it keeps and who may change it, and Slice OS does the rest. You write no SQL, no addresses and no checks of your own: the rules you give are applied on Slice OS, to the app's screens and to its tools alike, where a page cannot get around them. "shapeListStarter" in this result is an app that keeps one shared list, with two tools: start from it when the member needs something saved or shared between people.
+
+server.ts is one file. It imports "@slice/server" and nothing else, and exports what serve() returns by default:
+
+\`\`\`
+import { serve } from "@slice/server";
+
+export default serve({
+  data: {
+    tasks: {
+      fields: { title: "text", notes: "long?", points: "number?", done: "boolean", due: "date?", owner: "member?", stage: ["open", "closed"] },
+      see: "everyone",
+      add: "everyone",
+      change: "own",
+      remove: "own",
+    },
+  },
+});
+\`\`\`
+
+- "data" names the app's lists, up to ${MOST.lists}, each in lower-case letters, digits and underscores. A list has up to ${MOST.fields} "fields".
+- A field is "text" (up to ${thousands(MOST.text)} characters), "long" (up to ${thousands(MOST.long)}), "number", "boolean", "date" (written as 2026-12-31), "member" (a member's ID, as in useMe().id), or a list of choices such as ["open", "closed"]. Put "?" after a kind to let the field be left empty: "date?". A boolean that is left out is false. A field cannot be named id, by, at, changed or can.
+- "see", "add", "change" and "remove" say who may: "everyone" (everyone who can open the app), "own" (the person who added the entry; as "see" it means each person is shown only their own entries), "managers" (the app's owners and editors), or { power: "approve" } (the people given that power, which is one of "powers" in app.json). Owners and editors may always do everything. Left out, "see" and "add" are "everyone" and "change" and "remove" are "own".
+- Slice OS adds to every entry: id, by ({ id, name }: who added it), at (when), changed (when it was last changed, or null), and can ({ change, remove }: what the person looking at it may do).
+- The lists are kept in the app's own database, which every version of the app shares, so a preview changes the same entries as the live app. A list holds up to ${thousands(MOST.entries)} entries. Changing a list's fields later is safe: a field you add is empty on the entries already there, and one you take out is no longer shown. A list you rename starts empty, so do not rename one that has entries.
+
+In a screen, useData("tasks") from "@slice/kit" is that list: { rows, error, more, canAdd, add(values), change(id, values), remove(id), reload(), loadMore() }. "rows" is null until Slice OS has answered, then the newest ${MOST.page} entries, newest first; loadMore() adds older ones while "more" is true. "error" says why the list could not be read. add, change and remove each return a promise, which fails with an Error whose message is Slice OS's refusal in plain words, such as 'Fill in "title".': show that message in a Notice. Show the form for adding only when canAdd is true, and an entry's buttons only when its can.change and can.remove are. Never decide in a screen who may do what; change the rules in server.ts.
+
+For more than the lists themselves, give serve() an "api": { "POST /api/tasks/:id/close": async ({ me, data, params, body, db }) => ({ ... }) }. The address is under /api/ and not under /api/data, parts written ":id" arrive in "params", "body" is the JSON that was sent, and what the function returns is sent back as JSON. "me" is { id, name, manager, powers }, as Slice OS says, never from the page. data.tasks has list({ before, limit }), get(id), add(values), change(id, values) and remove(id), each under the list's rules for the person asking. To refuse, throw refuse(403, "Only the lead can close a task."), with refuse imported from "@slice/server". "db" is the app's database itself (SQLite, through Cloudflare D1), for a question the lists cannot answer: make tables of your own with CREATE TABLE IF NOT EXISTS, and leave the table slice_entries to Slice OS. A screen calls an address of the app's own with fetch.
+
+Server code cannot call any other service, holds no secrets, and gets 50 ms of processing and at most 1 MB in a request. It reads Slice's history with fetch("https://slice.internal/history/..."), as described below for worker.js.
+
+### Tools for a member's AI, in the shape
+
+An app with server.ts can offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Offer them only if the member wants the app used that way; most apps need none.
+
+- List them in app.json under "tools", up to ${MAX_TOOLS}: { "name", "description", "readOnly", "power" (optional), "input" (optional) }, as described under "Tools for a member's AI" below. Do not send "tools" beside the files.
+- Answer each one in server.ts, under "tools", by the same name: tools: { find_tasks: async (input, { me, data }) => ({ tasks: (await data.tasks.list()).rows }) }. The function is given the input, which Slice OS has already checked against the tool's "input", and what it returns is the answer: a JSON object of up to ${MAX_TOOL_RESULT_BYTES / 1024} KB within ${TOOL_MILLISECONDS / 1000} seconds. "data" follows the lists' rules for the person whose AI is calling, so a tool cannot do what that person could not do in the app. To refuse, throw refuse(403, "...").
+- They reach people at once, as described below. Publish as a preview to try them.
+
+`;
+
 const TOOLS_SECTION = `## Tools for a member's AI
 
 An app with worker.js can offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Offer them only if the member wants the app used that way; most apps need none.
@@ -362,7 +168,7 @@ An app with worker.js can offer tools: things the AI of the people it is shared 
 
 function guideText(server: boolean): string {
   const data = server
-    ? `An app can save and share data. Add one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1); with Slice's history, below, it is the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. The starter's worker.js shows the pattern.`
+    ? `An app from before the shape saves and shares data with one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1); with Slice's history, below, it is the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. A new app that saves data is written in the shape, with server.ts.`
     : `An app cannot save anything between visits, share data between people or offer tools to an AI yet: there is no server code and no database. If the member needs a tracker, a sign-up sheet or anything two people both see, say so plainly and offer what is possible now (a calculator, a checklist for one sitting, a reference page, a guide). Do not use localStorage as if it were shared storage.`;
   return `# Building a Slice app with a member
 
@@ -404,7 +210,11 @@ The rules:
 - Import only "react", "@slice/kit" and the app's own files. No other library can be imported, and none is loaded from anywhere.
 - Import the app's own files by their whole name, ending included: import { List } from "../parts/list.tsx".
 - Types are removed, not checked: a wrong type does not stop a publish.
-- An app in the shape cannot save data on Slice OS yet. Keep what one person needs in their own browser with useStored, and say plainly to the member that nobody else sees it.${server ? " If the app must save or share data between people, build it the older way, below." : ""}
+- ${
+    server
+      ? 'An app saves data on Slice OS, and shares it between the people it is shared with, by adding server.ts: see "Saving data in the shape" below. What only one person needs, in their own browser, is kept with useStored; say plainly to the member that nobody else sees that.'
+      : "An app in the shape cannot save data on Slice OS yet. Keep what one person needs in their own browser with useStored, and say plainly to the member that nobody else sees it."
+  }
 - A publish that does not build is refused with the file and the line. Fix that and publish again.
 
 What "@slice/kit" gives every app, in Slice's look. Use these before writing markup or styles of your own:
@@ -422,10 +232,15 @@ What "@slice/kit" gives every app, in Slice's look. Use these before writing mar
 - useMe(): { id, name, manager, powers }, or null until Slice OS has answered. "manager" is true for the app's owners and editors. Never an email address.
 - useStored(name, start): like useState, kept in this browser only.
 - Profile ({ id }): one person's profile, read from Slice OS by their member ID and drawn as Slice OS draws it: their picture or initials, name and role, then a card for each part they filled in (About, Experience, Studies, Good at, LinkedIn). It says so while it loads and when the app is not told about that person. usePerson(id) gives the same person to draw yourself: undefined until Slice OS has answered, null when the app is not told about them.
+- useData(name): ${
+    server
+      ? 'one of the lists the app keeps on Slice OS, shared by everyone who can open the app. See "Saving data in the shape" below.'
+      : "one of the lists an app keeps on Slice OS. It is not switched on yet, so do not use it."
+  }
 
-## An app from before the shape
+${server ? DATA_SECTION : ""}## An app from before the shape
 
-An app with no app.json is plain files, as described here. Use this only to change an app that already exists and is not in the shape${server ? ", or for an app that must save or share data between people" : ""}.
+An app with no app.json is plain files, as described here. Use this only to change an app that already exists and is not in the shape.
 
 - Screens: HTML, CSS, JavaScript, images and fonts, with index.html as the first screen. No build step.
 - Wear Slice's look: put <link rel="stylesheet" href="/__slice/kit/1/kit.css" /> first in each page's head. It sets the page (light grey), the typeface and the colours as variables (--ink, --muted, --surface, --canvas, --line, --accent, --card-shadow), and gives the classes the kit's parts are made of: kit-page, kit-section (a white card), kit-button with kit-button-primary or kit-button-secondary, kit-field, kit-notice, kit-badge, kit-rows, kit-link, kit-person with kit-tint-0 to kit-tint-5, kit-tabs, kit-empty, kit-dialog, and kit-frame, kit-bar, kit-bar-list and kit-bar-link for a bar down the side. Use them before writing styles of your own, so the app changes with Slice OS when its look does. Do not build a settings, sharing or analytics screen: Slice OS supplies them, with the three levels (owner, editor, viewer) and Manage for owners and editors, as described above. For a management screen of the app's own, show it only when "/__slice/me" says "manager" is true, and have server code check X-Slice-Manager.
@@ -461,7 +276,7 @@ ${FOLDER_RECIPE}
 
 ${server ? TOOLS_SECTION : ""}## The starter app
 
-"shapeStarter" is the starter for a new app, in the app shape. "starter" is the older kind, plain files, for an app from before the shape. Each is a small app that already works. Adapt one instead of starting from nothing: keep its structure, replace its content.${server ? ' "starterTools" is what to send as "tools" for the two tools its worker.js answers; leave it out for an app that offers none.' : ""}
+"shapeStarter" is the starter for a new app, in the app shape.${server ? ' "shapeListStarter" is the starter for a new app that saves something everyone it is shared with can see: one list kept by server.ts, a screen that reads and changes it, and two tools listed in its app.json.' : ""} "starter" is the older kind, plain files, for an app from before the shape. Each is a small app that already works. Adapt one instead of starting from nothing: keep its structure, replace its content.
 
 ## If something is refused
 
@@ -472,10 +287,10 @@ export interface BuilderGuide {
   guide: string;
   /** Two screens in the app shape that already build: where a new app starts. */
   shapeStarter: { path: string; text: string }[];
-  /** The older starter, plain files, for an app from before the shape. */
+  /** The same, keeping one shared list on Slice OS. Only with server code. */
+  shapeListStarter?: { path: string; text: string }[];
+  /** The older starter, plain files, for an app from before the shape. Screens only. */
   starter: { path: string; text: string }[];
-  /** What to send as "tools" for the starter's tools. Only with server code. */
-  starterTools?: typeof STARTER_TOOLS;
 }
 
 // A starter icon in the shape Slice OS asks for: square, a filled background, shapes only.
@@ -499,20 +314,23 @@ export function builderGuide(options: { server: boolean }): BuilderGuide {
       })),
       { path: "icon.svg", text: ICON_SVG },
     ],
-    ...(options.server ? { starterTools: STARTER_TOOLS } : {}),
-    starter: options.server
-      ? [
-          { path: "index.html", text: SERVER_INDEX_HTML },
-          { path: "css/site.css", text: SITE_CSS },
-          { path: "js/app.js", text: SERVER_APP_JS },
-          { path: "worker.js", text: WORKER_JS },
-          { path: "icon.svg", text: ICON_SVG },
-        ]
-      : [
-          { path: "index.html", text: INDEX_HTML },
-          { path: "css/site.css", text: SITE_CSS },
-          { path: "js/app.js", text: APP_JS },
-          { path: "icon.svg", text: ICON_SVG },
-        ],
+    ...(options.server
+      ? {
+          shapeListStarter: [
+            ...listStarter("My list", "What this list is for, in one line.").map((file) => ({
+              path: file.path,
+              text: file.text ?? "",
+            })),
+            { path: "icon.svg", text: ICON_SVG },
+          ],
+        }
+      : {}),
+    // A new app that saves data is written in the shape, so the older starter is screens only.
+    starter: [
+      { path: "index.html", text: INDEX_HTML },
+      { path: "css/site.css", text: SITE_CSS },
+      { path: "js/app.js", text: APP_JS },
+      { path: "icon.svg", text: ICON_SVG },
+    ],
   };
 }

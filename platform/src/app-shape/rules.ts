@@ -25,6 +25,10 @@ export const LIBRARIES: Readonly<Record<string, string>> = {
   "react-dom/client": "react.js",
   "@slice/kit": "kit.js",
 };
+/** The app's server code, by name: what it keeps and who may change it. One file. */
+export const SERVER_FILE = "server.ts";
+/** What server code imports: the server side of the kit. It imports nothing else. */
+export const SERVER_LIBRARY = "@slice/server";
 /** The libraries a person writes imports of. The others are Slice OS's own plumbing. */
 export const WRITTEN = ["react", "@slice/kit"];
 /** The endings of a file of code: it is built, and served as JavaScript at its own path. */

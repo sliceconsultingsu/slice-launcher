@@ -1,4 +1,4 @@
-import { starter } from "../app-shape/starter";
+import { listStarter, starter } from "../app-shape/starter";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import { memoryFiles } from "../../tests/member-apps/memory-files";
@@ -1981,12 +1981,92 @@ describe("an app in the shape", () => {
     expect(puts).toEqual([]);
     expect((await repository.load()).memberApps[0]).toMatchObject({ live: 1, latest: 1 });
     expect(await repository.version("notes", 2)).toBeNull();
-    // Tools are not part of the shape yet, and saying so is better than dropping them.
+    // An app in the shape lists its tools in its own app.json; saying so is better than
+    // dropping what was sent beside the files.
     expect(
       await said(() =>
         watched.publish(who("ana"), "notes", { ...shaped(), tools: [{ name: "list" }] }),
       ),
-    ).toContain("cannot offer tools to an AI yet");
+    ).toContain("lists its tools in app.json");
+  });
+
+  it("saves data: its server.ts is built and uploaded to run, and its tools are read from app.json", async () => {
+    const { repository, files, apps: screensOnly } = await setup();
+    const list = () => ({ files: listStarter("Team notes", "Notes the team shares.") });
+    await screensOnly.create(who("ana"), notes);
+    // While server code is switched off, an app that needs it is refused in words.
+    expect(await said(() => screensOnly.publish(who("ana"), "notes", list()))).toContain(
+      "saving data on Slice OS is not switched on yet",
+    );
+    const uploaded: { script: string; code: string; database: string }[] = [];
+    const apps = new MemberApps({
+      repository,
+      files,
+      origin: "https://slice.example",
+      cloud: {
+        ensureDatabase: async (appId) => `db-for-${appId}`,
+        uploadServer: async (script, code, database) => {
+          uploaded.push({ script, code, database });
+        },
+      },
+    });
+    expect(await apps.publish(who("ana"), "notes", list())).toMatchObject({
+      version: 1,
+      live: true,
+      server: true,
+      tools: 2,
+    });
+    const record = (await repository.version("notes", 1))!;
+    expect(uploaded).toMatchObject([{ script: record.server!.script, database: "db-for-notes" }]);
+    // What runs is one module: Slice OS's server side, then what the member wrote.
+    expect(uploaded[0].code).toContain("var __slice=");
+    expect(uploaded[0].code).toContain("export default __app.default;");
+    expect(await stored(files, record.store, "__server/worker.js")).toBe(uploaded[0].code);
+    // Nobody is served it. The member's own words are kept as source, for the code panel.
+    expect(record.files.map((file) => file.path)).not.toContain("server.ts");
+    expect(record.source!.map((file) => file.path)).toContain("server.ts");
+    expect(record.tools!.map((tool) => tool.name)).toEqual(["add_item", "list_items"]);
+    expect(record.toolsBy).toBeUndefined();
+    expect((await repository.load()).memberApps[0]).toMatchObject({
+      database: "db-for-notes",
+      tools: { count: 2 },
+    });
+  });
+
+  it("says whose words a version's tools are when someone else saves its source by hand", async () => {
+    const { repository, files, save } = await setup();
+    const apps = new MemberApps({
+      repository,
+      files,
+      origin: "https://slice.example",
+      cloud: { ensureDatabase: async () => "db-notes", uploadServer: async () => {} },
+    });
+    await apps.create(who("ana"), notes);
+    await apps.publish(who("ana"), "notes", {
+      files: listStarter("Team notes", "Notes the team shares."),
+    });
+    await save("ana-sub", {
+      type: "app.update",
+      id: "notes",
+      visibility: "private",
+      managers: ["ana-member"],
+      editors: ["max-member"],
+      people: [],
+    });
+    const guide = (name: string, base: number, text: string) =>
+      apps.edit(who(name), "notes", { base, changes: [{ path: "guide.md", text }] });
+    // Ana changes her own version: its tools are still hers, so nothing says otherwise.
+    await guide("ana", 1, "# Team notes\n\nOne.");
+    expect((await repository.version("notes", 2))!.toolsBy).toBeUndefined();
+    // Max, an editor, saves on top. The version is his; its tools are Ana's words.
+    await guide("max", 2, "# Team notes\n\nTwo.");
+    expect(await repository.version("notes", 3)).toMatchObject({
+      publishedBy: "max-member",
+      toolsBy: "ana-member",
+    });
+    // Once two people have had their hands on it, it stays marked, whoever saves next.
+    await guide("ana", 3, "# Team notes\n\nThree.");
+    expect((await repository.version("notes", 4))!.toolsBy).toBe("ana-member");
   });
 
   it("is saved by hand as source and built again, with what changed on record", async () => {

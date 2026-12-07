@@ -4,16 +4,22 @@
 // left to fail in front of the person using the app.
 import { parse, type Node } from "acorn";
 import { transform } from "sucrase";
-import { LIBRARIES, ShapeError, WRITTEN, ending, isCode, resolve } from "./rules";
+import { LIBRARIES, SERVER_LIBRARY, ShapeError, WRITTEN, ending, isCode, resolve } from "./rules";
+import { SERVER_KIT } from "./server/built";
 
-/** One file of source built to JavaScript. Types are removed, not checked. */
-export function compileSource(path: string, text: string): string {
+/**
+ * One file of source built to JavaScript. Types are removed, not checked. With `required`, its
+ * imports and exports become plain calls and assignments, for code that is put inside a
+ * function (see compileServer).
+ */
+export function compileSource(path: string, text: string, required = false): string {
   const kind = ending(path);
   try {
     return transform(text, {
       transforms: [
         ...(kind === "ts" || kind === "tsx" ? (["typescript"] as const) : []),
         ...(kind === "tsx" || kind === "jsx" ? (["jsx"] as const) : []),
+        ...(required ? (["imports"] as const) : []),
       ],
       jsxRuntime: "automatic",
       production: true,
@@ -32,17 +38,21 @@ export function compileSource(path: string, text: string): string {
 
 export type Imported = { specifier: string | null; line: number };
 
-/** Every import a built file makes: what it names, or null when that is not a plain string. */
-export function importsOf(path: string, built: string): Imported[] {
-  let tree: Node;
+/** A built file as its parts, or a refusal that names the line. `where` is what would run it. */
+function read(path: string, built: string, where = "the browser"): Node {
   try {
-    tree = parse(built, { ecmaVersion: "latest", sourceType: "module", locations: true });
+    return parse(built, { ecmaVersion: "latest", sourceType: "module", locations: true });
   } catch (error) {
     const at = (error as { loc?: { line?: number } }).loc?.line;
     throw new ShapeError(
-      `${path}${at ? `, line ${at}` : ""}: this is not JavaScript the browser can run.`,
+      `${path}${at ? `, line ${at}` : ""}: this is not JavaScript ${where} can run.`,
     );
   }
+}
+
+/** Every import a built file makes: what it names, or null when that is not a plain string. */
+export function importsOf(path: string, built: string): Imported[] {
+  const tree = read(path, built);
   const found: Imported[] = [];
   const visit = (node: unknown) => {
     if (!node || typeof node !== "object") return;
@@ -99,4 +109,63 @@ export function checkImports(path: string, built: string, files: ReadonlySet<str
       `${where}: "${specifier.slice(0, 80)}" cannot be imported. An app can use ${WRITTEN.join(" and ")}, and its own files, and nothing else.`,
     );
   }
+}
+
+/** What goes around an app's server code. The lines before the code are counted, for errors. */
+const BEFORE = `const __app = (() => {
+  const exports = {};
+  const module = { exports };
+  const require = (name) => {
+    if (name === "${SERVER_LIBRARY}") return __slice;
+    throw new Error("Server code can import only ${SERVER_LIBRARY}.");
+  };
+`;
+const AFTER = `
+  return module.exports;
+})();
+export default __app.default;
+`;
+
+/**
+ * An app's server code, built: the server side of the kit, which is Slice OS's own, and then
+ * the app's server.ts, as one module that imports nothing. It is uploaded to run as the app's
+ * Worker, exactly as a worker.js is. server.ts is one file: it imports "@slice/server" and
+ * nothing else, and what it exports by default is what answers.
+ */
+export function compileServer(path: string, text: string): string {
+  // Built once as written, to read what it imports and exports.
+  const written = compileSource(path, text);
+  for (const { specifier, line } of importsOf(path, written))
+    if (specifier !== SERVER_LIBRARY)
+      throw new ShapeError(
+        `${path}, line ${line}: ${specifier === null ? "import()" : `"${specifier.slice(0, 80)}"`} cannot be imported. An app's server code is one file, and it imports only "${SERVER_LIBRARY}".`,
+      );
+  const tree = read(path, written, "Slice OS") as Node & {
+    body: { type: string; specifiers?: { exported?: { name?: string; value?: string } }[] }[];
+  };
+  const answers = tree.body.some(
+    (item) =>
+      item.type === "ExportDefaultDeclaration" ||
+      (item.type === "ExportNamedDeclaration" &&
+        item.specifiers?.some(
+          (named) => (named.exported?.name ?? named.exported?.value) === "default",
+        )),
+  );
+  if (!answers)
+    throw new ShapeError(
+      `${path}: export what the app keeps by default: export default serve({ data: { ... } }).`,
+    );
+  const built = `// Built by Slice OS from the app's ${path}. The first statement is Slice OS's own.\n${SERVER_KIT}${BEFORE}${compileSource(path, text, true)}${AFTER}`;
+  // What is uploaded must run. The one thing that builds and does not is an "await" outside
+  // any function, which cannot be put inside one.
+  try {
+    parse(built, { ecmaVersion: "latest", sourceType: "module", locations: true });
+  } catch (error) {
+    const before = (SERVER_KIT + BEFORE).split("\n").length;
+    const at = ((error as { loc?: { line?: number } }).loc?.line ?? 0) - before;
+    throw new ShapeError(
+      `${path}${at > 0 ? `, line ${at}` : ""}: this cannot run as server code. "await" works only inside a function.`,
+    );
+  }
+  return built;
 }

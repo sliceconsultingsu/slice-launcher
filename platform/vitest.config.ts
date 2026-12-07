@@ -23,6 +23,8 @@ export default defineConfig({
         "src/member-apps/{rules,registry,publish,service,app-sessions,pass-route,front-door,info,cloud,live,uploads,upload-route}.ts",
         // The app shape: its rules, building a file and building an app.
         "src/app-shape/{rules,compile,build,page}.ts",
+        // The server side of the kit: the rules on what an app keeps, applied for every app.
+        "src/app-shape/server/index.ts",
         // oauth.ts is left out: its tests run it inside Miniflare, which V8 here cannot measure.
         "src/ai-connections/{activity,connections,consent,status}.ts",
       ],
