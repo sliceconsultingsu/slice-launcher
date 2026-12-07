@@ -11,7 +11,7 @@ The detector is the classifier from [Proofmark](https://github.com/ichen27/proof
 All three, every time:
 
 1. **The app is on the list.** The setting `DETECTOR_APPS` in [`platform/wrangler.jsonc`](../platform/wrangler.jsonc) names the apps, by ID. An app that is not listed is refused, and so is every app while the list is empty. Changing the list is a change to this repository, reviewed and released like any other. The list goes by ID alone, and an ID belongs to whoever makes an app with it first, so **list only an app that already exists and is run by the people who should have this**. An ID stays taken after its app is deleted, so it cannot pass to someone else later.
-2. **The person whose request the code is answering may open the app** and is an active member. Slice OS names the app and the member itself; the app's code cannot.
+2. **The person whose request the code is answering may open the app** and is an active member. Slice OS names the app and the member itself; the app's code cannot. A request from one of the app's [pages open to people outside Slice](member-apps.md#pages-open-to-people-outside-slice) names no member, so it is refused: nobody outside Slice can have a text checked.
 3. **Slice OS is connected to the detector**, through the `DETECTOR` binding in the same file.
 
 The outside model is allowed app by app by a Slice admin, on the app's page. The detector is not, yet: one app uses it, and a list in the settings was the smaller change. If more apps need it, the same switch can be added.

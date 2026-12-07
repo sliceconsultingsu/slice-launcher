@@ -108,6 +108,24 @@ describe("a member app's text for the detector", () => {
     }
   });
 
+  it("refuses a request from an open page, where nobody is identified", async () => {
+    // What Slice OS says for a request under /api/open/ (src/member-apps/front-door.ts).
+    const { state, ids } = organization();
+    const made = service();
+    const answer = await ask(
+      state,
+      ids.ana,
+      { service: made },
+      { text: TEXT },
+      { app: "notes", member: "" },
+    );
+    expect(answer).toEqual({
+      status: 403,
+      body: { error: "This app has not been allowed to use the detector." },
+    });
+    expect(made.fetch).not.toHaveBeenCalled();
+  });
+
   it("refuses for a member who is no longer active, and for an app that was deleted", async () => {
     const { state, ids } = organization();
     const left = act(state, {
