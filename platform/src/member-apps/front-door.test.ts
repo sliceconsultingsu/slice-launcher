@@ -2867,4 +2867,126 @@ describe("an app a Slice admin has opened to people outside Slice", () => {
       expect(await response.text()).not.toContain("secret detail");
     });
   });
+
+  describe("and its screens open to people outside Slice, in the app format", () => {
+    const formScreen = [
+      'import { Page } from "@slice/kit";',
+      "export default function Form() {",
+      '  return <Page title="Sign up" />;',
+      "}",
+    ].join("\n");
+    /** Ana's "notes" in the app format with one open screen, at a door with open pages on or off. */
+    async function shaped(given: { allow?: boolean; enabled?: boolean } = {}) {
+      const context = await setup();
+      await context.apps.publish(who("ana"), "notes", {
+        files: [...starter("Notes", "Shared notes."), { path: "open/form.tsx", text: formScreen }],
+      });
+      if (given.allow !== false)
+        await context.save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+      const opens: string[] = [];
+      const door = createFrontDoor({
+        db: fixture.db,
+        loadState: () => context.repository.load(),
+        version: (appId, version) => context.repository.version(appId, version),
+        files: context.files,
+        origin: launcher,
+        kit: async () => null,
+        usage: {
+          open: async (memberId, appId) => void opens.push(`${memberId} ${appId}`),
+          seen: async () => {},
+        },
+        open: { ...always, enabled: given.enabled !== false },
+      });
+      return { ...context, door, opens };
+    }
+    const loaded = { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "script", Accept: "*/*" };
+
+    it("answers the open page at each open screen's address, to a browser that is not signed in", async () => {
+      const { door, opens } = await shaped();
+      const first = await door(request("notes", "/open/form"), "notes");
+      expect(first.status).toBe(200);
+      expect(first.headers.get("Content-Type")).toContain("text/html");
+      expect(first.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(first.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+      const page = await first.text();
+      // The open page loads the open screens and nothing of the member side.
+      expect(page).toContain('<script type="module" src="/open/app.entry.js"></script>');
+      expect(page).not.toContain('src="/app.entry.js"');
+      // Nothing is added to it, and nobody is counted.
+      expect(page).not.toContain("/__slice/seen");
+      for (const address of ["/open/form/", "/open/index.html"]) {
+        const again = await door(request("notes", address), "notes");
+        expect(again.status, address).toBe(200);
+        expect(await again.text(), address).toBe(page);
+      }
+      expect(opens).toEqual([]);
+    });
+
+    it("serves the open entry and the built open screens as JavaScript", async () => {
+      const { door } = await shaped();
+      const entry = await door(
+        request("notes", "/open/app.entry.js", { headers: loaded }),
+        "notes",
+      );
+      expect(entry.status).toBe(200);
+      expect(entry.headers.get("Content-Type")).toContain("text/javascript");
+      expect(await entry.text()).toContain("startOpen(");
+      const screen = await door(request("notes", "/open/form.tsx", { headers: loaded }), "notes");
+      expect(screen.status).toBe(200);
+      expect(screen.headers.get("Content-Type")).toContain("text/javascript");
+      const built = await screen.text();
+      expect(built).toContain("react/jsx-runtime");
+      expect(built).not.toContain("<Page");
+    });
+
+    it("has a page only where there is an open screen, and only when a page is being opened", async () => {
+      const { door } = await shaped();
+      // "about" is a screen for members; there is no open screen of that name.
+      for (const address of ["/open/nowhere", "/open/about", "/open/form/more"])
+        expect((await door(request("notes", address), "notes")).status, address).toBe(404);
+      // /open is the open page itself, a file Slice OS wrote. With no open screen named "home",
+      // the kit says on it that there is no page here.
+      const bare = await door(request("notes", "/open"), "notes");
+      expect(bare.status).toBe(200);
+      expect(await bare.text()).toContain('src="/open/app.entry.js"');
+      // Loaded by a page's own code, a screen's address is not a page, as on the member side.
+      const fetched = await door(request("notes", "/open/form", { headers: called }), "notes");
+      expect(fetched.status).toBe(404);
+    });
+
+    it("still asks an outsider to sign in everywhere else at the app", async () => {
+      const { door } = await shaped();
+      for (const address of ["/", "/about", "/app.entry.js"])
+        expect(signIn(await door(request("notes", address), "notes")), address).toBe(true);
+      for (const address of ["/app.entry.js", "/screens/home.tsx", "/app.css"])
+        expect(
+          (await door(request("notes", address, { headers: loaded }), "notes")).status,
+          address,
+        ).toBe(401);
+    });
+
+    it("shows a member the open page, not the member page, before a Slice admin opens the app", async () => {
+      const { door, enter, opens } = await shaped({ allow: false });
+      expect(signIn(await door(request("notes", "/open/form"), "notes"))).toBe(true);
+      const { cookie } = await enter("max");
+      const response = await door(request("notes", "/open/form", { cookie }), "notes");
+      expect(response.status).toBe(200);
+      const page = await response.text();
+      expect(page).toContain('src="/open/app.entry.js"');
+      expect(page).not.toContain('src="/app.entry.js"');
+      // It is the page an outsider will get, so it is not counted as a use of the app.
+      expect(page).not.toContain("/__slice/seen");
+      expect(opens).toEqual([]);
+    });
+
+    it("has no open screens while open pages are off for all of Slice OS", async () => {
+      const { door, enter } = await shaped({ enabled: false });
+      expect(signIn(await door(request("notes", "/open/form"), "notes"))).toBe(true);
+      const { cookie } = await enter("max");
+      expect((await door(request("notes", "/open/form", { cookie }), "notes")).status).toBe(404);
+      // The member side is as it was.
+      const home = await door(request("notes", "/", { cookie }), "notes");
+      expect(await home.text()).toContain('src="/app.entry.js"');
+    });
+  });
 });
