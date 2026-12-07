@@ -44,6 +44,45 @@ async function serve(page: Page) {
           slice: SLICE,
         },
       });
+    // One person's profile as Slice OS tells an app's page: never a phone number or an email.
+    if (pathname === "/__slice/people/m1")
+      return route.fulfill({
+        headers,
+        json: {
+          id: "m1",
+          name: "Riley Example",
+          role: "Consultant",
+          picture: null,
+          details: {
+            about: "I like building models and explaining them.",
+            experience: [
+              {
+                title: "Summer analyst",
+                employer: "Example Partners",
+                kind: "Internship",
+                startMonth: "2026-06",
+                endMonth: "2026-08",
+                city: "Syracuse",
+                summary: "Built a pricing model for a made-up client.",
+              },
+            ],
+            university: "Syracuse University",
+            school: "Whitman",
+            major: "Finance",
+            year: "Junior",
+            joinedSemester: "Fall 2025",
+            graduationSemester: "Spring 2027",
+            skills: ["Excel", "SQL", "Interviewing"],
+            linkedin: "https://www.linkedin.com/in/riley-example",
+          },
+        },
+      });
+    if (pathname.startsWith("/__slice/people/"))
+      return route.fulfill({
+        status: 404,
+        headers,
+        json: { error: "This profile is not available." },
+      });
     if (pathname.startsWith(`${app.kit}/`)) {
       const name = pathname.slice(app.kit.length + 1);
       // The typeface is Slice OS's own copy, answered beside the kit.
@@ -176,6 +215,40 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await accessible(page);
   await page.screenshot({ path: test.info().outputPath("app-shape-about-mobile.png") });
+
+  // A profile is read from Slice OS and drawn by the kit: the app keeps no copy of its own.
+  await page.goto(`${ORIGIN}/people`);
+  await expect(page.getByRole("heading", { name: "Riley Example", level: 2 })).toBeVisible();
+  await expect(page.getByText("At Slice since Fall 2025")).toBeVisible();
+  await expect(page.locator(".kit-section h2")).toHaveText([
+    "About",
+    "Experience",
+    "Studies",
+    "Good at",
+    "How to reach",
+  ]);
+  await expect(page.getByText("Jun 2026 to Aug 2026 · Syracuse")).toBeVisible();
+  await expect(page.getByRole("link", { name: "linkedin.com/in/riley-example" })).toHaveAttribute(
+    "href",
+    "https://www.linkedin.com/in/riley-example",
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await accessible(page);
+  await page.screenshot({ path: test.info().outputPath("app-shape-profile-mobile.png") });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await accessible(page);
+  await page.screenshot({ path: test.info().outputPath("app-shape-profile-desktop.png") });
+  // Someone the app is not told about is answered like nobody, and the part says so.
+  const sofar = problems.length;
+  await page.goto(`${ORIGIN}/people?id=m2`);
+  await expect(page.getByText("Profile not available")).toBeVisible();
+  await expect(
+    page.getByText("Slice OS does not show this app that person's profile."),
+  ).toBeVisible();
+  // The browser notes the refusal in its console, and that is all it notes.
+  expect(problems.splice(sofar)).toEqual([
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+  ]);
 
   // Under Slice OS's bar, which already names the app and holds its settings, the frame draws
   // the sections and nothing else.

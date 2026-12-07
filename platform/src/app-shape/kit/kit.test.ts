@@ -20,6 +20,7 @@ import {
   TextArea,
 } from "./index";
 import { ICONS } from "./names";
+import { jobDates, Profile, ProfileCards, type PersonProfile } from "./profile";
 import { App, screenFor } from "./start";
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -304,5 +305,105 @@ describe("the frame every app is shown in", () => {
       );
       expect(drawn.match(/<path d="M10 12\.5a2\.5/g) ?? [], icon).toHaveLength(1);
     }
+  });
+});
+
+describe("a person's profile, read from Slice OS", () => {
+  const person: PersonProfile = {
+    id: "riley",
+    name: "Riley Example",
+    role: "Consultant",
+    picture: null,
+    details: {
+      about: "I like models.\nAnd people.",
+      experience: [
+        {
+          title: "Intern",
+          employer: "Example Co",
+          kind: "Internship",
+          startMonth: "2026-06",
+          endMonth: "2026-08",
+          city: "Syracuse",
+          summary: "Built a model.",
+        },
+        { title: "Analyst", employer: "Campus Fund", kind: "Part-time job", startMonth: "2026-09" },
+      ],
+      university: "Syracuse University",
+      school: "",
+      major: "Finance",
+      year: "Junior",
+      joinedSemester: "Fall 2025",
+      graduationSemester: "Spring 2027",
+      skills: ["Excel", "SQL"],
+      linkedin: "https://www.linkedin.com/in/riley-example",
+    },
+  };
+
+  it("draws who the person is, then a card for each part they filled in", () => {
+    const drawn = html(createElement(ProfileCards, { person }));
+    expect(drawn).toMatch(
+      /<header class="kit-profile-head"><span class="kit-person kit-tint-\d"[^>]*aria-hidden="true">RE<\/span><div><h2>Riley Example<\/h2><p>Consultant<\/p><p class="kit-profile-note">At Slice since Fall 2025<\/p>/,
+    );
+    expect(drawn.match(/<section class="kit-section"><h2>(.*?)<\/h2>/g)).toEqual([
+      '<section class="kit-section"><h2>About</h2>',
+      '<section class="kit-section"><h2>Experience</h2>',
+      '<section class="kit-section"><h2>Studies</h2>',
+      '<section class="kit-section"><h2>Good at</h2>',
+      '<section class="kit-section"><h2>How to reach</h2>',
+    ]);
+    expect(drawn).toContain('<p class="kit-profile-words">I like models.\nAnd people.</p>');
+    expect(drawn).toContain(
+      '<li><h3>Intern</h3><p>Example Co <span aria-hidden="true">·</span> Internship</p><p class="kit-profile-note">Jun 2026 to Aug 2026 · Syracuse</p><p class="kit-profile-words">Built a model.</p></li>',
+    );
+    expect(drawn).toContain('<p class="kit-profile-note">Sep 2026 to now</p></li>');
+    // A part of the studies left blank is left out.
+    expect(drawn).toContain("<dt>University</dt><dd>Syracuse University</dd>");
+    expect(drawn).not.toContain("<dt>School</dt>");
+    expect(drawn).toContain('<ul class="kit-chips"><li>Excel</li><li>SQL</li></ul>');
+    expect(drawn).toContain(
+      '<a class="kit-link" href="https://www.linkedin.com/in/riley-example" target="_blank" rel="noreferrer">linkedin.com/in/riley-example</a>',
+    );
+    expect(drawn).not.toContain("Nothing added yet");
+  });
+
+  it("shows the person's picture where Slice OS gives the app one", () => {
+    const drawn = html(
+      createElement(ProfileCards, {
+        person: { ...person, picture: "/__slice/pictures/riley", details: null },
+      }),
+    );
+    expect(drawn).toContain('<img src="/__slice/pictures/riley" alt=""/>');
+  });
+
+  it("says so for someone who has filled in nothing, and never links anywhere but LinkedIn", () => {
+    const bare = html(
+      createElement(ProfileCards, { person: { ...person, role: "", details: null } }),
+    );
+    expect(bare).toContain("<h2>Riley Example</h2></div>");
+    expect(bare).toContain("Riley Example has not filled in their profile on Slice OS.");
+    expect(bare).not.toContain("kit-section");
+    const odd = html(
+      createElement(ProfileCards, {
+        person: { ...person, details: { linkedin: "javascript:alert(1)", skills: [] } },
+      }),
+    );
+    expect(odd).not.toContain("javascript:");
+    expect(odd).toContain("Nothing added yet");
+    for (const linkedin of ["http://www.linkedin.com/in/x", "https://linkedin.example/in/x", "x"])
+      expect(
+        html(createElement(ProfileCards, { person: { ...person, details: { linkedin } } })),
+      ).not.toContain("<a ");
+  });
+
+  it("says when a job ran", () => {
+    expect(jobDates({ startMonth: "2025-01", endMonth: "2025-12" })).toBe("Jan 2025 to Dec 2025");
+    expect(jobDates({ startMonth: "2026-01", endMonth: "" })).toBe("Jan 2026 to now");
+  });
+
+  it("waits for Slice OS before it draws anyone", () => {
+    expect(html(createElement(Profile, { id: "riley" }))).toBe(
+      '<p class="kit-profile-wait" role="status">Loading the profile…</p>',
+    );
+    expect(html(createElement(Profile, { id: null }))).toContain("Loading the profile…");
   });
 });

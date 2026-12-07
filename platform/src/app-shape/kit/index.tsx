@@ -13,6 +13,8 @@ import type {
 import { Anchor } from "./anchor";
 
 export { start } from "./start";
+export { Profile, usePerson } from "./profile";
+export type { Job, PersonProfile } from "./profile";
 export type { AppAbout, BarSection, IconName } from "./names";
 
 /**

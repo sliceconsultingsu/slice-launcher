@@ -4,6 +4,7 @@ import { database, migrate, reset } from "../../tests/database";
 import { memoryFiles } from "../../tests/member-apps/memory-files";
 import { applyCommand, enroll } from "../membership/domain";
 import { Repository } from "../membership/repository";
+import { semesterOf } from "../membership/semester";
 import { createSession, endSession } from "../membership/session";
 import { APP_COOKIE, issuePass, redeemPass, STATE_COOKIE } from "./app-sessions";
 import { APP_POLICY, createFrontDoor } from "./front-door";
@@ -375,6 +376,138 @@ describe("serving a member app to someone who may open it", () => {
       }),
       "notes",
     );
+    expect(posted.status).toBe(405);
+  });
+
+  it("tells the app's page one person's profile as a member is shown it, never a phone or an email", async () => {
+    const { door, enter, save } = await setup();
+    await save("max-sub", {
+      type: "profile.update",
+      name: "Max",
+      title: "Analyst",
+      details: {
+        phone: "+1 (315) 555-0100",
+        university: "Syracuse University",
+        school: "Whitman",
+        major: "Finance",
+        year: "Junior",
+        joinedSemester: "Fall 2025",
+        graduationSemester: "Spring 2027",
+        skills: ["Excel", "SQL"],
+        about: "I like models.",
+        linkedin: "linkedin.com/in/max-example",
+        experience: [
+          {
+            title: "Intern",
+            employer: "Example Co",
+            kind: "Internship",
+            startMonth: "2026-06",
+            endMonth: "2026-08",
+            city: "Syracuse",
+            summary: "Built a model.",
+            fromAi: true,
+          },
+        ],
+      },
+    });
+    const ask = async (name: string, id: string, sent = {}) =>
+      door(
+        request("notes", `/__slice/people/${id}`, { cookie: (await enter(name)).cookie, ...sent }),
+        "notes",
+      );
+
+    // Ana, who runs the app, and Max, who uses it, are both shown the member directory.
+    const answer = await ask("ana", "max-member");
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await answer.json()).toEqual({
+      id: "max-member",
+      name: "Max",
+      role: "Analyst",
+      // Pictures stay with apps a Slice admin has said are told people's details.
+      picture: null,
+      details: {
+        university: "Syracuse University",
+        school: "Whitman",
+        major: "Finance",
+        year: "Junior",
+        joinedSemester: "Fall 2025",
+        graduationSemester: "Spring 2027",
+        skills: ["Excel", "SQL"],
+        about: "I like models.",
+        linkedin: "https://www.linkedin.com/in/max-example",
+        experience: [
+          {
+            title: "Intern",
+            employer: "Example Co",
+            kind: "Internship",
+            startMonth: "2026-06",
+            endMonth: "2026-08",
+            city: "Syracuse",
+            summary: "Built a model.",
+          },
+        ],
+      },
+    });
+    // Not even the person themself, or a Slice admin, is told a phone number or an email here:
+    // the page's code is not theirs.
+    for (const who of ["max", "owner"]) {
+      const told = await (await ask(who, "max-member")).text();
+      expect(told).not.toMatch(/555|example\.test|fromAi/);
+      expect(told).toContain("I like models.");
+    }
+    // Someone who has said nothing has a name and no details. The position Slice assigned is
+    // their role.
+    await save("owner-sub", {
+      type: "position.assign",
+      memberId: "sam-member",
+      position: "board",
+      office: "VP of Finance",
+      semesters: [semesterOf(new Date())],
+    });
+    expect(await (await ask("max", "sam-member")).json()).toEqual({
+      id: "sam-member",
+      name: "Sam",
+      role: "VP of Finance, Executive Board",
+      picture: null,
+      details: null,
+    });
+
+    // Nobody by that ID, no ID at all, and someone suspended are all answered alike.
+    const none = await ask("ana", "nobody");
+    expect(none.status).toBe(404);
+    expect(await none.json()).toEqual({ error: "This profile is not available." });
+    expect((await ask("ana", "")).status).toBe(404);
+    const access = (id: string, deny: string[], status = "active") =>
+      save("owner-sub", {
+        type: "member.update",
+        id,
+        status,
+        levelId: "member",
+        allow: [],
+        deny,
+        owner: false,
+      });
+    await access("sam-member", [], "suspended");
+    expect((await ask("ana", "sam-member")).status).toBe(404);
+    await access("sam-member", []);
+
+    // Someone who is not shown the member directory is told about nobody through an app, and
+    // when someone who runs the app is not shown it, nobody's visit tells the app anything.
+    await access("max-member", ["members.read"]);
+    expect((await ask("max", "ana-member")).status).toBe(404);
+    expect((await ask("max", "max-member")).status).toBe(404);
+    await access("max-member", []);
+    await access("ana-member", ["members.read"]);
+    expect((await ask("max", "max-member")).status).toBe(404);
+    await access("ana-member", []);
+    expect((await ask("max", "max-member")).status).toBe(200);
+
+    // It is read only, and never loaded into a frame.
+    const posted = await ask("ana", "max-member", {
+      method: "POST",
+      headers: { Origin: "https://notes.slice.example" },
+    });
     expect(posted.status).toBe(405);
   });
 
@@ -1850,6 +1983,14 @@ describe("an app a Slice admin has said is told people's details", () => {
       headers: { Origin: "https://notes.slice.example" },
     });
     expect(posted.status).toBe(405);
+    // A profile read for this app says where the picture is; someone with none has none.
+    expect(await (await get("ana", "/__slice/people/max-member")).json()).toMatchObject({
+      id: "max-member",
+      picture: "/__slice/pictures/max-member",
+    });
+    expect(await (await get("ana", "/__slice/people/sam-member")).json()).toMatchObject({
+      picture: null,
+    });
     // Nobody without a picture, nobody unknown, and never by the name a picture is stored under.
     for (const path of ["sam-member", "nobody", KEY, ""])
       expect((await get("ana", `/__slice/pictures/${path}`)).status).toBe(404);
