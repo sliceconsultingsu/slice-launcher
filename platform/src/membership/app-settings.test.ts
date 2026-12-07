@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyCommand, effectivePermissions, emptyState, enroll } from "./domain";
+import { applyCommand, effectivePermissions, emptyState, enroll, memberView } from "./domain";
 import type { State } from "./contracts";
 
 // Saving an app's settings, against the real catalog: the example app has "records.read"
@@ -183,6 +183,70 @@ describe("saving an app's settings", () => {
     const { state, ids } = organization();
     const command = JSON.parse(JSON.stringify(update(overrides)).replaceAll("ANA", ids.ana));
     expect(status(() => act(state, command))).toBe(400);
+  });
+});
+
+describe("what an app is for", () => {
+  const told = (state: State, who: string) =>
+    memberView(state, `${who}-sub`).apps.find((app) => app.id === "example");
+
+  it("stores the use cases its owner chose, in the list's order, and tells everyone the app is told to", () => {
+    const { state, ids } = organization();
+    const s = act(
+      state,
+      update({
+        visibility: "public",
+        managers: [ids.max],
+        uses: ["training", "recruiting", "training"],
+      }),
+    );
+    expect(s.apps[0]!.uses).toEqual(["recruiting", "training"]);
+    // Its owner and someone who only opens it are told the same.
+    expect(told(s, "max")!.uses).toEqual(["recruiting", "training"]);
+    expect(told(s, "ana")!.uses).toEqual(["recruiting", "training"]);
+    // One of its owners can change them; nobody else can.
+    const changed = act(
+      s,
+      update({ visibility: "public", managers: [ids.max], uses: ["alumni"] }),
+      "max",
+    );
+    expect(changed.apps[0]!.uses).toEqual(["alumni"]);
+    expect(status(() => act(s, update({ visibility: "public", uses: ["alumni"] }), "ana"))).toBe(
+      403,
+    );
+  });
+
+  it("keeps them when a save says nothing about them, and takes them off when it sends none", () => {
+    const { state, ids } = organization();
+    let s = act(state, update({ uses: ["operations"] }));
+    // A change that is only about who the app is shared with, or from a page loaded earlier.
+    s = act(s, update({ people: [{ memberId: ids.ana, powers: [] }] }));
+    expect(s.apps[0]!.uses).toEqual(["operations"]);
+    s = act(s, update({ uses: [] }));
+    // An app with none is stored as it always was, and is told with none.
+    expect(s.apps[0]).not.toHaveProperty("uses");
+    expect(told(s, "owner")).not.toHaveProperty("uses");
+  });
+
+  it("refuses a use case that is not on the list, and more than three", () => {
+    const { state } = organization();
+    expect(status(() => act(state, update({ uses: ["sales"] })))).toBe(400);
+    expect(
+      status(() =>
+        act(state, update({ uses: ["recruiting", "client-work", "operations", "alumni"] })),
+      ),
+    ).toBe(400);
+    expect(
+      act(state, update({ uses: ["recruiting", "client-work", "operations"] })).apps[0]!.uses,
+    ).toHaveLength(3);
+  });
+
+  it("does not tell a use case that was since taken off the list", () => {
+    const { state } = organization();
+    const s = act(state, update({ uses: ["alumni"] }));
+    // As if the list had changed after it was saved.
+    s.apps[0]!.uses = ["alumni", "retired" as never];
+    expect(told(s, "owner")!.uses).toEqual(["alumni"]);
   });
 });
 

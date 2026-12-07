@@ -2,6 +2,7 @@
 // edits build the settings to save, who they can see and pick, and what the page shows.
 import type { AppRole, AppSettings, AppView, Command, View } from "../membership/contracts";
 import type { NeedsProfile } from "../membership/membership-client";
+import { knownUseCases, MOST_USE_CASES, type UseCaseId } from "../membership/use-cases";
 import type { LauncherApp } from "./apps";
 
 /** The settings as the form edits them: every list present. */
@@ -67,6 +68,17 @@ export function setPower(draft: Draft, memberId: string, power: string, on: bool
           },
     ),
   };
+}
+
+/**
+ * Tags the app with a use case, or takes the tag off. An app can have only so many
+ * (MOST_USE_CASES): past that, adding another changes nothing.
+ */
+export function setUse(draft: Draft, id: UseCaseId, on: boolean): Draft {
+  const chosen = draft.uses ?? [];
+  if (!on) return { ...draft, uses: chosen.filter((item) => item !== id) };
+  if (chosen.includes(id) || chosen.length >= MOST_USE_CASES) return draft;
+  return { ...draft, uses: knownUseCases([...chosen, id]) };
 }
 
 /** The whole settings as one save; the server tidies and checks them. */

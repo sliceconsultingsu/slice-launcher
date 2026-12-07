@@ -3181,6 +3181,76 @@ button.member-row:hover,
 .app-toolbar .secondary-button {
   gap: 8px;
 }
+/* Under the search box: the use cases the apps can be narrowed to, then how they are grouped and
+   sorted. The toolbar above keeps its own space, so this row sits closer to it. */
+.app-arrange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin: -8px 0 24px;
+}
+.use-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.app-arrange-label {
+  color: var(--label);
+  font-size: 13px;
+}
+.use-chip {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+.use-chip:hover {
+  background: var(--selected);
+}
+.use-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.app-arrange-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-left: auto;
+}
+.app-arrange-picks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-arrange-picks select {
+  width: auto;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: white;
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .use-chip,
+  .app-arrange-picks select {
+    min-height: 44px;
+  }
+}
+/* In an app's settings: the use cases it can be tagged with, a few to a row. */
+.use-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px 16px;
+}
 /* For a Slice admin: brings the private apps nobody put them on into All apps. */
 .unlisted-switch {
   display: inline-flex;

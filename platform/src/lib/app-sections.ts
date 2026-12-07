@@ -1,6 +1,7 @@
 // Which of the launcher's lists each of a person's apps is on, and how search narrows them. Kept
 // apart from React so it can be tested directly. What anyone may open is decided by the server.
 import type { AppOwner, AppView } from "../membership/contracts";
+import type { UseCaseId } from "../membership/use-cases";
 import type { LauncherApp } from "./apps";
 
 /**
@@ -29,6 +30,10 @@ export type VisibleApp = {
   unlisted?: boolean;
   /** The app's owners, as far as this person was told them. Shown on its card. */
   owners?: readonly AppOwner[];
+  /** What the app is for, as its owners tagged it. Shown on its card; missing when untagged. */
+  uses?: readonly UseCaseId[];
+  /** When what people get last changed. Only an app or skill a member made says. */
+  updatedAt?: string;
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */
   href?: string | null;
   /** Shown when the app cannot be opened, e.g. "Offline". */
@@ -72,6 +77,14 @@ export function memberSections(view: AppView): SectionId[] {
  */
 export const isUnlisted = (view: AppView) => view.visibility === "private" && view.role === null;
 
+/** What narrows the launcher besides a search and a tab. */
+export type Narrowing = {
+  /** Whether the private apps a Slice admin is not on are shown. */
+  unlisted?: boolean;
+  /** The use cases picked: an app is kept when it has any of them. None picked keeps every app. */
+  uses?: readonly UseCaseId[];
+};
+
 const byName = (a: VisibleApp, b: VisibleApp) =>
   a.app.name.localeCompare(b.app.name, "en", { sensitivity: "base" });
 
@@ -79,17 +92,27 @@ const byName = (a: VisibleApp, b: VisibleApp) =>
  * Every tab with its apps, and its skills apart from them, each in alphabetical order, including
  * a tab with none. A search keeps the
  * apps whose name or description contains every word typed, in any order and any case. The
- * private apps a Slice admin is not on are left out unless `withUnlisted` is set, and are then
- * under All apps only.
+ * private apps a Slice admin is not on are left out unless `unlisted` is set, and are then
+ * under All apps only. With `uses`, only the apps tagged with at least one of those use cases
+ * are kept.
  */
-export function browse(tiles: readonly VisibleApp[], query = "", withUnlisted = false) {
+export function browse(
+  tiles: readonly VisibleApp[],
+  query = "",
+  { unlisted = false, uses = [] }: Narrowing = {},
+) {
   const words = query.toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
   const matches = ({ app }: VisibleApp) => {
     const text = `${app.name} ${app.description}`.toLocaleLowerCase("en");
     return words.every((word) => text.includes(word));
   };
   const found = tiles
-    .filter((tile) => (withUnlisted || !tile.unlisted) && matches(tile))
+    .filter(
+      (tile) =>
+        (unlisted || !tile.unlisted) &&
+        (uses.length === 0 || uses.some((id) => tile.uses?.includes(id))) &&
+        matches(tile),
+    )
     .sort(byName);
   return TABS.map(({ id, title }) => {
     const here = id === "all" ? found : found.filter((tile) => tile.sections.includes(id));
