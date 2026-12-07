@@ -449,7 +449,8 @@ export function applyCommand(
     command.type === "memberapp.delete" ||
     command.type === "memberapp.tools" ||
     command.type === "memberapp.history" ||
-    command.type === "memberapp.model"
+    command.type === "memberapp.model" ||
+    command.type === "memberapp.open"
   ) {
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
@@ -535,6 +536,13 @@ export function applyCommand(
       if (!actor.owner) fail(403, "Only a Slice admin can let an app ask an outside model.");
       if (made.kind === "skill") fail(400, "A skill runs nothing, so it asks nothing.");
       made.modelAccess = command.allow ? { by: actor.id, at: meta.now } : null;
+    } else if (command.type === "memberapp.open") {
+      // An open page is on Slice's address, in front of anyone, and is written by the people who
+      // run the app with nobody reading it first. A Slice admin says which apps may have them.
+      if (!actor.owner)
+        fail(403, "Only a Slice admin can open an app's pages to people outside Slice.");
+      if (made.kind === "skill") fail(400, "A skill has no pages to open.");
+      made.openPages = command.allow ? { by: actor.id, at: meta.now } : null;
     } else {
       if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;

@@ -834,6 +834,36 @@ describe("a Slice admin's say on whether an app may ask the outside model", () =
   });
 });
 
+describe("a Slice admin's say on whether an app has pages open to people outside Slice", () => {
+  const allow = (yes: boolean, id = "notes") => ({ type: "memberapp.open", id, allow: yes });
+  const made = () => {
+    const { state, ids } = organization();
+    return { ids, state: act(act(state, create(), "ana"), publish(), "ana") };
+  };
+
+  it("is no until a Slice admin says, and nobody else can: not even the person who runs the app", () => {
+    const { state, ids } = made();
+    expect(app(state).openPages ?? null).toBeNull();
+    expect(status(() => act(state, allow(true), "ana"))).toBe(403);
+    expect(status(() => act(state, allow(true), "max"))).toBe(403);
+    const told = act(state, allow(true));
+    expect(app(told).openPages).toEqual({ by: ids.owner, at: "2026-11-19T12:00:00Z" });
+    // A publish does not undo it: it is about the app, not about one version.
+    expect(app(act(told, publish(), "ana")).openPages).not.toBeNull();
+    expect(app(act(told, allow(false))).openPages).toBeNull();
+  });
+
+  it("is never given to a skill or to an app that is not there", () => {
+    const { state } = made();
+    expect(status(() => act(state, allow(true, "nowhere")))).toBe(404);
+    expect(status(() => act(state, { type: "memberapp.open", id: "notes", allow: "yes" }))).toBe(
+      400,
+    );
+    const skilled = act(state, create("playbook", { kind: "skill" }), "ana");
+    expect(status(() => act(skilled, allow(true, "playbook")))).toBe(400);
+  });
+});
+
 describe("an app's tools, which reach people as soon as they are live", () => {
   const one = { digest: "1".repeat(32), count: 2 };
   const two = { digest: "2".repeat(32), count: 2 };
