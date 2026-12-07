@@ -17,6 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ appI
       await appInfo(identity, new Repository(env.MEMBERSHIP_DB), (await params).appId, {
         // For the app's owners and editors only; appInfo decides who is told.
         usage: (appId) => appUsage(env.MEMBERSHIP_DB, appId),
+        // Open pages are not switched on for all of Slice OS yet.
+        openPages: false,
       }),
     );
   } catch (error) {

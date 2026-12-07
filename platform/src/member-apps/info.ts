@@ -60,6 +60,14 @@ export interface AppInfo {
    */
   model?: { allowed: boolean };
   /**
+   * Whether people outside Slice can open this app's pages under /open/ without signing in
+   * (docs/member-apps.md, "Pages open to people outside Slice"), for everyone who sees the app's
+   * page: someone using an app should know whether it has a public side. `allowed` is a Slice
+   * admin's say for this app; `on` is the switch for all of Slice OS, without which no app is
+   * open whatever was said for it. Left out for a skill.
+   */
+  open?: { allowed: boolean; on: boolean };
+  /**
    * Who the app is shared with, for its owners and editors. An owner changes it in the app's
    * settings; an editor is shown it and cannot.
    */
@@ -90,6 +98,8 @@ export interface AppInfo {
 export interface AppInfoDeps {
   /** Everyone's use of one app lately. Left out, the app's page shows none. */
   usage?: (appId: string) => Promise<AppUsage>;
+  /** Whether open pages are switched on for all of Slice OS. Left out, they are off. */
+  openPages?: boolean;
 }
 
 /** How many versions an app's History lists. Every version is kept; older ones are not listed. */
@@ -142,7 +152,11 @@ export async function appInfo(
         },
       }
     : {};
-  if (!runs) return { guide, ...tools };
+  const open: Pick<AppInfo, "open"> =
+    app.kind === "skill"
+      ? {}
+      : { open: { allowed: Boolean(app.openPages), on: deps.openPages === true } };
+  if (!runs) return { guide, ...tools, ...open };
   const name = (memberId: string) =>
     state.members.find((item) => item.id === memberId)?.name || "A former member";
   const settings = settingsFor(state, appId);
@@ -166,6 +180,7 @@ export async function appInfo(
   return {
     guide,
     ...tools,
+    ...open,
     sharing: { visibility: settings.visibility, people },
     ...(used
       ? {

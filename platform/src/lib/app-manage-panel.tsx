@@ -228,6 +228,9 @@ export function behindRows(told: AppView, info: MemberAppInfo): { label: string;
     ...(info.model
       ? [{ label: "Outside model", value: info.model.allowed ? "Allowed" : "Not allowed" }]
       : []),
+    ...(info.open
+      ? [{ label: "Open pages", value: info.open.allowed ? "Open to anyone" : "Members only" }]
+      : []),
   ];
 }
 
