@@ -382,11 +382,14 @@ You are helping a member of Slice Consulting make an app. They may never have bu
 
 ## The app shape: how a new app is written
 
-Write a new app as source in the app shape. Slice OS builds it, so you need no build tool and you never send an index.html. "shapeStarter" in this result is two screens in the shape that already build: start a new app from it.
+Write a new app as source in the app shape. Slice OS builds it, so you need no build tool and you never send an index.html. "shapeStarter" in this result is two screens in the shape that already build, listed as the two sections of the app's bar: start a new app from it.
+
+Every app on Slice has the same format, so a member who knows one app knows them all. Slice OS supplies the frame: the app's bar, with its sections down the side on a desktop and along the bottom on a phone, in Slice OS's own look. You list the sections; you do not write a bar, a header, a menu of your own or a way back to Slice OS. Slice OS also supplies the app's settings (who can open it, Public or Private, the people named on it) and its About page, and links to them from the frame. Do not build a settings or sharing screen.
 
 Send these files with slice_app_publish (or to an upload address), and leave out "name", "description" and "guide":
 
-- app.json: { "shape": 1, "name": "...", "description": "..." } and, if the app has them, "powers". Nothing else.
+- app.json: { "shape": 1, "name": "...", "description": "...", "sections": [...] } and, if the app has them, "powers". Nothing else.
+- "sections" is the app's bar: up to 5 of { "screen": "tasks", "label": "Tasks", "icon": "list" }, in the order they are shown. "screen" is a screen's name, "label" is one or two words, and "icon" is one of: home, people, person, list, chart, calendar, search, settings, star, folder, chat, check, clock, document, grid, map, book, briefcase. List the places a person moves between. A screen reached from another screen, such as one item's own page, is a screen that is not listed. An app with one screen lists that one.
 - guide.md: what the app is for and how to use it, for the people it is shared with.
 - screens/home.tsx: the first screen, at "/". Every other file directly in screens/ is a screen at its own address: screens/tasks.tsx is at "/tasks". A screen's name is lower-case letters, digits and hyphens, it ends in .tsx, and its default export is a React component.
 - Any other .ts or .tsx file, in another folder such as parts/: pieces the screens share.
@@ -404,13 +407,17 @@ The rules:
 
 What "@slice/kit" gives every app, in Slice's look. Use these before writing markup or styles of your own:
 
-- Page ({ title }): a screen. Section ({ title }): one part of a screen, on a card.
+- Page ({ title, actions, fill }): a screen. "actions" are the buttons beside its title. "fill" lets a screen that is a tool (a board, a table, an editor) use the whole width. Section ({ title }): one part of a screen, on a white card. Put content on cards; the page itself is grey.
 - Button ({ kind: "primary" or "secondary", onClick }): one primary button a screen.
-- Field ({ label, value, onChange, note }): a labelled place to type. onChange is given the text.
+- Field ({ label, value, onChange, note }): a labelled place to type. TextArea is the same for more than a line, and Select ({ label, value, onChange, options }) is a menu. onChange is given the text.
+- Dialog ({ open, title, onClose }): a pop-up for adding or changing one thing. Change one thing in a pop-up instead of on a form that fills the screen.
+- Tabs ({ label, tabs: [{ id, label }], value, onChange }): a choice between a few views of one screen.
+- Person ({ name, picture, size }): a person as a round circle, their picture or their initials on a tint. Always draw a person this way, with their name written beside it.
+- Empty ({ title }): what to show where there is nothing yet, with what to do next inside it.
 - Notice ({ kind: "note" or "error" }) and Badge ({ kind: "neutral", "active" or "pending" }).
 - Rows and Row ({ label }): facts in rows.
 - Link ({ to }): a link to another screen, such as to="/tasks". go("/tasks") does the same from code, and useScreen() is the address being shown.
-- useMe(): { id, name, manager, powers }, or null until Slice OS has answered. Never an email address.
+- useMe(): { id, name, manager, powers }, or null until Slice OS has answered. "manager" is true for the app's owners and editors. Never an email address.
 - useStored(name, start): like useState, kept in this browser only.
 
 ## An app from before the shape
@@ -418,6 +425,7 @@ What "@slice/kit" gives every app, in Slice's look. Use these before writing mar
 An app with no app.json is plain files, as described here. Use this only to change an app that already exists and is not in the shape${server ? ", or for an app that must save or share data between people" : ""}.
 
 - Screens: HTML, CSS, JavaScript, images and fonts, with index.html as the first screen. No build step.
+- Wear Slice's look: put <link rel="stylesheet" href="/__slice/kit/1/kit.css" /> first in each page's head. It sets the page (light grey), the typeface and the colours as variables (--ink, --muted, --surface, --canvas, --line, --accent, --card-shadow), and gives the classes the kit's parts are made of: kit-page, kit-section (a white card), kit-button with kit-button-primary or kit-button-secondary, kit-field, kit-notice, kit-badge, kit-rows, kit-link, kit-person with kit-tint-0 to kit-tint-5, kit-tabs, kit-empty, kit-dialog, and kit-frame, kit-bar, kit-bar-list and kit-bar-link for a bar down the side. Use them before writing styles of your own, so the app changes with Slice OS when its look does. Do not build a settings or sharing screen: Slice OS supplies both.
 - ${data}
 - Pages can load, call and post only to the app's own address. Nothing from other sites works: no CDN scripts, web fonts, outside images or outside APIs. Put everything in the app's files.
 - Only signed-in Slice members the app is shared with can open it. A page can fetch "/__slice/me" for { id, name, manager, preview, powers }; "manager" is true for the app's owners and editors. An app is never told an email address.

@@ -1,8 +1,11 @@
 // How every app in the shape starts: Slice OS's entry (src/app-shape/page.ts) hands the app's
-// screens to start(), which shows the one for the address and changes it when the person moves.
+// screens, and what the app says about itself, to start(), which shows the screen for the
+// address inside the app's frame and changes it when the person moves.
 import type { ComponentType } from "react";
 import { createRoot } from "react-dom/client";
+import { Frame } from "./frame";
 import { Link, Page, useScreen } from "./index";
+import type { AppAbout } from "./names";
 
 export type Screens = Readonly<Record<string, { default?: ComponentType }>>;
 
@@ -12,8 +15,8 @@ export function screenFor(address: string, screens: Screens): ComponentType | nu
   return (Object.hasOwn(screens, name) && screens[name].default) || null;
 }
 
-/** The app: the screen for the address, or a plain page saying there is none. */
-export function App({ screens }: { screens: Screens }) {
+/** The screen for the address, or a plain page saying there is none. */
+function Shown({ screens }: { screens: Screens }) {
   const Screen = screenFor(useScreen(), screens);
   if (Screen) return <Screen />;
   return (
@@ -25,6 +28,19 @@ export function App({ screens }: { screens: Screens }) {
   );
 }
 
-export function start(screens: Screens) {
-  createRoot(document.getElementById("app")!).render(<App screens={screens} />);
+/**
+ * The app. With `about` it is drawn in its frame; an app published before the frame existed
+ * hands over its screens alone and is drawn as it always was.
+ */
+export function App({ screens, about }: { screens: Screens; about?: AppAbout }) {
+  if (!about) return <Shown screens={screens} />;
+  return (
+    <Frame about={about}>
+      <Shown screens={screens} />
+    </Frame>
+  );
+}
+
+export function start(screens: Screens, about?: AppAbout) {
+  createRoot(document.getElementById("app")!).render(<App screens={screens} about={about} />);
 }

@@ -1,9 +1,10 @@
 # The app shape, in pictures
 
-Captured by `pnpm test:e2e` (`platform/tests/e2e/app-shape.spec.ts`) on December 1, 2026. The app is the shape's starter, built by Slice OS from source; the person and the address are made up.
+Captured by `pnpm test:e2e` (`platform/tests/e2e/app-shape.spec.ts`) on December 7, 2026. The app is the shape's starter, built by Slice OS from source; the person and the addresses are made up.
 
-- [The first screen, desktop](starter-home-desktop.png): `screens/home.tsx`, drawn with the kit, greeting whoever is signed in.
-- [The second screen, phone](starter-about-mobile.png): `screens/about.tsx`, at its own address, `/about`.
+- [The first screen, desktop](starter-home-desktop.png): `screens/home.tsx` at the app's own address, in the frame Slice OS draws: the app's name, its two sections, and the links to its page on Slice OS.
+- [The second screen, phone](starter-about-mobile.png): `screens/about.tsx`, at its own address, `/about`, with the sections along the bottom.
+- [Under Slice OS's bar](starter-under-slice-os.png): the same app in a frame, as it is shown on Slice OS. The page around it is a stand-in for Slice OS's view of an app; the frame draws the sections and nothing else.
 
 To retake them, run `pnpm test:e2e` and copy the files named `app-shape-*.png` from `platform/test-results/`.
 

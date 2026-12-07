@@ -1,6 +1,7 @@
 // The two files Slice OS writes for every app in the shape, so no app writes them: the page the
 // browser opens, and the entry that hands the app's screens to the kit. An app cannot replace
 // either one.
+import type { AppAbout } from "./kit/names";
 import { KIT, LIBRARIES } from "./rules";
 
 const text = (value: string) =>
@@ -36,11 +37,20 @@ export function pageFor(app: { name: string; styled: boolean }): string {
 `;
 }
 
-/** The entry: every screen by name, given to the kit, which shows the one for the address. */
-export function entryFor(screens: readonly { name: string; path: string }[]): string {
+/**
+ * The entry: every screen by name, and what the app says about itself (its name, its icon and
+ * the sections of its bar), given to the kit, which draws the frame and shows the screen for
+ * the address.
+ */
+export function entryFor(
+  screens: readonly { name: string; path: string }[],
+  about: AppAbout,
+): string {
   const lines = screens.map(
     (screen, at) => `import * as screen${at} from ${JSON.stringify(`/${screen.path}`)};`,
   );
   const map = screens.map((screen, at) => `  ${JSON.stringify(screen.name)}: screen${at},`);
-  return `import { start } from "@slice/kit";\n${lines.join("\n")}\n\nstart({\n${map.join("\n")}\n});\n`;
+  // Written into a script, so nothing in a name can end it early.
+  const said = JSON.stringify(about).replace(/</g, "\\u003c");
+  return `import { start } from "@slice/kit";\n${lines.join("\n")}\n\nstart({\n${map.join("\n")}\n}, ${said});\n`;
 }

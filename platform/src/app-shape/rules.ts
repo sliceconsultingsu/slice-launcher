@@ -9,6 +9,14 @@ export const SHAPE = 1;
 export const KIT = "/__slice/kit/1";
 /** The files of the kit, by name, as scripts/build-kit.mjs writes them. */
 export const KIT_FILES = ["react.js", "kit.js", "kit.css"] as const;
+/**
+ * The typeface the kit's look is set in, answered beside it so an app loads nothing from
+ * anywhere else. They are Slice OS's own font files (public/fonts/dm-sans), not copies.
+ */
+export const KIT_FONTS = [
+  "dm-sans-latin-wght-normal.woff2",
+  "dm-sans-latin-ext-wght-normal.woff2",
+] as const;
 /** What an app's code may import besides its own files, and the kit file each one is. */
 export const LIBRARIES: Readonly<Record<string, string>> = {
   // One file holds all of React, so an app and the kit can only ever share one copy of it.

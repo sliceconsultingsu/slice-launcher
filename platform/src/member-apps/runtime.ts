@@ -144,13 +144,21 @@ export function memberAppRequest(
     origin: launcherOrigin(request, source),
     // React, the kit and Slice's look are static files of the launcher (public/slice-kit/1).
     kit: async (name) => {
+      // The typeface is Slice OS's own copy of it, so there is one to keep up to date.
+      const font = name.endsWith(".woff2");
       const answer = await source.ASSETS?.fetch(
-        new Request(`${launcherOrigin(request, source)}/slice-kit/1/${name}`),
+        new Request(
+          `${launcherOrigin(request, source)}/${font ? "fonts/dm-sans" : "slice-kit/1"}/${name}`,
+        ),
       );
       if (!answer?.ok) return null;
       return {
         body: await answer.arrayBuffer(),
-        type: name.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8",
+        type: font
+          ? "font/woff2"
+          : name.endsWith(".css")
+            ? "text/css; charset=utf-8"
+            : "text/javascript; charset=utf-8",
       };
     },
     history: (ask, reader) => answerHistory(source.MEMBERSHIP_DB, ask, reader),

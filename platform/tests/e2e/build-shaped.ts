@@ -5,7 +5,7 @@
 // under tsx, like server.ts, because the build's imports are ones Playwright's own loader cannot
 // follow.
 import { buildApp } from "../../src/app-shape/build";
-import { KIT, KIT_FILES } from "../../src/app-shape/rules";
+import { KIT, KIT_FILES, KIT_FONTS } from "../../src/app-shape/rules";
 import { starter } from "../../src/app-shape/starter";
 import { appPolicy } from "../../src/member-apps/front-door";
 import { limits } from "../../src/member-apps/publish";
@@ -18,7 +18,10 @@ process.stdout.write(
   JSON.stringify({
     kit: KIT,
     kitFiles: KIT_FILES,
+    kitFonts: KIT_FONTS,
     policy: appPolicy(),
+    // The rules on the one answer that may be framed: the app's page, under Slice OS's bar.
+    framedPolicy: appPolicy("https://slice-e2e-only.test"),
     screens: app.screens,
     files: app.built.map((file) => ({
       path: file.path,

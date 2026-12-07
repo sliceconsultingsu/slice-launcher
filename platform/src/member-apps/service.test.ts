@@ -1995,15 +1995,40 @@ describe("an app in the shape", () => {
     await apps.publish(who("ana"), "notes", shaped());
     const tasks =
       'import { Page } from "@slice/kit";\n\nexport default function Tasks() {\n  return <Page title="Tasks" />;\n}\n';
+    const change = {
+      base: 1,
+      add: [
+        { path: "screens/tasks.tsx", text: tasks },
+        { path: "media/dot.png", base64: "iVBORw0KGgo=" },
+      ],
+      remove: ["screens/about.tsx"],
+    };
+    // The bar still lists the screen that was taken out, and saying so beats a dead link.
+    expect(
+      await said(() =>
+        apps.edit(who("ana"), "notes", {
+          ...change,
+          changes: [{ path: "guide.md", text: "# Team notes\n\nNow with tasks." }],
+        }),
+      ),
+    ).toContain('there is no screen named "about"');
+    expect(await repository.version("notes", 2)).toBeNull();
+    const about = JSON.stringify({
+      shape: 1,
+      name: "Team notes",
+      description: "Notes the team shares.",
+      sections: [
+        { screen: "home", label: "Home" },
+        { screen: "tasks", label: "Tasks", icon: "list" },
+      ],
+    });
     expect(
       await apps.edit(who("ana"), "notes", {
-        base: 1,
-        changes: [{ path: "guide.md", text: "# Team notes\n\nNow with tasks." }],
-        add: [
-          { path: "screens/tasks.tsx", text: tasks },
-          { path: "media/dot.png", base64: "iVBORw0KGgo=" },
+        ...change,
+        changes: [
+          { path: "guide.md", text: "# Team notes\n\nNow with tasks." },
+          { path: "app.json", text: about },
         ],
-        remove: ["screens/about.tsx"],
       }),
     ).toMatchObject({ version: 2, preview: true, live: false });
     const second = (await repository.version("notes", 2))!;
@@ -2012,7 +2037,7 @@ describe("an app in the shape", () => {
       guide: "# Team notes\n\nNow with tasks.",
       edit: {
         base: 1,
-        paths: ["guide.md", "media/dot.png", "screens/tasks.tsx"],
+        paths: ["app.json", "guide.md", "media/dot.png", "screens/tasks.tsx"],
         removed: ["screens/about.tsx"],
       },
     });
@@ -2027,6 +2052,9 @@ describe("an app in the shape", () => {
     expect(await stored(files, second.store, "screens/tasks.tsx")).toContain("_jsx(Page");
     expect(await stored(files, second.store, "app.entry.js")).toContain('"tasks": screen1');
     expect(await stored(files, second.store, "app.entry.js")).not.toContain("about");
+    expect(await stored(files, second.store, "app.entry.js")).toContain(
+      '{"screen":"tasks","label":"Tasks","icon":"list"}',
+    );
     expect(await stored(files, second.store, "screens/about.tsx")).toBeNull();
     expect(await stored(files, second.store, "__source/screens/tasks.tsx")).toBe(tasks);
     // A picture is carried over to the next save untouched.

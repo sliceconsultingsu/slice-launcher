@@ -219,6 +219,8 @@ describe("serving a member app to someone who may open it", () => {
       name: "Max",
       manager: false,
       preview: false,
+      app: { id: "notes", name: "Notes" },
+      slice: "https://slice.example",
       powers: ["edit"],
     });
     const ana = await door(
@@ -230,6 +232,8 @@ describe("serving a member app to someone who may open it", () => {
       name: "Ana",
       manager: true,
       preview: false,
+      app: { id: "notes", name: "Notes" },
+      slice: "https://slice.example",
       powers: ["edit"],
     });
   });
@@ -1529,6 +1533,7 @@ describe("an app in the shape, at its own address", () => {
     "react.js": "export const React = 1;",
     "kit.js": "export const kit = 1;",
     "kit.css": "body { margin: 0; }",
+    "dm-sans-latin-wght-normal.woff2": "font",
   };
   /** Ana's "notes" published again in the shape, with the kit there to be served. */
   async function shaped() {
@@ -1652,7 +1657,27 @@ describe("an app in the shape, at its own address", () => {
         (await door(request("notes", path, { cookie, headers: loaded }), "notes")).status,
         path,
       ).toBe(404);
-    expect(asked).toEqual(["react.js", "kit.css"]);
+    // The typeface the look is set in is answered beside it, by name and no other.
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/kit/1/dm-sans-latin-wght-normal.woff2", {
+            cookie,
+            headers: loaded,
+          }),
+          "notes",
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await door(
+          request("notes", "/__slice/kit/1/other.woff2", { cookie, headers: loaded }),
+          "notes",
+        )
+      ).status,
+    ).toBe(404);
+    expect(asked).toEqual(["react.js", "kit.css", "dm-sans-latin-wght-normal.woff2"]);
     // Not signed in, not on the app, or trying to change it: nothing.
     expect(
       (await door(request("notes", "/__slice/kit/1/react.js", { headers: loaded }), "notes"))

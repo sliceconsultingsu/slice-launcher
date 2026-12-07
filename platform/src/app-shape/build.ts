@@ -6,6 +6,7 @@ import { z } from "zod";
 import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../member-apps/publish";
 import type { StoredFile } from "../member-apps/files";
 import { checkImports, compileSource } from "./compile";
+import { ICONS, MOST_SECTIONS, type BarSection } from "./kit/names";
 import { ENTRY, entryFor, pageFor } from "./page";
 import { JAVASCRIPT, SHAPE, ShapeError, ending, isCode, screenName } from "./rules";
 
@@ -33,6 +34,18 @@ const about = z.strictObject({
     .array(z.strictObject({ id: z.string().max(80), label: z.string().max(200) }))
     .max(20)
     .default([]),
+  // The app's bar: the screens a person moves between, in order. Slice OS draws it.
+  sections: z
+    .array(
+      z.strictObject({
+        screen: z.string().max(40),
+        label: z.string().trim().min(1).max(24),
+        icon: z.enum(ICONS).optional(),
+      }),
+    )
+    .min(1)
+    .max(MOST_SECTIONS)
+    .optional(),
 });
 
 export interface Built {
@@ -46,6 +59,8 @@ export interface Built {
   source: StoredFile[];
   /** The app's screens by name, the first screen first. */
   screens: string[];
+  /** The sections of the app's bar, as its app.json lists them or the first screen alone. */
+  sections: BarSection[];
 }
 
 /** Whether these files are an app in the shape: they say so with an app.json. */
@@ -119,7 +134,7 @@ export function buildApp(
     const issue = parsed.error.issues[0];
     const where = issue?.path.join(".");
     refuse(
-      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description" and, if the app has them, "powers".`,
+      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers".`,
     );
   }
   const guide = read("guide.md")?.trim();
@@ -146,6 +161,20 @@ export function buildApp(
     names.add(screen.name);
   }
   if (!names.has("home")) refuse("An app needs a first screen: screens/home.tsx.");
+  // An app that lists no sections has one, its first screen, so it is still drawn in the frame.
+  const sections: BarSection[] = parsed.data.sections ?? [
+    { screen: "home", label: "Home", icon: "home" },
+  ];
+  const listed = new Set<string>();
+  for (const section of sections) {
+    if (!names.has(section.screen))
+      refuse(
+        `app.json, "sections": there is no screen named "${section.screen.slice(0, 40)}". A section opens one of the app's screens (${[...names].join(", ")}). Take it out of "sections", or add screens/${section.screen.slice(0, 40)}.tsx.`,
+      );
+    if (listed.has(section.screen))
+      refuse(`app.json, "sections": "${section.screen}" is listed twice.`);
+    listed.add(section.screen);
+  }
 
   const built: StoredFile[] = [];
   for (const file of source) {
@@ -164,7 +193,18 @@ export function buildApp(
     type: "text/html; charset=utf-8",
     body: encode(pageFor({ name: parsed.data.name, styled: paths.has("app.css") })),
   });
-  built.push({ path: ENTRY, type: JAVASCRIPT, body: encode(entryFor(screens)) });
+  const icon = ["icon.svg", "icon.png"].find((path) => paths.has(path));
+  built.push({
+    path: ENTRY,
+    type: JAVASCRIPT,
+    body: encode(
+      entryFor(screens, {
+        name: parsed.data.name,
+        ...(icon ? { icon: `/${icon}` } : {}),
+        sections,
+      }),
+    ),
+  });
   return {
     name: parsed.data.name,
     description: parsed.data.description,
@@ -173,6 +213,7 @@ export function buildApp(
     built,
     source,
     screens: screens.map((screen) => screen.name),
+    sections,
   };
 }
 

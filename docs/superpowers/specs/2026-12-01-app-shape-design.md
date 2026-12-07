@@ -110,6 +110,6 @@ Each stage is useful on its own and is checked on the live site before the next 
 - A shaped app loads or imports anything that is not its own file, React or the kit.
 - A failed build leaves a version behind, or changes what is live.
 - An app from before the shape stops working, or looks different, before someone moves it.
-- A change to the kit changes a live app that nobody republished, in a way its owner can see.
+- A change to the kit changes a live app that nobody republished, in a way its owner can see. _(Reversed for the look on December 7, 2026: the maintainer asked for apps to inherit Slice OS's look, so `kit.css` follows Slice OS's stylesheet and a live app changes with it. It still holds for how the kit's parts behave.)_
 - What the code panel shows is not what was built.
 - A person still needs a tool on their own computer to make an app.

@@ -255,6 +255,8 @@ Target WCAG 2.1 AA. The browser tests run axe with the `wcag2a`, `wcag2aa` and `
 
 ## App modules
 
+**Member apps wear this look through the kit.** `platform/src/app-shape/kit/kit.css` carries the same colour, type, shadow and control values as `platform/app/globals.css`, under the same variable names. A change to a value here changes both files in the same pull request, with `pnpm kit:build`; every app then wears it without being published again. The kit also draws [the frame](member-apps.md#the-app-shape) every app is shown in, so an app's bar matches Slice OS's.
+
 - Render inside the platform shell; do not add another header, logo, footer, theme or global stylesheet.
 - Use the shared classes and `@slice/ui` components. App-specific styles stay in the app folder and use the tokens above.
 - Do not add UI frameworks, component libraries, icon packs or web fonts without maintainer agreement.
