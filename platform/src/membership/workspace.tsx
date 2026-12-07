@@ -118,27 +118,48 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
       current = false;
     };
   }, [revision]);
-  const save = async (command: Command | { type: "join" }) => {
+  /**
+   * Sends changes one after another, each on top of the one before. Answers with the revision
+   * the membership is at once every one is saved, or null when one was refused.
+   */
+  const saveAll = async (commands: (Command | { type: "join" })[], said?: string) => {
     setBusy(true);
     setError("");
     setNotice("");
+    let revision = view?.revision;
+    let saved = 0;
     try {
-      const response = await fetch("/api/membership", {
-        method: "POST",
-        cache: "no-store",
-        redirect: "error",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ revision: view?.revision, command }),
-      });
-      const result = (await readResponse(response)) as View;
-      setView(result);
-      setEnroll(false);
-      setNotice(command.type === "join" ? "Profile created." : "Changes saved.");
+      for (const command of commands) {
+        const response = await fetch("/api/membership", {
+          method: "POST",
+          cache: "no-store",
+          redirect: "error",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ revision, command }),
+        });
+        const result = (await readResponse(response)) as View;
+        revision = result.revision;
+        saved += 1;
+        setView(result);
+        setEnroll(false);
+      }
+      setNotice(said ?? (commands[0]?.type === "join" ? "Profile created." : "Changes saved."));
+      return revision ?? null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save changes.");
+      const message = e instanceof Error ? e.message : "Unable to save changes.";
+      // A move is two changes. When the second is refused the first has still been made.
+      setError(
+        saved > 0
+          ? `${message} Only part of the change was saved; the page shows what is recorded.`
+          : message,
+      );
+      return null;
     } finally {
       setBusy(false);
     }
+  };
+  const save = async (command: Command | { type: "join" }) => {
+    await saveAll([command]);
   };
   /** Loads a page of activity: the newest entries, or the ones after `before`. */
   const loadHistory = async (includeProfileEdits: boolean, before?: string) => {
@@ -371,7 +392,7 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
               <ProfileEditor key={view.revision} view={view} save={save} busy={busy} />
             </div>
           )}
-          {active === "roster" && <Roster view={view} save={save} busy={busy} />}
+          {active === "roster" && <Roster view={view} saveAll={saveAll} busy={busy} />}
           {active === "members" && (
             <>
               <div className="section-toolbar">
