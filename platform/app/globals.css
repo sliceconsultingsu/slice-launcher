@@ -678,6 +678,7 @@ button:disabled {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -757,9 +758,71 @@ summary:focus-visible {
    run and what they did lately, side by side where there is room. */
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin: 0 0 24px;
+}
+/* The top of the overview: who the person is on Slice, on the soft wash that marks a page's
+   opening card, with the two ways on from here at its far side. */
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 22px;
+  margin: 0 0 12px;
+  padding: 26px;
+  background: var(--wash);
+}
+.overview-head .profile-avatar {
+  margin: 0;
+  box-shadow: 0 0 0 3px var(--surface);
+}
+.overview-who {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.overview-who h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.overview-who p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.overview-who .field-note {
+  margin-top: 10px;
+  color: var(--ink-soft);
+}
+.overview-meta,
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.overview-meta {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.overview-meta strong,
+.profile-badges strong {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px rgba(22, 23, 26, 0.08);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.overview-meta.overview-meta {
+  margin-top: 10px;
+}
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .stat-tile {
   display: flex;
@@ -1103,10 +1166,10 @@ summary:focus-visible {
   align-items: flex-start;
 }
 .profile-avatar {
-  width: 64px;
-  height: 64px;
-  font-size: 25px;
-  margin-bottom: 22px;
+  width: 72px;
+  height: 72px;
+  font-size: 26px;
+  margin-bottom: 20px;
 }
 .profile-summary p {
   margin: 0 0 18px;
@@ -3087,6 +3150,201 @@ button.member-row:hover,
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* What a person said about themselves, a card for each part (src/people/about-cards.tsx). On
+   their own profile each card has a round button at its corner that opens it for changing. */
+.fact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+.fact-head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.round-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.round-button:hover {
+  background: var(--pressed);
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .round-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+.fact-words {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.fact-blank {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fact-card .about-list {
+  margin-bottom: 0;
+}
+.fact-card .about-list > div:last-child,
+.job:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.fact-card .about-list + .field-note {
+  margin-top: 14px;
+}
+.job-list,
+.chip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.job {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.job:first-child {
+  padding-top: 2px;
+}
+.job-text {
+  min-width: 0;
+}
+.job h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.job p {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+.job .fact-words {
+  margin-top: 8px;
+  color: var(--ink-soft);
+}
+.job .job-check {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #fff3dd;
+  color: #7a5200;
+  font-size: 12.5px;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip-list li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--chip);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+/* The identity card on a person's own profile: how much of the profile is filled in. */
+.profile-summary .fact-head {
+  margin-bottom: 0;
+}
+.profile-summary .profile-badges {
+  margin-bottom: 14px;
+}
+.profile-meter {
+  width: 100%;
+  margin-top: 4px;
+}
+.profile-meter progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  overflow: hidden;
+  appearance: none;
+}
+.profile-meter progress::-webkit-progress-bar {
+  background: var(--chip);
+}
+.profile-meter progress::-webkit-progress-value {
+  background: var(--ink);
+  border-radius: 999px;
+}
+.profile-meter progress::-moz-progress-bar {
+  background: var(--ink);
+  border-radius: 999px;
+}
+.profile-summary .profile-meter .field-note {
+  margin: 8px 0 0;
+}
+.profile-summary .field-note a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A pop-up that changes one part of a profile: its fields one under another. */
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.profile-form .field-note {
+  margin-top: -10px;
+}
+.form-stack textarea {
+  width: 100%;
+  background: white;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.form-stack .month-field {
+  display: block;
+}
+.form-stack .month-field legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.month-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 /* A person in the member directory, where the whole row opens their profile. */
 a.member-row:hover {

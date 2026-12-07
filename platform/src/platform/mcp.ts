@@ -11,6 +11,7 @@ import { errorResponse } from "../membership/api";
 import { MAX_PUBLISH_REQUEST_BYTES, registerMemberAppTools } from "../member-apps/tools";
 import { registerSkillTools } from "../skills/tools";
 import { registerHistoryTool } from "../history/tool";
+import { registerProfileTools } from "../membership/profile-tool";
 import { authorizeApp, authorizeMember } from "./access";
 import type { AppDescriptor, AppTool } from "./contracts";
 import type { PlatformDependencies } from "./dispatch";
@@ -127,6 +128,8 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
       // Slice's own history, for an AI answering a question or following a skill that needs it.
       if (dependencies.history)
         registerHistoryTool(server, dependencies.history, identity, dependencies.loadState);
+      // A member's own profile: their AI can read it and add experience to it.
+      if (dependencies.profiles) registerProfileTools(server, dependencies.profiles, identity);
       for (const { app, tool, name } of registeredTools(dependencies)) {
         if (!canUse(state, identity, app, tool)) continue;
         server.registerTool(

@@ -477,3 +477,124 @@ it("applies schema transforms once before the typed app handler", async () => {
   );
   expect((await rpc(response)).result?.structuredContent).toEqual({ count: 6 });
 });
+
+it("lets a member's AI read the member's own profile and add experience to it, and nobody else's", async () => {
+  await grant("notes", null);
+  const deps = dependencies();
+  deps.profiles = repo;
+  const call = (name: string, args: unknown = {}) =>
+    createMcpAdapter(deps)(
+      request({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name, arguments: args } }),
+    ).then(rpc);
+  const listed = await rpc(await createMcpAdapter(deps)(request()));
+  expect(listed.result?.tools?.map((tool) => tool.name)).toEqual([
+    "slice_apps",
+    "slice_profile",
+    "slice_profile_add_experience",
+  ]);
+  // Without anywhere to keep a profile, neither tool is offered.
+  const without = await rpc(await createMcpAdapter(dependencies())(request()));
+  expect(without.result?.tools?.map((tool) => tool.name)).toEqual(["slice_apps"]);
+
+  const empty = (await call("slice_profile")).result?.structuredContent;
+  expect(empty).toMatchObject({
+    email: "person@example.test",
+    experience: [],
+    notFilledIn: ["About", "Experience", "Studies", "Good at", "LinkedIn"],
+    experienceLimit: 30,
+  });
+  const job = {
+    title: "Summer analyst",
+    employer: "Northwind Bank",
+    kind: "Internship",
+    startMonth: "2025-06",
+    endMonth: "2025-08",
+    city: "New York",
+  };
+  // A member who has not said their name yet is asked to, before anything is saved for them.
+  expect((await call("slice_profile_add_experience", job)).result?.isError).toBe(true);
+  await updateMember({ name: "Pat Example" });
+  const added = (await call("slice_profile_add_experience", job)).result;
+  expect(added?.isError).toBeFalsy();
+  // Kept on the member's own record, marked for them to check, with an entry in the history.
+  const kept = (await repo.load()).members.find((m) => m.id === "person")!;
+  expect(kept.details?.experience).toEqual([{ ...job, summary: "", fromAi: true }]);
+  expect((await repo.history()).map((entry) => `${entry.actorId} ${entry.action}`)).toContain(
+    "person profile.update",
+  );
+  // A second one, still current, is listed first.
+  await call("slice_profile_add_experience", {
+    title: "Research assistant",
+    employer: "Example Lab",
+    kind: "Research",
+    startMonth: "2026-01",
+  });
+  const now = (await call("slice_profile")).result?.structuredContent as {
+    experience: { title: string }[];
+    notFilledIn: string[];
+  };
+  expect(now.experience.map((entry) => entry.title)).toEqual([
+    "Research assistant",
+    "Summer analyst",
+  ]);
+  expect(now.notFilledIn).not.toContain("Experience");
+
+  // The same job again, in any case, is refused and nothing changes.
+  const revision = (await repo.load()).revision;
+  for (const bad of [
+    { ...job, title: "summer ANALYST " },
+    { ...job, title: "Other", endMonth: "2025-05" },
+    { ...job, title: "Other", kind: "Side hustle" },
+    { ...job, title: "Other", memberId: "second" },
+    { title: "No dates", employer: "Somewhere", kind: "Other" },
+  ])
+    expect((await call("slice_profile_add_experience", bad)).result?.isError ?? true).toBe(true);
+  expect((await repo.load()).revision).toBe(revision);
+
+  // A full profile takes no more, and says where to make room.
+  const full = Array.from({ length: 30 }, (_, at) => ({
+    ...job,
+    title: `Job ${at}`,
+    summary: "",
+  }));
+  await updateMember({ details: { ...kept.details, experience: full } });
+  expect(
+    (await call("slice_profile_add_experience", { ...job, title: "One more" })).result?.isError,
+  ).toBe(true);
+  // Someone who is not an active member is offered nothing.
+  await updateMember({ status: "suspended" });
+  expect((await call("slice_profile")).result?.isError ?? true).toBe(true);
+});
+
+it("stops a member's AI from changing the profile more often in a day than the page may", async () => {
+  await grant("notes", null);
+  await updateMember({ name: "Pat Example" });
+  const deps = dependencies();
+  const store = {
+    load: () => repo.load(),
+    commit: vi.fn(),
+    // As if the day's allowance were already used.
+    actionsSince: async () => 40,
+  };
+  deps.profiles = store;
+  const refused = await rpc(
+    await createMcpAdapter(deps)(
+      request({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "tools/call",
+        params: {
+          name: "slice_profile_add_experience",
+          arguments: {
+            title: "Analyst",
+            employer: "Northwind Bank",
+            kind: "Internship",
+            startMonth: "2025-06",
+          },
+        },
+      }),
+    ),
+  );
+  expect(refused.result?.isError).toBe(true);
+  expect(store.commit).not.toHaveBeenCalled();
+});

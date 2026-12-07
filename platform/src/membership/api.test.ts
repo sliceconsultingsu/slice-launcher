@@ -337,6 +337,82 @@ async function ownerAndPending() {
   return { repo, owner, person, call, rename };
 }
 
+it("answers what one person said about themselves only to someone told about them", async () => {
+  const { owner, person, call } = await ownerAndPending();
+  const about = async (identity: typeof owner, id: string) => {
+    const answer = await call(identity, undefined, `?person=${encodeURIComponent(id)}`);
+    return { status: answer.status, body: (await answer.json()) as Record<string, unknown> };
+  };
+  const admin = (await (await call(owner)).json()) as View;
+  const pending = (await (await call(person)).json()) as View;
+  const details = {
+    phone: "+1 (315) 555-0100",
+    university: "Syracuse University",
+    school: "",
+    major: "Finance",
+    year: "Junior",
+    joinedSemester: "",
+    graduationSemester: "",
+    skills: ["Excel"],
+    about: "I like messy data.",
+  };
+  for (const [identity, view] of [
+    [owner, admin],
+    [person, (await (await call(person)).json()) as View],
+  ] as const)
+    expect(
+      (
+        await call(identity, {
+          revision: ((await (await call(identity)).json()) as View).revision,
+          command: { type: "profile.update", name: view.me.name || "Pat", title: "", details },
+        })
+      ).status,
+    ).toBe(200);
+  // Someone waiting for approval is told about nobody but themselves.
+  expect(await about(person, admin.me.id)).toEqual({
+    status: 404,
+    body: { error: "This profile is not available." },
+  });
+  expect(await about(person, pending.me.id)).toMatchObject({
+    status: 200,
+    body: { id: pending.me.id, whole: true, details: { phone: details.phone } },
+  });
+  // A Slice admin is sent all of it, the phone number too.
+  expect(await about(owner, pending.me.id)).toMatchObject({
+    status: 200,
+    body: { whole: true, details: { phone: details.phone, about: details.about } },
+  });
+  // Once approved, the person is shown the admin's profile without the phone number.
+  const latest = (await (await call(owner)).json()) as View;
+  await call(owner, {
+    revision: latest.revision,
+    command: {
+      type: "member.update",
+      id: pending.me.id,
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    },
+  });
+  const shared = await about(person, admin.me.id);
+  expect(shared).toMatchObject({
+    status: 200,
+    body: { id: admin.me.id, whole: false, details: { about: details.about, major: "Finance" } },
+  });
+  expect(JSON.stringify(shared.body)).not.toContain("555-0100");
+  // Nobody is answered about someone who does not exist, in the same words as someone hidden.
+  expect(await about(person, "nobody")).toEqual({
+    status: 404,
+    body: { error: "This profile is not available." },
+  });
+  // What they said is not in the list everyone is sent.
+  expect(JSON.stringify(((await (await call(person)).json()) as View).members)).not.toContain(
+    "messy data",
+  );
+});
+
 it("saving an unchanged profile adds no history entry and no revision", async () => {
   const { repo, person, call, rename } = await ownerAndPending();
   expect((await rename(person, "Pat")).status).toBe(200);

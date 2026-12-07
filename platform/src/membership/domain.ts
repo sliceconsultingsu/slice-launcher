@@ -21,6 +21,7 @@ import {
   PROJECT_ROLES,
 } from "./contracts";
 import { photoPath, storedPhoto } from "./photo";
+import { detailsAfter, listedDetails, sharedDetails } from "./profile-facts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
 import type {
   AppOwner,
@@ -35,6 +36,7 @@ import type {
   Meta,
   Mutation,
   OrganizationView,
+  PersonAbout,
   Project,
   SignedInIdentity,
   State,
@@ -274,9 +276,9 @@ export function applyCommand(
     actor.name = command.name;
     actor.title = command.title;
     if (command.details) {
-      const { skills, ...said } = command.details;
       // Nothing said is not kept as a record of blanks.
-      if (skills.length > 0 || Object.values(said).some(Boolean)) actor.details = command.details;
+      const details = detailsAfter(actor.details, command.details);
+      if (details) actor.details = details;
       else delete actor.details;
     }
     return finish(state, meta, actor.id, command.type, actor.id, before, actor);
@@ -704,13 +706,28 @@ export function memberRecord({ subject, photo, ...member }: Member): MemberRecor
   return { ...member, ...pictured({ photo }), signedIn: subject !== null };
 }
 /**
- * The same, without what the member said about themselves (phone, studies, skills). That is for
- * the member and Slice's admins only, so it is taken off every record anyone else is sent.
+ * The same, for a list of members. What a member said about themselves is on it for the member
+ * and Slice's admins only, and without the long parts (about, experience) even for them: a
+ * person's page asks for those (`personAbout`).
  */
 export function memberRecordFor(member: Member, viewer: Member): MemberRecord {
   const record = memberRecord(member);
   if (!viewer.owner && viewer.id !== member.id) delete record.details;
+  else if (record.details) record.details = listedDetails(record.details);
   return record;
+}
+/**
+ * What one person said about themselves, for a viewer who is told who they are (their own view
+ * names the person; `toldAbout` in src/people/known.ts decides that). The person and Slice's
+ * admins are sent all of it. Any other active member is sent it without the phone number.
+ */
+export function personAbout(person: Member, viewer: Member): PersonAbout {
+  const whole = viewer.owner || viewer.id === person.id;
+  return {
+    id: person.id,
+    whole,
+    details: !person.details ? null : whole ? person.details : sharedDetails(person.details),
+  };
 }
 /**
  * A history entry for display. Entries store whole member records, so the account IDs inside

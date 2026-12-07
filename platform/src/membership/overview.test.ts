@@ -2,10 +2,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { AppView, MemberDetails, View } from "./contracts";
-import { ProfileEditor, semesters, skillsFrom } from "./editors";
+import { semesters, skillsFrom } from "./editors";
+import { monthFrom, OwnProfile, type Editing } from "./own-profile";
 import {
-  aboutRows,
   actionLine,
+  foldedActivity,
   Overview,
   overviewStats,
   timeSpent,
@@ -22,6 +23,33 @@ const details: MemberDetails = {
   joinedSemester: "Fall 2025",
   graduationSemester: "Spring 2027",
   skills: ["Excel", "SQL"],
+};
+/** A profile with every part filled in. */
+const whole: MemberDetails = {
+  ...details,
+  about: "I study finance and like messy data.",
+  linkedin: "https://www.linkedin.com/in/riley-example",
+  experience: [
+    {
+      title: "Research assistant",
+      employer: "Example Lab",
+      kind: "Research",
+      startMonth: "2026-01",
+      endMonth: "",
+      city: "",
+      summary: "",
+      fromAi: true,
+    },
+    {
+      title: "Summer analyst",
+      employer: "Northwind Bank",
+      kind: "Internship",
+      startMonth: "2025-06",
+      endMonth: "2025-08",
+      city: "New York",
+      summary: "Built a pricing model.",
+    },
+  ],
 };
 const told = (id: string, extra: Partial<AppView> = {}): AppView => ({
   id,
@@ -97,47 +125,36 @@ const render = (props: Partial<Parameters<typeof Overview>[0]> = {}) =>
   );
 
 describe("a person's overview", () => {
-  it("counts the apps they can open, own and were given, and says when they joined", () => {
+  it("counts the apps they can open and own and the projects they have been on", () => {
     expect(overviewStats(view(apps))).toEqual([
       { label: "Apps you can open", value: "3" },
       { label: "Apps you own", value: "1" },
-      { label: "Shared with you", value: "1" },
       { label: "Projects you have been on", value: "0" },
-      { label: "Member since", value: "Jan 2026" },
     ]);
-    expect(
-      overviewStats(view())
-        .map((stat) => stat.value)
-        .slice(0, 3),
-    ).toEqual(["0", "0", "0"]);
+    expect(overviewStats(view()).map((stat) => stat.value)).toEqual(["0", "0", "0"]);
+    // Four numbers in all: the fourth is the time in apps, once it has loaded.
+    expect(render().match(/class="account-card stat-tile"/g)).toHaveLength(4);
   });
 
-  it("lists what they said about themselves, and marks what they have not", () => {
-    expect(aboutRows(view([], { details }).me)).toContainEqual({
-      label: "Skills",
-      value: "Excel, SQL",
-    });
-    expect(
-      aboutRows(view().me)
-        .filter((row) => !row.value)
-        .map((row) => row.label),
-    ).toEqual([
-      "Phone",
-      "University",
-      "School",
-      "Major",
-      "Year",
-      "Joined the firm",
-      "Graduates",
-      "Skills",
-    ]);
-    const empty = render({ view: view(apps) });
-    expect(empty).toContain('<dd class="about-blank">Not added</dd>');
-    expect(empty).toContain('<a class="secondary-button" href="#profile">Add your details</a>');
-    const full = render();
-    expect(full).toContain("<dd>+1 (315) 555-0100</dd>");
+  it("opens with who the person is and what is left to add, without repeating the profile", () => {
+    const some = render();
+    expect(some).toContain('<h2 id="overview-you">Riley Example</h2>');
+    expect(some).toContain("<p>Project manager</p>");
+    expect(some).toContain('<strong aria-label="Your organization role">Member</strong>');
+    expect(some).toContain("<span>On Slice OS since Jan 2026</span>");
+    expect(some).toContain(
+      "2 of 5 parts of your profile are filled in. Still to add: About, Experience, LinkedIn.",
+    );
+    expect(some).toContain('<a class="secondary-button" href="#profile">Finish your profile</a>');
+    expect(some).toContain('<a class="secondary-button" href="/people/me">See your page</a>');
+    // What they said about themselves is on the profile, one tab over.
+    expect(some).not.toContain("About you");
+    expect(some).not.toContain("+1 (315) 555-0100");
+    const full = render({ view: view(apps, { details: whole }) });
     expect(full).toContain('<a class="secondary-button" href="#profile">Edit profile</a>');
-    expect(full).toContain("Only you and Slice admins can see your phone, studies and skills.");
+    expect(full).not.toContain("Still to add");
+    // A suspended member cannot change their profile, so nothing asks them to.
+    expect(render({ view: view(apps, { status: "suspended" }) })).not.toContain("Still to add");
   });
 
   it("links the apps they own, saying where each stands, and says so when there are none", () => {
@@ -173,6 +190,35 @@ describe("a person's overview", () => {
     });
     expect(html).toContain("<span>Started Team notes</span>");
     expect(html).toContain('dateTime="2026-11-30T15:00:00Z"');
+  });
+
+  it("says once what was done several times running on one day", () => {
+    const at = (id: string, when: string, action = "profile.update", targetId = "me") => ({
+      id,
+      at: when,
+      action,
+      targetId,
+    });
+    const items = [
+      at("a", "2026-12-06T18:00:00Z"),
+      at("b", "2026-12-06T17:30:00Z"),
+      at("c", "2026-12-06T17:00:00Z"),
+      at("d", "2026-12-06T16:00:00Z", "memberapp.create", "notes"),
+      at("e", "2026-12-06T15:00:00Z"),
+      at("f", "2026-12-04T15:00:00Z"),
+    ];
+    expect(foldedActivity(items).map((line) => [line.id, line.times])).toEqual([
+      ["a", 3],
+      ["d", 1],
+      ["e", 1],
+      ["f", 1],
+    ]);
+    const html = render({ activity: { kind: "ready", items } });
+    expect(html).toContain("<span>Updated your profile, 3 times</span>");
+    expect(html).toContain("<span>Started Team notes</span>");
+    expect(html.match(/<span>Updated your profile<\/span>/g)).toHaveLength(2);
+    // What it was given is left as it was.
+    expect(items).toHaveLength(6);
   });
 
   it("says what is happening while the activity loads, when it fails and when there is none", () => {
@@ -242,11 +288,8 @@ describe("this semester on the overview", () => {
     // The person's own details are changed further down the same page.
     expect(html).toMatch(/<a class="secondary-button" href="#profile">[^<]+<\/a>/);
     // Their role is the assigned position, not what they once wrote.
-    expect(aboutRows(assigned().me, "Fall 2026")[0]).toEqual({
-      label: "Role",
-      value: "DEI Chair, Executive Council",
-    });
-    expect(aboutRows(assigned().me, "Spring 2027")[0].value).toBe("Project manager");
+    expect(html).toContain("<p>DEI Chair, Executive Council</p>");
+    expect(html).not.toContain("<p>Project manager</p>");
   });
 
   it("says so when nothing is assigned, and offers the full list only to someone shown it", () => {
@@ -273,13 +316,14 @@ describe("a person's own use of apps on the overview", () => {
     expect(timeSpent(4800)).toBe("1 hr 20 min");
   });
 
-  it("adds up how many apps were used and for how long", () => {
+  it("adds up how long apps were used", () => {
     expect(usageStats(usage)).toEqual([
-      { label: "Apps used, last 30 days", value: "3" },
       { label: "Time in apps, last 30 days", value: "1 hr 30 min" },
     ]);
-    expect(usageStats([]).map((stat) => stat.value)).toEqual(["0", "0 min"]);
-    expect(usageStats([usage[1]])[1].value).toBe("under 1 min");
+    expect(usageStats([])[0].value).toBe("0 min");
+    expect(usageStats([usage[1]])[0].value).toBe("under 1 min");
+    // Not shown as nought before it is known.
+    expect(usageStats(null)[0].value).toBe("–");
   });
 
   it("names an app by what it is called now, and says so when it is gone", () => {
@@ -301,46 +345,95 @@ describe("a person's own use of apps on the overview", () => {
 
   it("says so when there is none yet, while it loads and when it cannot be loaded", () => {
     expect(render()).toContain("Nothing in the last 30 days. Apps you open are counted here.");
-    expect(render()).toContain("<dt>Apps used, last 30 days</dt><dd>0</dd>");
+    expect(render()).toContain("<dt>Time in apps, last 30 days</dt><dd>0 min</dd>");
     const loading = render({ activity: { kind: "loading" } });
     expect(loading).toContain("Loading your app use…");
-    // The numbers are not shown as nought before they are known.
-    expect(loading).not.toContain("Apps used, last 30 days");
+    // The number is not shown as nought before it is known.
+    expect(loading).toContain("<dt>Time in apps, last 30 days</dt><dd>–</dd>");
     expect(render({ activity: { kind: "error" } })).toContain("Your app use could not be loaded.");
   });
 });
 
-describe("the profile form", () => {
-  const form = (me: Partial<View["me"]> = {}) =>
+describe("a person's own profile", () => {
+  const profile = (me: Partial<View["me"]> = {}, startAt: Editing = null) =>
     renderToStaticMarkup(
-      createElement(ProfileEditor, {
+      createElement(OwnProfile, {
         view: view([], me),
-        save: async () => {},
+        saveAll: async () => 1,
         busy: false,
+        problem: "",
+        onPhoto: () => {},
         thisYear: 2026,
+        startAt,
       }),
     );
 
-  it("asks for a role, contact, studies and skills, in groups", () => {
-    const html = form({ details });
-    for (const heading of ["About you", "At Slice", "Studies", "Skills"])
-      expect(html).toContain(`<h3>${heading}</h3>`);
+  it("is a card for each part, each with a round button that opens it", () => {
+    const html = profile({ details: whole });
+    for (const heading of ["About", "Experience", "Studies", "Good at", "How to reach you"])
+      expect(html).toContain(`>${heading}</h2>`);
+    for (const label of [
+      "Edit name and role",
+      "Edit about",
+      "Add experience",
+      "Edit Summer analyst at Northwind Bank",
+      "Edit studies",
+      "Edit what you are good at",
+      "Edit how to reach you",
+    ])
+      expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain('<p class="fact-words">I study finance and like messy data.</p>');
+    expect(html).toContain("<h3>Summer analyst</h3>");
+    expect(html).toContain("Jun 2025 to Aug 2025 · New York");
+    expect(html).toContain("Jan 2026 to now");
+    // The one their AI added asks to be checked.
+    expect(html.match(/Your AI added this\./g)).toHaveLength(1);
+    expect(html).toContain("<li>Excel</li><li>SQL</li>");
+    expect(html).toContain("<dt>Phone</dt><dd>+1 (315) 555-0100</dd>");
+    expect(html).toContain(
+      '<a href="https://www.linkedin.com/in/riley-example" target="_blank" rel="noreferrer">linkedin.com/in/riley-example</a>',
+    );
+    expect(html).toContain("5 of 5 parts filled in.");
+    expect(html).toContain("Joined Slice in Fall 2025");
+    expect(html).toContain('<a href="/people/me">See your page</a>');
+    expect(html).toContain("except your phone number");
+    // Nothing is open until a button is pressed.
+    expect(html).not.toContain("<dialog");
+  });
+
+  it("says what is missing on an empty profile and offers to add each part", () => {
+    const html = profile();
+    expect(html).toContain(
+      "0 of 5 parts filled in. Still to add: About, Experience, Studies, Good at, LinkedIn.",
+    );
+    for (const label of ["Add about", "Add experience", "Add studies", "Add what you are good at"])
+      expect(html).toContain(`aria-label="${label}"`);
+    expect(html).toContain('<dt>LinkedIn</dt><dd class="about-blank">Not added</dd>');
+    expect(html).toContain("ask your connected AI to add them from your resume");
+  });
+
+  it("leaves a suspended member nothing to change", () => {
+    const html = profile({ status: "suspended", details: whole });
+    expect(html).toContain("<h3>Summer analyst</h3>");
+    expect(html).not.toContain("round-button");
+  });
+
+  it("asks for the name, the role and the semester they joined in one pop-up", () => {
+    const html = profile({ details }, { part: "identity" });
+    expect(html).toContain('<h2 id="app-dialog-title">Name and role</h2>');
+    expect(html).toContain('name="name"');
     expect(html).toContain('name="title"');
     expect(html).toContain(">Role<");
-    expect(html).not.toContain("Job title");
-    expect(html).toContain('type="tel"');
-    expect(html).toContain('value="+1 (315) 555-0100"');
-    expect(html).toContain('value="Excel, SQL"');
-    expect(html).toContain('<option selected="">Junior</option>');
     expect(html).toContain('<option selected="">Fall 2025</option>');
-    expect(html).toContain("shown only to you and Slice admins");
+    // The other parts are not in this pop-up.
+    expect(html).not.toContain('name="phone"');
   });
 
   it("shows an assigned position as the role, and keeps what the person wrote before", () => {
-    const html = form({
-      title: "Analyst",
-      positions: [{ semester: "Fall 2026", position: "pm", office: "" }],
-    });
+    const html = profile(
+      { title: "Analyst", positions: [{ semester: "Fall 2026", position: "pm", office: "" }] },
+      { part: "identity" },
+    );
     expect(html).toContain(
       '<input readOnly="" aria-describedby="role-note" value="Project Manager"/>',
     );
@@ -348,7 +441,10 @@ describe("the profile form", () => {
     expect(html).toContain("Your position for Fall 2026, assigned by a Slice admin.");
     // A position for another semester leaves the role theirs to write.
     expect(
-      form({ positions: [{ semester: "Spring 2026", position: "pm", office: "" }] }),
+      profile(
+        { positions: [{ semester: "Spring 2026", position: "pm", office: "" }] },
+        { part: "identity" },
+      ),
     ).toContain('aria-describedby="role-note" name="title" value="Project manager"');
   });
 
@@ -361,14 +457,60 @@ describe("the profile form", () => {
       "Summer 2026",
       "Fall 2026",
     ]);
-    const html = form();
-    expect(html).toContain("<option>Spring 2020</option>");
-    expect(html).toContain("<option>Fall 2032</option>");
-    expect(html).not.toContain("2033");
+    const joined = profile({}, { part: "identity" });
+    expect(joined).toContain("<option>Spring 2020</option>");
+    expect(joined).not.toContain("2027");
+    const studies = profile({ details }, { part: "studies" });
+    expect(studies).toContain("<option>Fall 2032</option>");
+    expect(studies).not.toContain("2033");
+    expect(studies).toContain('<option selected="">Junior</option>');
+    expect(studies).toContain('value="Syracuse University"');
     // A semester saved long ago can still be kept.
-    expect(form({ details: { ...details, joinedSemester: "Fall 2012" } })).toContain(
-      '<option selected="">Fall 2012</option>',
+    expect(
+      profile({ details: { ...details, joinedSemester: "Fall 2012" } }, { part: "identity" }),
+    ).toContain('<option selected="">Fall 2012</option>');
+  });
+
+  it("says who is shown the phone number and the LinkedIn address where they are typed", () => {
+    const html = profile({ details: whole }, { part: "reach" });
+    expect(html).toContain('type="tel"');
+    expect(html).toContain('value="+1 (315) 555-0100"');
+    expect(html).toContain("Shown only to you and Slice admins.");
+    expect(html).toContain('value="https://www.linkedin.com/in/riley-example"');
+    expect(html).toContain("Members who can see your profile are shown this.");
+    expect(profile({ details: whole }, { part: "skills" })).toContain('value="Excel, SQL"');
+    expect(profile({ details: whole }, { part: "about" })).toContain(
+      "I study finance and like messy data.</textarea>",
     );
+  });
+
+  it("opens one job to change or remove, and a blank one to add", () => {
+    // The newest job is first: the research role, which their AI added.
+    const first = profile({ details: whole }, { part: "experience", at: 0 });
+    expect(first).toContain('<h2 id="app-dialog-title">Edit experience</h2>');
+    expect(first).toContain('value="Research assistant"');
+    expect(first).toContain("Your AI added this. Check it, change what is wrong and save.");
+    expect(first).toContain('<option value="01" selected="">January</option>');
+    expect(first).toContain('<option value="" selected="">Still there</option>');
+    expect(first).toContain(">Remove</button>");
+    const second = profile({ details: whole }, { part: "experience", at: 1 });
+    expect(second).toContain('<option value="08" selected="">August</option>');
+    expect(second).toContain('<option selected="">Internship</option>');
+    const blank = profile({ details: whole }, { part: "experience", at: "new" });
+    expect(blank).toContain('<h2 id="app-dialog-title">Add experience</h2>');
+    expect(blank).not.toContain(">Remove</button>");
+    // Next year is offered, for an internship already accepted.
+    expect(blank).toContain("<option>2027</option>");
+  });
+
+  it("reads a month from its two lists, and none when either is blank", () => {
+    const form = new FormData();
+    form.set("startMonth", "06");
+    form.set("startYear", "2025");
+    form.set("endMonth", "");
+    form.set("endYear", "2025");
+    expect(monthFrom(form, "start")).toBe("2025-06");
+    expect(monthFrom(form, "end")).toBe("");
   });
 
   it("reads skills typed with commas between them", () => {

@@ -5,7 +5,8 @@ Captured by `pnpm test:e2e` (`platform/tests/e2e/membership.spec.ts`) on Decembe
 The account has two screens, each a tab: Overview and Profile.
 
 - [The overview, desktop](overview-desktop.png) and [on a phone](overview-mobile.png): for a new member who has filled in their profile.
-- [The profile, desktop](profile-desktop.png) and [on a phone](profile-mobile.png): where a person changes their details and picture.
+- [The profile, desktop](profile-desktop.png) and [on a phone](profile-mobile.png): a card for each part of what a person says about themselves, each with a round button that opens it.
+- [A pop-up that changes one part, desktop](profile-job-desktop.png) and [on a phone](profile-job-mobile.png): here, one job.
 - [The account with a position and a team](overview-assigned-desktop.png) and [with its history](profile-history-desktop.png): what a person sees once Slice has assigned them.
 
 The firm's screens are on their own pages, reached from the side bar ([membership](../../membership.md#where-the-firms-screens-are)).

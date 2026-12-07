@@ -7,10 +7,13 @@ import type {
   AppView,
   DirectoryMember,
   MemberRecord,
+  PersonAbout,
+  SharedDetails,
   View,
 } from "../membership/contracts";
 import { MOST_ICONS, OwnedBy, OwnerChips } from "./owner-chips";
 import { inCardOrder, initials, ownersOf, profileUrl, tintOf, TINTS } from "./owners";
+import { toldAbout } from "./known";
 import { profileFor } from "./profile";
 import { PhotoPicker } from "./photo-picker";
 import { ProfileContent, type ProfileLoad } from "./profile-view";
@@ -68,6 +71,38 @@ const view = (extra: Partial<View> = {}): View => ({
 const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node);
 const page = (load: ProfileLoad, id: string) => html(createElement(ProfileContent, { load, id }));
 const loaded = (shown: View, id: string) => page({ kind: "loaded", view: shown }, id);
+/** The page once what the person said about themselves has been answered. */
+const said = (shown: View, id: string, about: PersonAbout) =>
+  html(
+    createElement(ProfileContent, {
+      load: { kind: "loaded", view: shown },
+      id,
+      about: { kind: "ready", about },
+    }),
+  );
+/** What another member is sent of a full profile: no phone number. */
+const shared: SharedDetails = {
+  university: "Syracuse University",
+  school: "",
+  major: "Finance",
+  year: "Junior",
+  joinedSemester: "Fall 2025",
+  graduationSemester: "",
+  skills: ["Excel"],
+  about: "I like messy data.",
+  linkedin: "https://www.linkedin.com/in/ana-example",
+  experience: [
+    {
+      title: "Summer analyst",
+      employer: "Northwind Bank",
+      kind: "Internship",
+      startMonth: "2025-06",
+      endMonth: "2025-08",
+      city: "New York",
+      summary: "",
+    },
+  ],
+};
 
 /** A person's icon when they have no picture: a tinted circle with their initials. */
 const lettered = (style: string, name: string) =>
@@ -202,7 +237,24 @@ describe("one person's profile for a viewer", () => {
     expect(profileFor(view({ members: [], permissions: [] }), "ana")).toBeNull();
   });
 
-  it("shows another member their name, role and apps, and nothing they said about themselves", () => {
+  it("agrees with the server's rule for who a viewer is told about", () => {
+    const withApp = view({
+      members: [],
+      permissions: [],
+      apps: [made("notes", "Team notes", { owners: [ana] })],
+    });
+    for (const [shown, id] of [
+      [view(), "me"],
+      [view(), "ana"],
+      [view(), "nobody"],
+      [view({ members: [], permissions: [] }), "ana"],
+      [withApp, "ana"],
+      [withApp, "max"],
+    ] as const)
+      expect(toldAbout(shown, id)).toBe(profileFor(shown, id) !== null);
+  });
+
+  it("shows another member their name, role and apps", () => {
     const shown = view({
       apps: [
         made("notes", "Team notes", { owners: [ana, max] }),
@@ -215,8 +267,6 @@ describe("one person's profile for a viewer", () => {
       name: "Ana Example",
       title: "Project manager",
       isMe: false,
-      rows: [],
-      hasPrivate: false,
       apps: [
         {
           id: "plans",
@@ -285,7 +335,8 @@ describe("one person's profile for a viewer", () => {
       permissions: [],
       apps: [made("notes", "Team notes", { owners: [ana] })],
     });
-    expect(profileFor(shown, "ana")).toMatchObject({ name: "Ana Example", rows: [] });
+    expect(profileFor(shown, "ana")).toMatchObject({ name: "Ana Example" });
+    expect(profileFor(shown, "ana")).not.toHaveProperty("email");
     expect(profileFor(shown, "max")).toBeNull();
   });
 
@@ -308,22 +359,12 @@ describe("one person's profile for a viewer", () => {
       "me",
     )!;
     expect(mine.isMe).toBe(true);
-    expect(mine.hasPrivate).toBe(true);
-    expect(mine.rows).toEqual([
-      { label: "Email", value: "riley@example.test" },
-      { label: "Member since", value: "Jan 2026" },
-      { label: "Phone", value: "+1 (315) 555-0100" },
-      { label: "University", value: "Syracuse University" },
-      { label: "School", value: "" },
-      { label: "Major", value: "Finance" },
-      { label: "Year", value: "Junior" },
-      { label: "Joined the firm", value: "Fall 2025" },
-      { label: "Graduates", value: "" },
-      { label: "Skills", value: "Excel, SQL" },
-    ]);
+    // What they said about themselves is asked for apart from this (loadPerson).
+    expect(mine.email).toBe("riley@example.test");
+    expect(mine.memberSince).toBe("Jan 2026");
   });
 
-  it("shows someone who manages members the address and standing, and a Slice admin the rest", () => {
+  it("shows someone who manages members the address and standing", () => {
     const pat = record({
       id: "pat",
       name: "Pat Lee",
@@ -340,17 +381,13 @@ describe("one person's profile for a viewer", () => {
         skills: [],
       },
     });
-    // The server sends what a person said about themselves to them and to Slice admins only, so
-    // a membership admin's copy of the record has none of it.
-    const { details: _private, ...withoutDetails } = pat;
-    void _private;
-    const manager = profileFor(view({ members: [withoutDetails] }), "pat")!;
+    // The address and when they joined come with the record, which only someone who manages
+    // members is sent. What the person said about themselves is asked for apart from this.
+    const manager = profileFor(view({ members: [pat] }), "pat")!;
     expect(manager.status).toBe("suspended");
-    expect(manager.hasPrivate).toBe(false);
-    expect(manager.rows.map((row) => row.label)).toEqual(["Email", "Member since"]);
-    const admin = profileFor(view({ me: record({ owner: true }), members: [pat] }), "pat")!;
-    expect(admin.hasPrivate).toBe(true);
-    expect(admin.rows).toContainEqual({ label: "Phone", value: "+1 (315) 555-0142" });
+    expect(manager.email).toBe("pat@example.test");
+    expect(manager.memberSince).toBe("Jan 2026");
+    expect(manager).not.toHaveProperty("details");
   });
 
   it("lists the positions and project teams the viewer was told, newest first", () => {
@@ -428,7 +465,6 @@ describe("one person's profile for a viewer", () => {
     expect(profileFor(shown, "ana")).toMatchObject({
       name: "Ana Example",
       title: "",
-      rows: [],
       apps: [],
       projects: [{ id: "p2", client: "Northwind Bakery", semester: "Fall 2026", role: "pm" }],
     });
@@ -519,16 +555,79 @@ describe("the profile page", () => {
     expect(loaded(view(), "max")).toContain("<h1>Max Example</h1><p>Slice Consulting</p>");
   });
 
-  it("gives a person their own page with a way to edit it and who else sees what", () => {
-    const out = loaded(view(), "me");
+  it("gives a person their own page with a way to edit it, and says so while it is empty", () => {
+    const out = said(view(), "me", { id: "me", whole: true, details: null });
     expect(out).toContain('<a class="secondary-button" href="/account#profile">Edit profile</a>');
     expect(out).toContain('<h2 id="profile-apps">Your apps</h2>');
     expect(out).toContain("<p>You do not own an app yet.</p>");
     expect(out).toContain("<dt>Email</dt><dd>riley@example.test</dd>");
-    expect(out).toContain('<dt>Phone</dt><dd class="about-blank">Not added</dd>');
+    expect(out).toContain("<h2>Your profile is empty</h2>");
     expect(out).toContain(
-      "Other members see your name, your role and your apps. Only you and Slice admins see the rest.",
+      '<a class="primary-button" href="/account#profile">Fill in your profile</a>',
     );
+    // Not said before it is known to be empty.
+    expect(loaded(view(), "me")).not.toContain("Your profile is empty");
+    expect(loaded(view(), "me")).toContain('<p role="status">Loading what you said…</p>');
+  });
+
+  it("shows another member what the person said about themselves, a card for each part", () => {
+    const out = said(view(), "ana", { id: "ana", whole: false, details: shared });
+    expect(out).toContain('<h2 id="fact-about">About</h2>');
+    expect(out).toContain('<p class="fact-words">I like messy data.</p>');
+    expect(out).toContain('<h2 id="fact-experience">Experience</h2>');
+    expect(out).toContain("<h3>Summer analyst</h3>");
+    expect(out).toContain("Jun 2025 to Aug 2025 · New York");
+    expect(out).toContain("<dt>Major</dt><dd>Finance</dd>");
+    // A reader is shown what was said, not what was left blank.
+    expect(out).not.toContain("Not added");
+    expect(out).toContain('<h2 id="fact-good-at">Good at</h2>');
+    expect(out).toContain("<li>Excel</li>");
+    expect(out).toContain('<h2 id="fact-reach">How to reach</h2>');
+    expect(out).toContain(">linkedin.com/in/ana-example</a>");
+    // Under the name: their studies in a line, and when they joined the firm.
+    expect(out).toContain('<p class="field-note">Finance, Syracuse University</p>');
+    expect(out).toContain('<p class="field-note">Joined Slice in Fall 2025</p>');
+    expect(out).toContain("Phone numbers and email addresses are not shown.");
+    // Nothing to press: the cards are for reading here.
+    expect(out).not.toContain("round-button");
+    expect(out).not.toContain("Phone</dt>");
+    expect(out).not.toContain("Your AI added this");
+  });
+
+  it("leaves out the cards a person has said nothing for", () => {
+    const out = said(view(), "ana", { id: "ana", whole: false, details: null });
+    for (const part of [
+      "fact-about",
+      "fact-experience",
+      "fact-studies",
+      "fact-good-at",
+      "fact-reach",
+    ])
+      expect(out).not.toContain(part);
+    expect(out).not.toContain("Your profile is empty");
+  });
+
+  it("shows a Slice admin the phone number, and says nobody else is shown it", () => {
+    const admin = view({ me: record({ owner: true }) });
+    const out = said(admin, "ana", {
+      id: "ana",
+      whole: true,
+      details: { ...shared, phone: "+1 (315) 555-0142" },
+    });
+    expect(out).toContain("<dt>Phone</dt><dd>+1 (315) 555-0142</dd>");
+    expect(out).toContain("You are shown the phone number because you are a Slice admin.");
+  });
+
+  it("says so when what the person said cannot be loaded, and still shows the rest", () => {
+    const out = html(
+      createElement(ProfileContent, {
+        load: { kind: "loaded", view: view() },
+        id: "ana",
+        about: { kind: "failed" },
+      }),
+    );
+    expect(out).toContain("The rest of this profile could not be loaded.");
+    expect(out).toContain("<h1>Ana Example</h1>");
   });
 
   it("marks someone who is not active, for a viewer who manages members", () => {
@@ -538,10 +637,11 @@ describe("the profile page", () => {
       email: "pat@example.test",
       status: "invited",
     });
-    const out = loaded(view({ members: [pat] }), "pat");
+    const out = said(view({ members: [pat] }), "pat", { id: "pat", whole: false, details: null });
     expect(out).toContain('<span class="status-badge status-invited">Invited</span>');
-    expect(out).toContain("You see the email address because you manage members.");
-    expect(out).not.toContain("Phone");
+    expect(out).toContain("<dt>Email</dt><dd>pat@example.test</dd>");
+    expect(out).toContain("You are shown the email address because you manage members.");
+    expect(out).not.toContain("Phone</dt>");
   });
 
   it("lists positions and client projects where the viewer was told any", () => {

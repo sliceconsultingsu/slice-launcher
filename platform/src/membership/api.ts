@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { readCommand } from "./auth";
-import { applyCommand, auditView, effectivePermissions, enroll, memberView } from "./domain";
+import {
+  applyCommand,
+  auditView,
+  effectivePermissions,
+  enroll,
+  memberView,
+  personAbout,
+} from "./domain";
 import { MembershipError } from "./contracts";
 import type { Mutation, SignedInIdentity, State } from "./contracts";
 import {
@@ -15,10 +22,12 @@ import type { HistoryCursor, Repository } from "./repository";
 import { cookie, readCookie } from "./session";
 import { describedFromRecord } from "../member-apps/live";
 import { CREATES_PER_DAY } from "../member-apps/rules";
+import { toldAbout } from "../people/known";
+import { PROFILE_EDITS_PER_DAY } from "./profile-facts";
+
+export { PROFILE_EDITS_PER_DAY };
 import type { AppUse } from "../usage/usage";
 
-/** Profile edits one person may save in a day. Each one adds an entry to access history. */
-export const PROFILE_EDITS_PER_DAY = 20;
 const DAY_MS = 86400_000;
 
 export type MembershipDeps = {
@@ -144,6 +153,19 @@ export async function membershipRequest(
         activity: await repository.ownActivity(member.id),
         usage: deps.usage ? await deps.usage(member.id) : [],
       });
+    // What one person said about themselves, for their page. Only someone this viewer is already
+    // told about: anyone else is answered as if there were no such person.
+    const person = query.get("person");
+    if (person !== null) {
+      const them = state.members.find((m) => m.id === person);
+      const known =
+        them &&
+        (them.id === member.id ||
+          (member.status === "active" &&
+            toldAbout(memberView(state, identity.subject, view), person)));
+      if (!them || !known) throw new MembershipError(404, "This profile is not available.");
+      return json(personAbout(them, member));
+    }
     return json(memberView(state, identity.subject, view));
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);

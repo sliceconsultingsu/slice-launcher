@@ -1,11 +1,9 @@
 "use client";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { CLASS_YEARS } from "./contracts";
-import type { Command, Level, MemberDetails, MemberRecord, View } from "./contracts";
+import type { Command, Level, MemberRecord, View } from "./contracts";
 import { organizationRole } from "./access-summary";
 import { profileUrl } from "../people/owners";
-import { assignedRole } from "./semester";
 export type Save = (command: Command) => Promise<void>;
 /**
  * Sends several changes one after another, each on top of the last. Answers with the membership's
@@ -35,7 +33,7 @@ export const skillsFrom = (typed: string) =>
     .map((skill) => skill.trim())
     .filter(Boolean);
 
-function SemesterField({
+export function SemesterField({
   name,
   label,
   saved,
@@ -67,168 +65,6 @@ function SemesterField({
   );
 }
 
-export function ProfileEditor({
-  view,
-  save,
-  busy,
-  thisYear = new Date().getFullYear(),
-}: {
-  view: View;
-  save: Save;
-  busy: boolean;
-  /** The year the semester lists are built around. */
-  thisYear?: number;
-}) {
-  const said = view.me.details;
-  const assigned = assignedRole(view.me.positions, view.firm.semester);
-  return (
-    <form
-      className="account-card form-stack"
-      onSubmit={(event) => {
-        const form = data(event);
-        void save({
-          type: "profile.update",
-          name: text(form, "name"),
-          title: text(form, "title"),
-          details: {
-            phone: text(form, "phone"),
-            university: text(form, "university"),
-            school: text(form, "school"),
-            major: text(form, "major"),
-            year: text(form, "year") as MemberDetails["year"],
-            joinedSemester: text(form, "joinedSemester"),
-            graduationSemester: text(form, "graduationSemester"),
-            skills: skillsFrom(text(form, "skills")),
-          },
-        });
-      }}
-    >
-      <fieldset disabled={busy || view.me.status === "suspended"}>
-        <legend>Profile details</legend>
-        <p className="field-note">
-          Other members see your name and role. Your phone, studies and skills are shown only to you
-          and Slice admins.
-        </p>
-        <h3>About you</h3>
-        <div className="field-pair">
-          <label>
-            Name
-            <input
-              name="name"
-              autoComplete="name"
-              defaultValue={view.me.name}
-              required
-              maxLength={80}
-            />
-          </label>
-          {assigned ? (
-            <label>
-              Role
-              <input value={assigned} readOnly aria-describedby="role-note" />
-              {/* What they wrote before Slice assigned a position is kept as it was. */}
-              <input type="hidden" name="title" value={view.me.title} />
-            </label>
-          ) : (
-            <label>
-              Role
-              <input
-                name="title"
-                autoComplete="organization-title"
-                defaultValue={view.me.title}
-                maxLength={100}
-                aria-describedby="role-note"
-              />
-            </label>
-          )}
-        </div>
-        <p className="field-note" id="role-note">
-          {assigned
-            ? `Your position for ${view.firm.semester}, assigned by a Slice admin. It does not change your permissions.`
-            : "Your role at the firm, such as Project manager. It does not change your permissions."}
-        </p>
-        <div className="field-pair">
-          <label>
-            Email
-            <input value={view.me.email} readOnly aria-describedby="email-note" />
-          </label>
-          <label>
-            Phone
-            <input
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              defaultValue={said?.phone ?? ""}
-              maxLength={40}
-              pattern="[0-9+().\- ]*"
-              title="Digits, spaces and + ( ) . - only"
-            />
-          </label>
-        </div>
-        <p className="field-note" id="email-note">
-          Your email is verified through sign-in. Contact an administrator to change it.
-        </p>
-        <h3>At Slice</h3>
-        <div className="field-pair">
-          <SemesterField
-            name="joinedSemester"
-            label="Semester you joined the firm"
-            saved={said?.joinedSemester ?? ""}
-            from={thisYear - 6}
-            to={thisYear}
-            newestFirst
-          />
-        </div>
-        <h3>Studies</h3>
-        <div className="field-pair">
-          <label>
-            University
-            <input name="university" defaultValue={said?.university ?? ""} maxLength={120} />
-          </label>
-          <label>
-            School
-            <input name="school" defaultValue={said?.school ?? ""} maxLength={120} />
-          </label>
-          <label>
-            Major
-            <input name="major" defaultValue={said?.major ?? ""} maxLength={120} />
-          </label>
-          <label>
-            Year
-            <select name="year" defaultValue={said?.year ?? ""}>
-              <option value="">Not said</option>
-              {CLASS_YEARS.map((year) => (
-                <option key={year}>{year}</option>
-              ))}
-            </select>
-          </label>
-          <SemesterField
-            name="graduationSemester"
-            label="Graduation semester"
-            saved={said?.graduationSemester ?? ""}
-            from={thisYear - 1}
-            to={thisYear + 6}
-          />
-        </div>
-        <h3>Skills</h3>
-        <label>
-          Skills, with commas between them
-          <input
-            name="skills"
-            defaultValue={(said?.skills ?? []).join(", ")}
-            maxLength={900}
-            aria-describedby="skills-note"
-          />
-        </label>
-        <p className="field-note" id="skills-note">
-          Up to 20, such as Excel, SQL, market research.
-        </p>
-        <button className="primary-button" type="submit">
-          {busy ? "Saving…" : "Save profile"}
-        </button>
-      </fieldset>
-    </form>
-  );
-}
 export function PermissionChoices({
   view,
   selected = [],
