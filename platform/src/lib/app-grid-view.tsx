@@ -4,7 +4,19 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppCard } from "@slice/ui";
+import { useCaseName, type UseCaseId } from "../membership/use-cases";
 import { OwnerChips } from "../people/owner-chips";
+import {
+  GROUPS,
+  groupTiles,
+  isGroup,
+  isSort,
+  SORTS,
+  sortTiles,
+  usesAmong,
+  type GroupBy,
+  type SortBy,
+} from "./app-arrange";
 import { AppCardMenu } from "./app-card-menu";
 import { browse, type TabId, type VisibleApp } from "./app-sections";
 import { AppTabsView, SIDE_SLOT, tabForHash } from "./app-tabs";
@@ -30,6 +42,8 @@ export type AppGridState =
       toolsWaiting?: { id: string; name: string; count: number }[];
       /** Whether members can make their own apps: true while member apps are switched on. */
       canMake?: boolean;
+      /** The ID of the person looking, so grouping by owner can head their own apps "You". */
+      me?: string;
     };
 
 /**
@@ -64,49 +78,54 @@ function Tiles({
 }) {
   return (
     <div className="app-grid">
-      {apps.map(({ app, kind, isPrivate, canManage, href, unavailable, standing, owners = [] }) => (
-        <AppCard
-          key={app.id}
-          name={app.name}
-          description={app.description}
-          icon={app.icon}
-          seed={app.id}
-          shape={kind === "skill" ? "skill" : "app"}
-          href={href === undefined ? getAppUrl(app) : href}
-          workInProgress={app.workInProgress}
-          isPrivate={isPrivate}
-          unavailableLabel={unavailable}
-          standingLabel={standing}
-          owners={
-            owners.length > 0 ? (
-              <OwnerChips
-                owners={owners}
-                app={app.name}
-                kind={kind === "skill" ? "skill" : "app"}
-              />
-            ) : undefined
-          }
-          menu={
-            onMenu && (
-              <AppCardMenu
-                name={app.name}
-                items={[
-                  { label: "Details", onSelect: () => onMenu("details", app.id) },
-                  ...(canManage
-                    ? [{ label: "Settings", onSelect: () => onMenu("settings", app.id) }]
-                    : []),
-                ]}
-              />
-            )
-          }
-        />
-      ))}
+      {apps.map(
+        ({ app, kind, isPrivate, canManage, href, unavailable, standing, owners = [], uses }) => (
+          <AppCard
+            key={app.id}
+            name={app.name}
+            description={app.description}
+            icon={app.icon}
+            seed={app.id}
+            shape={kind === "skill" ? "skill" : "app"}
+            href={href === undefined ? getAppUrl(app) : href}
+            workInProgress={app.workInProgress}
+            isPrivate={isPrivate}
+            tags={uses?.flatMap((id) => useCaseName(id) ?? [])}
+            unavailableLabel={unavailable}
+            standingLabel={standing}
+            owners={
+              owners.length > 0 ? (
+                <OwnerChips
+                  owners={owners}
+                  app={app.name}
+                  kind={kind === "skill" ? "skill" : "app"}
+                />
+              ) : undefined
+            }
+            menu={
+              onMenu && (
+                <AppCardMenu
+                  name={app.name}
+                  items={[
+                    { label: "Details", onSelect: () => onMenu("details", app.id) },
+                    ...(canManage
+                      ? [{ label: "Settings", onSelect: () => onMenu("settings", app.id) }]
+                      : []),
+                  ]}
+                />
+              )
+            }
+          />
+        ),
+      )}
     </div>
   );
 }
 
 /** Where a browser tab remembers that a Slice admin asked for the private apps they are not on. */
 const UNLISTED_KEY = "slice.apps.unlisted";
+/** Where a browser remembers how a person last grouped and sorted their apps. */
+const ARRANGE_KEY = "slice.apps.arrange";
 
 /** What a tab says when it has no apps and nothing is being searched for. */
 const NOTHING: Record<TabId, string> = {
@@ -216,6 +235,11 @@ export function AppGridView({
   startingTab = "all",
   startingNewOpen = false,
   startingUnlisted = false,
+  used = null,
+  onNeedUsed,
+  startingGroup = "kind",
+  startingSort = "name",
+  startingUses = [],
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
@@ -232,6 +256,14 @@ export function AppGridView({
   startingNewOpen?: boolean;
   /** Whether the private apps a Slice admin is not on start shown, which only a test asks for. */
   startingUnlisted?: boolean;
+  /** The seconds this person spent in each app lately, by app ID, once that has been loaded. */
+  used?: Readonly<Record<string, number>> | null;
+  /** Asks for `used`, the first time the apps are sorted by it. */
+  onNeedUsed?: () => void;
+  /** How the apps start grouped, sorted and narrowed, which only a test asks for. */
+  startingGroup?: GroupBy;
+  startingSort?: SortBy;
+  startingUses?: readonly UseCaseId[];
 }) {
   const [query, setQuery] = useState(startingQuery);
   const [tab, setTab] = useState<TabId>(startingTab);
@@ -245,6 +277,37 @@ export function AppGridView({
       // A browser that keeps nothing for the page shows them only until the page is left.
     }
   }, []);
+  // How the tiles are grouped and sorted is the person's own taste, so this browser keeps it. The
+  // use cases picked are a passing question, and start empty each time.
+  const [group, setGroup] = useState<GroupBy>(startingGroup);
+  const [sort, setSort] = useState<SortBy>(startingSort);
+  const [uses, setUses] = useState<readonly UseCaseId[]>(startingUses);
+  useEffect(() => {
+    try {
+      const was = JSON.parse(window.localStorage.getItem(ARRANGE_KEY) ?? "null") as {
+        group?: unknown;
+        sort?: unknown;
+      } | null;
+      if (isGroup(was?.group)) setGroup(was.group);
+      if (isSort(was?.sort)) setSort(was.sort);
+    } catch {
+      // A browser that keeps nothing for the page starts from the usual arrangement.
+    }
+  }, []);
+  const arrange = (next: { group?: GroupBy; sort?: SortBy }) => {
+    const chosen = { group: next.group ?? group, sort: next.sort ?? sort };
+    setGroup(chosen.group);
+    setSort(chosen.sort);
+    try {
+      window.localStorage.setItem(ARRANGE_KEY, JSON.stringify(chosen));
+    } catch {
+      // As above.
+    }
+  };
+  // A person's own use is read only once they ask for the apps in that order.
+  useEffect(() => {
+    if (sort === "used") onNeedUsed?.();
+  }, [sort, onNeedUsed]);
   // The page's side bar has a place for the tabs (src/lib/site-header.tsx). They are shown there
   // once the page is in a browser; anywhere without that place they stay beside the tiles.
   const [slot, setSlot] = useState<Element | null>(null);
@@ -296,13 +359,22 @@ export function AppGridView({
   // these, and only then is there a switch for them.
   const kept = state.apps.filter((item) => item.unlisted).length;
   const listed = state.apps.length - (unlisted ? 0 : kept);
-  const tabs = browse(state.apps, query, unlisted);
+  const narrowing = { unlisted, uses };
+  const tabs = browse(state.apps, query, narrowing);
+  // The use cases that can be picked: the ones some app here has, and any already picked.
+  const offered = usesAmong(state.apps.filter((item) => unlisted || !item.unlisted));
+  const picked = offered.filter((item) => uses.includes(item.id));
   const current = tabs.find((item) => item.id === tab) ?? tabs[0];
   const searching = query.trim() !== "";
   // A tab's skills (docs/skills.md) are listed under its apps, in a section of their own.
   const apps = current.tiles.length;
   const skills = current.skills.length;
   const found = apps + skills;
+  const arranged = groupTiles(
+    sortTiles([...current.tiles, ...current.skills], sort, used ?? {}),
+    group,
+    state.me,
+  );
   const canStart = Boolean(state.canMake && onNew);
   // "2 apps and 1 skill match." Skills are named only when some matched.
   const counted = [
@@ -329,14 +401,14 @@ export function AppGridView({
           />
         </label>
         {kept > 0 && (
-          <label className="unlisted-switch">
+          <label className="unlisted-switch" title="Show the private apps nobody put you on">
             <input
               type="checkbox"
               checked={unlisted}
               onChange={(event) => showUnlisted(event.target.checked)}
             />
             <span>
-              Private apps you are not on <span className="app-tab-count">{kept}</span>
+              Private <span className="app-tab-count">{kept}</span>
             </span>
           </label>
         )}
@@ -344,6 +416,66 @@ export function AppGridView({
           <NewMenu onNew={onNew} disabled={starting !== false} startingOpen={startingNewOpen} />
         )}
       </div>
+      {listed > 0 && (
+        <div className="app-arrange">
+          {offered.length > 0 && (
+            <div className="use-filter" role="group" aria-label="Narrow to a use case">
+              <span className="app-arrange-label" aria-hidden="true">
+                Use case
+              </span>
+              {offered.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="use-chip"
+                  aria-pressed={uses.includes(item.id)}
+                  onClick={() =>
+                    setUses(
+                      uses.includes(item.id)
+                        ? uses.filter((id) => id !== item.id)
+                        : [...uses, item.id],
+                    )
+                  }
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="app-arrange-picks">
+            <label>
+              <span className="app-arrange-label">Group by</span>
+              <select
+                value={group}
+                onChange={(event) =>
+                  isGroup(event.target.value) && arrange({ group: event.target.value })
+                }
+              >
+                {GROUPS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="app-arrange-label">Sort by</span>
+              <select
+                value={sort}
+                onChange={(event) =>
+                  isSort(event.target.value) && arrange({ sort: event.target.value })
+                }
+              >
+                {SORTS.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
       {starting && <p role="status">Starting a new {starting}…</p>}
       {problem && (
         <p className="notice error-notice" role="alert">
@@ -392,21 +524,41 @@ export function AppGridView({
               {current.title}
             </h2>
             {found > 0 ? (
-              <>
-                {apps > 0 && <Tiles apps={current.tiles} onMenu={onMenu} />}
-                {skills > 0 && (
-                  <section className="app-section" aria-labelledby={`skills-${current.id}`}>
-                    <h3 id={`skills-${current.id}`} className="app-section-title">
-                      Skills
+              arranged.map((item) =>
+                item.title === "" ? (
+                  <Tiles key={item.key} apps={item.tiles} onMenu={onMenu} />
+                ) : (
+                  <section
+                    key={item.key}
+                    className="app-section"
+                    aria-labelledby={`${item.key}-${current.id}`}
+                  >
+                    <h3 id={`${item.key}-${current.id}`} className="app-section-title">
+                      {item.title}
+                      {/* Apps or skills are counted on the tab; a use case or an owner is not. */}
+                      {group !== "kind" && (
+                        <>
+                          {" "}
+                          <span className="app-tab-count">{item.tiles.length}</span>
+                        </>
+                      )}
                     </h3>
-                    <Tiles apps={current.skills} onMenu={onMenu} />
+                    <Tiles apps={item.tiles} onMenu={onMenu} />
                   </section>
-                )}
-              </>
+                ),
+              )
             ) : searching ? (
               <p className="grid-note">
                 No apps match “{query.trim()}”{current.id === "all" ? "" : ` in ${current.title}`}.
                 Try another word.
+              </p>
+            ) : picked.length > 0 ? (
+              <p className="grid-note">
+                No apps{current.id === "all" ? "" : ` in ${current.title}`} are tagged{" "}
+                {new Intl.ListFormat("en", { type: "disjunction" }).format(
+                  picked.map((item) => item.name),
+                )}
+                . Clear a use case to see more.
               </p>
             ) : (
               <p className="grid-note">
@@ -423,7 +575,7 @@ export function AppGridView({
   if (state.apps.length === 0) return main;
   const rail = (
     <AppTabsView
-      counts={tabCounts(state.apps, query, unlisted)}
+      counts={tabCounts(state.apps, query, narrowing)}
       current={current.id}
       onPick={pick}
     />

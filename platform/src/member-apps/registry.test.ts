@@ -517,6 +517,30 @@ describe("sharing a member app", () => {
   });
 });
 
+describe("when a member app was last updated", () => {
+  const at = (state: State, now: string, command: unknown) =>
+    applyCommand(state, "ana-sub", command, { id: crypto.randomUUID(), now }).state;
+  const updated = (state: State) =>
+    memberView(state, "ana-sub").apps.find((app) => app.id === "notes")!.member!.updatedAt;
+
+  it("is when what people get last changed: a live version, not a preview or going offline", () => {
+    let s = at(organization().state, "2026-11-19T12:00:00Z", create());
+    // Nothing published yet: the day it was started stands in.
+    expect(updated(s)).toBe("2026-11-19T12:00:00Z");
+    s = at(s, "2026-11-20T09:00:00Z", publish());
+    expect(updated(s)).toBe("2026-11-20T09:00:00Z");
+    // A preview is for its owners and editors only.
+    s = at(s, "2026-11-21T09:00:00Z", publish("notes", { preview: true }));
+    expect(updated(s)).toBe("2026-11-20T09:00:00Z");
+    // Making the preview live is an update.
+    s = at(s, "2026-11-22T09:00:00Z", { type: "memberapp.live", id: "notes", version: 2 });
+    expect(updated(s)).toBe("2026-11-22T09:00:00Z");
+    // Going offline gives people nothing new.
+    s = at(s, "2026-11-23T09:00:00Z", { type: "memberapp.live", id: "notes", version: null });
+    expect(updated(s)).toBe("2026-11-22T09:00:00Z");
+  });
+});
+
 describe("owners, editors and viewers of a member app", () => {
   /** Ana's Notes with one version live: Max edits it and Sam views it. */
   function shared() {
@@ -693,6 +717,7 @@ describe("owners, editors and viewers of a member app", () => {
         description: "Notes the team shares.",
         icon: null,
         live: true,
+        updatedAt: "2026-11-19T12:00:00Z",
         manage: {
           powers: [],
           liveVersion: 1,

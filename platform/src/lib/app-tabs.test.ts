@@ -94,7 +94,12 @@ describe("how many each tab holds", () => {
     });
     expect(tabCounts(tiles)).toEqual({ all: 1, yours: 1, firmwide: 0, shared: 0 });
     // Asked for, it is under All apps and nowhere else: it was not shared with them.
-    expect(tabCounts(tiles, "", true)).toEqual({ all: 2, yours: 1, firmwide: 0, shared: 0 });
+    expect(tabCounts(tiles, "", { unlisted: true })).toEqual({
+      all: 2,
+      yours: 1,
+      firmwide: 0,
+      shared: 0,
+    });
   });
 
   it("is nothing in every tab for someone with no apps", () => {

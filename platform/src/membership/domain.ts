@@ -346,6 +346,8 @@ export function applyCommand(
       if (command.visibility === "public") made.publicApproved = true;
       made.publicRequestedBy = null;
     }
+    // What the app is for. A save that says nothing about it keeps what was chosen before.
+    const uses = command.uses ?? saved?.uses ?? [];
     // A person has one role on an app: the highest they were named with.
     const higher = new Set(command.managers);
     const settings: AppSettings = {
@@ -356,6 +358,7 @@ export function applyCommand(
       people: command.people
         .filter((person) => !higher.has(person.memberId) && !editors.includes(person.memberId))
         .sort((a, b) => a.memberId.localeCompare(b.memberId)),
+      ...(uses.length ? { uses } : {}),
     };
     state.apps = [...state.apps.filter((item) => item.id !== app.id), settings];
     return finish(
@@ -490,6 +493,7 @@ export function applyCommand(
         made.icon = command.icon ? { version: made.latest, kind: command.icon } : null;
         made.live = made.latest;
         made.preview = null;
+        made.updatedAt = meta.now;
       }
     } else if (command.type === "memberapp.live") {
       if (!owns && command.version === null)
@@ -499,6 +503,8 @@ export function applyCommand(
       if (command.version !== null && command.version > made.latest)
         fail(400, "That version was never published.");
       made.live = command.version;
+      // Going offline changes nothing a person gets, so it is not an update.
+      if (command.version !== null) made.updatedAt = meta.now;
       if (command.version !== null && command.version === made.preview) made.preview = null;
       if (command.version !== null && command.as) {
         made.name = command.as.name;
@@ -900,6 +906,7 @@ export function memberView(
       visibility: settings.visibility,
       managers: owners.map((owner) => owner.name),
       owners,
+      ...(settings.uses ? { uses: settings.uses } : {}),
       ...(canManage ? { settings } : {}),
     };
   };
@@ -925,6 +932,7 @@ export function memberView(
         // The version is in the address, so a browser never shows an icon that was replaced.
         icon: made.icon ? `/api/member-apps/${made.id}/icon?v=${made.icon.version}` : null,
         live: made.live !== null,
+        updatedAt: made.updatedAt ?? made.createdAt,
         ...(view.canEdit
           ? {
               manage: {

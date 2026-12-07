@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apps } from "../lib/apps";
+import { knownUseCases, MOST_USE_CASES, USE_CASE_IDS, type UseCaseId } from "./use-cases";
 
 /** What a member can do across Slice. These come from access levels and individual grants. */
 export const organizationPermissions = [
@@ -221,6 +222,11 @@ export interface AppSettings {
   editors?: string[];
   /** The app's viewers, each with the extra powers they were given, as the app declares them. */
   people: { memberId: string; powers: string[] }[];
+  /**
+   * What the app is for: IDs of use cases (src/membership/use-cases.ts), chosen by its owners.
+   * Missing from an app nobody has tagged.
+   */
+  uses?: UseCaseId[];
 }
 /**
  * An app a member made and published through the launcher (docs/member-apps.md). It lives at its
@@ -245,6 +251,11 @@ export interface MemberApp {
   live: number | null;
   /** How many versions have been published. */
   latest: number;
+  /**
+   * When what people get last changed: a version was published live, or another was made live.
+   * Missing from an app last changed before this was kept; `createdAt` stands in for it.
+   */
+  updatedAt?: string;
   /** Set once a Slice admin has saved it as Public. After that its owners can switch it freely. */
   publicApproved: boolean;
   /** The owner waiting for a Slice admin's OK to make it Public, if any. */
@@ -530,6 +541,8 @@ export interface AppView {
   managers: string[];
   /** The same owners, in the same order and under the same rule, as people. */
   owners: AppOwner[];
+  /** What the app is for, as use case IDs. Left out when its owners chose none. */
+  uses?: UseCaseId[];
   /** The full settings, only for someone who can manage the app. */
   settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */
@@ -544,6 +557,8 @@ export interface AppView {
     icon?: string | null;
     /** Whether a version is live. An offline app opens for nobody. */
     live: boolean;
+    /** When what people get last changed, or when it was started if that was never kept. */
+    updatedAt?: string;
     /** Only for someone who can edit the app. Named before editors existed. */
     manage?: {
       powers: MemberApp["powers"];
@@ -805,6 +820,13 @@ export const commandSchema = z.discriminatedUnion("type", [
         }),
       )
       .max(1000),
+    // Left out by a page loaded before use cases existed, and by a change that is only about
+    // who the app is shared with; the app then keeps the ones it has.
+    uses: z
+      .array(z.enum(USE_CASE_IDS))
+      .max(MOST_USE_CASES)
+      .transform((values) => knownUseCases(values))
+      .optional(),
   }),
   // Member apps (docs/member-apps.md). The ID's own rules are checked where it is created, so
   // the refusal can say what is wrong with it.

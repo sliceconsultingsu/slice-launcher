@@ -3,7 +3,13 @@
 // What anyone may open is decided by the server; this only arranges what it reported.
 import type { AppView } from "../membership/contracts";
 import { ownersOf } from "../people/owners";
-import { browse, builtInSections, type TabId, type VisibleApp } from "./app-sections";
+import {
+  browse,
+  builtInSections,
+  type Narrowing,
+  type TabId,
+  type VisibleApp,
+} from "./app-sections";
 import { apps, type LauncherApp } from "./apps";
 import { memberTiles, skillTiles } from "./member-app-model";
 
@@ -22,6 +28,7 @@ export function visibleApps(catalog: readonly LauncherApp[], told: readonly AppV
         canManage: view.canManage,
         sections: builtInSections(view),
         owners: ownersOf(view),
+        ...(view.uses?.length ? { uses: view.uses } : {}),
       });
   }
   return shown;
@@ -43,10 +50,10 @@ export const everyTile = (view: Told) => [...tilesFor(view), ...skillTiles(view.
 export function tabCounts(
   tiles: readonly VisibleApp[],
   query = "",
-  withUnlisted = false,
+  narrowing: Narrowing = {},
 ): Record<TabId, number> {
   const counts = {} as Record<TabId, number>;
-  for (const tab of browse(tiles, query, withUnlisted))
+  for (const tab of browse(tiles, query, narrowing))
     counts[tab.id] = tab.tiles.length + tab.skills.length;
   return counts;
 }

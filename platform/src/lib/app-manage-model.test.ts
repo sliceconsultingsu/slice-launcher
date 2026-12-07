@@ -13,6 +13,7 @@ import {
   ROLES,
   setPower,
   setRole,
+  setUse,
   startingDraft,
   toCommand,
   yourAccess,
@@ -125,6 +126,23 @@ describe("editing an app's settings", () => {
     expect(removePerson(saved, "ana").people).toEqual([]);
     expect(removePerson(saved, "max").managers).toEqual([]);
     expect(removePerson({ ...saved, editors: ["sam"] }, "sam").editors).toEqual([]);
+  });
+
+  it("tags an app with up to three use cases, kept in the list's order", () => {
+    expect(setUse(saved, "training", true).uses).toEqual(["training"]);
+    const two = setUse(setUse(saved, "training", true), "recruiting", true);
+    expect(two.uses).toEqual(["recruiting", "training"]);
+    // Ticking one it already has changes nothing, and neither does a fourth.
+    expect(setUse(two, "training", true)).toBe(two);
+    const three = setUse(two, "alumni", true);
+    expect(three.uses).toEqual(["recruiting", "alumni", "training"]);
+    expect(setUse(three, "marketing", true)).toBe(three);
+    expect(setUse(three, "alumni", false).uses).toEqual(["recruiting", "training"]);
+    // The save carries them, and an app nobody tagged says nothing about them.
+    expect(toCommand(three)).toMatchObject({ uses: ["recruiting", "alumni", "training"] });
+    expect(toCommand(saved)).not.toHaveProperty("uses");
+    expect(toCommand(setUse(two, "training", false))).toMatchObject({ uses: ["recruiting"] });
+    expect(saved).not.toHaveProperty("uses");
   });
 
   it("sends the whole settings as one command", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AppView } from "../membership/contracts";
-import { AppGridView, visibleApps } from "./app-grid-view";
+import { AppGridView, visibleApps, type VisibleApp } from "./app-grid-view";
 import type { LauncherApp } from "./apps";
 
 const app = (id: string): LauncherApp => ({
@@ -288,7 +288,7 @@ describe("the launcher grid", () => {
     const state = { kind: "ready" as const, apps: [...mine, theirs] };
     const off = render(state);
     expect(off).toContain(
-      '<label class="unlisted-switch"><input type="checkbox"/><span>Private apps you are not on <span class="app-tab-count">1</span></span></label>',
+      '<label class="unlisted-switch" title="Show the private apps nobody put you on"><input type="checkbox"/><span>Private <span class="app-tab-count">1</span></span></label>',
     );
     expect(off).not.toContain("Payroll run");
     expect(off).toContain('All apps</span> <span class="app-tab-count">1</span>');
@@ -323,6 +323,124 @@ describe("the launcher grid", () => {
     expect(off).toContain("unlisted-switch");
     expect(off).toContain("No apps have been shared with you yet.");
     expect(render(state, { startingUnlisted: true })).toContain("payroll app");
+  });
+
+  describe("use cases, grouping and sorting", () => {
+    const riley = { id: "riley", name: "Riley Example", title: "" };
+    const made = (id: string, name: string, extra: Partial<VisibleApp> = {}): VisibleApp => ({
+      app: { ...app(id), name },
+      isPrivate: false,
+      canManage: false,
+      sections: ["firmwide" as const],
+      href: `/build/${id}`,
+      ...extra,
+    });
+    const tiles = [
+      made("tracker", "Applicant tracker", {
+        uses: ["recruiting"],
+        owners: [riley],
+        updatedAt: "2026-12-01T00:00:00Z",
+      }),
+      made("match", "Alumni match", {
+        uses: ["recruiting", "alumni"],
+        updatedAt: "2026-12-05T00:00:00Z",
+      }),
+      made("guide", "Case guide", { kind: "skill" as const, uses: ["training"], owners: [riley] }),
+      made("ledger", "Ledger"),
+    ];
+    const state = { kind: "ready" as const, apps: tiles, me: "riley" };
+    const order = (html: string, ...names: string[]) =>
+      names.map((name) => html.indexOf(`>${name}</a>`));
+    const rising = (found: number[]) =>
+      found.every((at, index) => at > -1 && (index === 0 || at > found[index - 1]!));
+
+    it("says on a card what the app is for, and nothing on a card with no use case", () => {
+      const html = render(state);
+      expect(html).toContain('<ul aria-label="Use cases"');
+      expect(html.match(/<ul aria-label="Use cases"/g)).toHaveLength(3);
+      expect(html).toMatch(/<li class="[^"]*">Recruiting<\/li><li class="[^"]*">Alumni<\/li>/);
+    });
+
+    it("offers the use cases its apps have as buttons, and how to group and sort them", () => {
+      const html = render(state);
+      expect(html).toContain(
+        '<div class="use-filter" role="group" aria-label="Narrow to a use case">',
+      );
+      expect(html.match(/class="use-chip" aria-pressed="false"/g)).toHaveLength(3);
+      for (const name of ["Recruiting", "Alumni", "Training"])
+        expect(html).toContain(`aria-pressed="false">${name}</button>`);
+      // A use case no app here has is not offered.
+      expect(html).not.toContain(">Marketing</button>");
+      expect(html).toContain('<span class="app-arrange-label">Group by</span>');
+      expect(html).toContain('<option value="kind" selected="">App or skill</option>');
+      expect(html).toContain('<option value="name" selected="">Name</option>');
+      // Nobody with untagged apps only is offered use cases, and someone with no apps has no row.
+      expect(render({ kind: "ready", apps: [tiles[3]!] })).not.toContain("use-filter");
+      expect(render({ kind: "ready", apps: [] })).not.toContain("app-arrange");
+    });
+
+    it("starts as it always was: the apps by name, then the skills", () => {
+      const html = render(state);
+      expect(rising(order(html, "Alumni match", "Applicant tracker", "Ledger", "Case guide"))).toBe(
+        true,
+      );
+      expect(html).toContain('<h3 id="skills-all" class="app-section-title">Skills</h3>');
+    });
+
+    it("narrows every tab to the use cases picked, and counts what is left", () => {
+      const html = render(state, { startingUses: ["alumni", "training"] });
+      expect(html).toContain('aria-pressed="true">Alumni</button>');
+      expect(html).toContain('aria-pressed="false">Recruiting</button>');
+      expect(html).toContain("Alumni match");
+      expect(html).toContain("Case guide");
+      expect(html).not.toContain("Applicant tracker");
+      expect(html).not.toContain(">Ledger</a>");
+      expect(html).toContain('All apps</span> <span class="app-tab-count">2</span>');
+      // A tab with none of them says which use cases found nothing there.
+      expect(
+        render(state, { startingUses: ["alumni", "training"], startingTab: "yours" }),
+      ).toContain(
+        "No apps in Your apps are tagged Alumni or Training. Clear a use case to see more.",
+      );
+    });
+
+    it("groups by use case, with a count beside each and an app under each of its own", () => {
+      const html = render(state, { startingGroup: "use" });
+      expect(html).toContain(
+        '<h3 id="use-recruiting-all" class="app-section-title">Recruiting <span class="app-tab-count">2</span></h3>',
+      );
+      expect(html).toContain('No use case <span class="app-tab-count">1</span>');
+      // Alumni match is under Recruiting and under Alumni.
+      expect(html.match(/>Alumni match<\/a>/g)).toHaveLength(2);
+      expect(html).not.toContain('id="skills-all"');
+    });
+
+    it("groups by owner with the person's own first, and by nothing as one list", () => {
+      const html = render(state, { startingGroup: "owner" });
+      expect(html).toContain('<h3 id="owner-riley-all" class="app-section-title">You <span');
+      expect(html).toContain('No owner named <span class="app-tab-count">2</span>');
+      const flat = render(state, { startingGroup: "none" });
+      expect(flat).not.toContain("app-section-title");
+      expect(rising(order(flat, "Alumni match", "Applicant tracker", "Case guide", "Ledger"))).toBe(
+        true,
+      );
+    });
+
+    it("sorts by the last change, and by the person's own use once it is known", () => {
+      const updated = render(state, { startingSort: "updated", startingGroup: "none" });
+      expect(updated).toContain('<option value="updated" selected="">Last updated</option>');
+      expect(
+        rising(order(updated, "Alumni match", "Applicant tracker", "Case guide", "Ledger")),
+      ).toBe(true);
+      const used = render(state, {
+        startingSort: "used",
+        startingGroup: "none",
+        used: { ledger: 900, tracker: 60 },
+      });
+      expect(rising(order(used, "Ledger", "Applicant tracker", "Alumni match", "Case guide"))).toBe(
+        true,
+      );
+    });
   });
 
   it("searches skills with the apps and says how many of each it found", () => {

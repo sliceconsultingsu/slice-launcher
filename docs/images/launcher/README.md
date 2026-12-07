@@ -27,4 +27,13 @@ The three dots do not appear in the phone picture because the test browser repor
 
 ## Private apps a Slice admin is not on (December 7, 2026)
 
-Captured by the same test, with invented people and apps. [The box, ticked](private-switch-desktop.png) and [on a phone](private-switch-mobile.png): a Slice admin on **All apps** after ticking **Private apps you are not on**, which lists the three private apps nobody shared with them. Unticked, only the example app is listed. To retake them, copy the files named `launcher-private-switch-*.png` from `platform/test-results/`.
+Captured by the same test, with invented people and apps. [The box, ticked](private-switch-desktop.png) and [on a phone](private-switch-mobile.png): a Slice admin on **All apps** after ticking **Private**, which lists the three private apps nobody shared with them. Unticked, only the example app is listed. To retake them, copy the files named `launcher-private-switch-*.png` from `platform/test-results/`.
+
+## Use cases, grouping and sorting (December 7, 2026)
+
+Captured by `pnpm test:e2e` (`platform/tests/e2e/settings-member-apps.spec.ts`, the test that starts "an app's owners say what it is for") with invented people and apps.
+
+- [Grouped by use case, desktop](use-cases-desktop.png) and [on a phone](use-cases-mobile.png): the buttons for each use case under the search box, **Group by** and **Sort by** beside them, and each app's use cases on its card. An app with two use cases is under both headings.
+- [Choosing them](use-cases-settings-desktop.png): **What it is for**, at the end of an app's settings, with one of the six ticked.
+
+To retake them, copy `launcher-use-cases-*.png` and `use-cases-settings-desktop.png` from `platform/test-results/`.
