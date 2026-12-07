@@ -1,12 +1,15 @@
 "use client";
-// Positions and project teams: who is on the board and council, who manages and who consults, and
-// which team works for which client, one semester at a time. Everyone with the member directory
-// reads it. Someone who may assign positions and teams gets it as a board: the firm's people
-// beside the positions and teams, to drag a person onto one or to place them from a pop-up. What a
-// drop does is worked out in src/membership/board.ts; the parts here that only work things out
-// are plain functions of the membership view, so they are tested without a browser.
+// Positions and project teams: who is on the board and council, which team works for which client,
+// and who manages and who consults, one semester at a time. Everyone with the member directory
+// reads it as a record: leadership first, then the client teams, then the larger positions folded
+// to a line each. Someone who may assign positions and teams chooses Edit placements to get it
+// as a board: the firm's people beside the positions and teams, to drag a person onto one or to
+// place them from a pop-up. Nothing can be moved until they do, so a stray drag changes nothing.
+// What a drop does is worked out in src/membership/board.ts; the parts here that only work
+// things out are plain functions of the membership view, so they are tested without a browser.
 import { useState } from "react";
-import type { DragEvent, FormEvent, ReactNode } from "react";
+import type { DragEvent, ReactNode } from "react";
+import { AddProjectDialog } from "./add-project-dialog";
 import {
   changeRole,
   isEarlier,
@@ -19,7 +22,7 @@ import {
   takeOff,
 } from "./board";
 import type { Outcome, Place } from "./board";
-import { POSITIONS, PROJECT_ROLES } from "./contracts";
+import { OFFICE_POSITIONS, POSITIONS, PROJECT_ROLES } from "./contracts";
 import type {
   Command,
   PositionId,
@@ -79,12 +82,25 @@ export function earlierClients(firm: View["firm"], semester: string): string[] {
     .filter((client) => !now.has(client.toLowerCase()))
     .sort((a, b) => a.localeCompare(b));
 }
-
-function data(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-  return new FormData(event.currentTarget);
+/** The clients whose teams one person is on in a semester, by name. */
+export function clientsOf(firm: View["firm"], semester: string, memberId: string): string[] {
+  return firm.projects
+    .filter(
+      (project) =>
+        project.semester === semester &&
+        project.team.some((person) => person.memberId === memberId),
+    )
+    .map((project) => project.client)
+    .sort((a, b) => a.localeCompare(b));
 }
-const text = (form: FormData, key: string) => String(form.get(key) ?? "");
+/** A team as it is read: its manager first, then any junior manager, then its consultants. */
+export function teamInOrder(team: ProjectView["team"]): ProjectView["team"] {
+  const rank = (role: ProjectRole) => PROJECT_ROLES.findIndex((item) => item.id === role);
+  return [...team].sort((a, b) => rank(a.role) - rank(b.role));
+}
+/** A position with this many people or fewer opens with its people shown; a larger one is folded. */
+export const SHOWN_OPEN = 8;
+
 type Listed = View["members"][number];
 /** Nobody has given this person a name yet: they are listed as "Member" until someone does. */
 const unnamed = (member: Listed) => !member.name || member.name === "Member";
@@ -133,15 +149,19 @@ export function Roster({
   saveAll,
   busy,
   starting,
+  startEditing,
 }: {
   view: View;
   saveAll: SaveAll;
   busy: boolean;
   /** The semester to open on; the one it is now when left out. */
   starting?: string;
+  /** Opens ready to change, for someone who may. The page itself always opens as a record. */
+  startEditing?: boolean;
 }) {
   const [semester, setSemester] = useState(starting ?? view.firm.semester);
-  const [unlocked, setUnlocked] = useState("");
+  const [unlocked, setUnlocked] = useState(startEditing ? semester : "");
+  const [adding, setAdding] = useState(false);
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<Held | null>(null);
   const [over, setOver] = useState("");
@@ -150,9 +170,10 @@ export function Roster({
   const [last, setLast] = useState<Last | null>(null);
   const { firm } = view;
   const manage = view.permissions.includes("projects.manage");
-  // An earlier semester is a record: it opens as everyone reads it until someone asks to edit it.
+  // Every semester opens as a record, the way everyone reads it, until someone who may change it
+  // asks to. Choosing another semester goes back to reading.
   const earlier = isEarlier(semester, firm.semester);
-  const editing = manage && (!earlier || unlocked === semester);
+  const editing = manage && unlocked === semester;
   const groups = positionGroups(firm, semester);
   // Someone placing people needs every position to drop on; a reader is shown the ones in use.
   const lanes = editing
@@ -161,6 +182,8 @@ export function Roster({
           groups.find((group) => group.id === position.id) ?? { ...position, people: [] },
       )
     : groups;
+  const leadership = lanes.filter((group) => OFFICE_POSITIONS.includes(group.id));
+  const others = lanes.filter((group) => !OFFICE_POSITIONS.includes(group.id));
   const projects = firm.projects.filter((project) => project.semester === semester);
   const offered = earlierClients(firm, semester);
   const wanted = query.trim().toLowerCase();
@@ -297,25 +320,66 @@ export function Roster({
       </li>
     );
   };
-  /** One position or one team: a card that lists its people and takes a drop. */
-  const lane = (to: Place, title: string, rows: ReactNode[], foot?: ReactNode) => {
+  /** One person as they are read: their picture, their name, and a line under it. */
+  const chip = (who: { memberId: string; name: string; photo?: string }, under: ReactNode) => {
+    const name = named(who.memberId, who.name);
+    return (
+      <li key={who.memberId} className="board-chip">
+        <Avatar className="member-avatar board-avatar" name={name} photo={who.photo} size={26} />
+        <span className="board-who">
+          <a href={profileUrl(who.memberId)} draggable={false}>
+            {name}
+          </a>
+          {who.memberId === view.me.id ? " (you)" : ""}
+          {under && <small>{under}</small>}
+        </span>
+      </li>
+    );
+  };
+  /**
+   * One position or one team: a card that lists its people and, while editing, takes a drop.
+   * `fold` is for a position that can hold many people: it is one line, with how many, until
+   * it is opened. A folded card still takes a drop.
+   */
+  const lane = (
+    to: Place,
+    title: string,
+    rows: ReactNode[],
+    { foot, fold }: { foot?: ReactNode; fold?: ReactNode } = {},
+  ) => {
     const heading = `roster-${to.kind === "position" ? to.id : `project-${to.id}`}`;
+    const list =
+      rows.length > 0 ? (
+        <ul className={editing ? "overview-list" : "board-chips"} aria-labelledby={heading}>
+          {rows}
+        </ul>
+      ) : (
+        <p className="field-note board-empty">
+          {to.kind === "position" ? "Nobody yet." : "No team yet."}
+        </p>
+      );
     return (
       <section
         key={placeKey(to)}
-        className="account-card board-lane"
+        className={
+          to.kind === "project" ? "account-card board-lane board-team" : "account-card board-lane"
+        }
         aria-labelledby={heading}
         {...target(to)}
       >
-        <h3 id={heading}>{title}</h3>
-        {rows.length > 0 ? (
-          <ul className="overview-list" aria-labelledby={heading}>
-            {rows}
-          </ul>
+        {fold !== undefined && rows.length > 0 ? (
+          <details className="board-fold" open={rows.length <= SHOWN_OPEN}>
+            <summary>
+              <h3 id={heading}>{title}</h3>
+              <span className="field-note">{fold}</span>
+            </summary>
+            {list}
+          </details>
         ) : (
-          <p className="field-note board-empty">
-            {to.kind === "position" ? "Nobody yet." : "No team yet."}
-          </p>
+          <>
+            <h3 id={heading}>{title}</h3>
+            {list}
+          </>
         )}
         {foot}
       </section>
@@ -349,31 +413,89 @@ export function Roster({
       </li>
     );
   };
+  /** One position's card, with its people as rows to change or as names to read. */
+  const positionLane = (group: (typeof lanes)[number], folds: boolean) => {
+    const to: Place = { kind: "position", id: group.id };
+    const free = group.people.filter(
+      (who) => clientsOf(firm, semester, who.memberId).length === 0,
+    ).length;
+    return lane(
+      to,
+      group.name,
+      group.people.map((who) =>
+        editing
+          ? // Beside the buttons there is no room for an office, so it goes under the name.
+            row(who, to, group.name, who.office, null)
+          : chip(who, folds ? clientsOf(firm, semester, who.memberId).join(", ") : who.office),
+      ),
+      {
+        fold: folds
+          ? `${group.people.length}${free > 0 ? ` · ${free} on no team` : ""}`
+          : undefined,
+      },
+    );
+  };
+  /** Moves the page to one of its parts, and focus with it, without changing the address. */
+  const jump = (id: string) => {
+    const part = document.getElementById(id);
+    part?.scrollIntoView({ block: "start" });
+    part?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+  };
+  const nobody = lanes.length === 0;
 
   return (
     <>
-      <div className="section-toolbar">
-        <p>
-          Who holds which position, and who is on which client&apos;s team.
-          {manage ? "" : " Slice admins assign both."}
-        </p>
-        <label className="roster-semester">
-          Semester
-          <select
-            value={semester}
-            onChange={(event) => {
-              setSemester(event.target.value);
-              setLast(null);
-              setRemoving("");
-            }}
-          >
-            {rosterSemesters(firm).map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        </label>
+      <p className="board-intro">
+        Who holds which position, and who is on which client&apos;s team.
+        {manage ? "" : " Slice admins assign both."}
+      </p>
+      <div className="board-bar">
+        <nav className="board-jump" aria-label="On this page">
+          <button type="button" onClick={() => jump("roster-leadership")}>
+            Leadership
+          </button>
+          <button type="button" onClick={() => jump("roster-teams")}>
+            Client teams ({projects.length})
+          </button>
+          {(others.length > 0 || (manage && !editing)) && (
+            <button type="button" onClick={() => jump("roster-positions")}>
+              Positions
+            </button>
+          )}
+        </nav>
+        <div className="board-bar-end">
+          <label className="roster-semester">
+            Semester
+            <select
+              value={semester}
+              onChange={(event) => {
+                setSemester(event.target.value);
+                setLast(null);
+                setRemoving("");
+              }}
+            >
+              {rosterSemesters(firm).map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+          </label>
+          {editing && (
+            <button type="button" className="primary-button" onClick={() => setUnlocked("")}>
+              Done
+            </button>
+          )}
+          {manage && !editing && !earlier && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => setUnlocked(semester)}
+            >
+              Edit placements
+            </button>
+          )}
+        </div>
       </div>
-      {manage && !editing && (
+      {manage && !editing && earlier && (
         <p className="notice">
           {semester} is an earlier semester, kept as a record.{" "}
           <button type="button" className="text-button" onClick={() => setUnlocked(semester)}>
@@ -389,8 +511,8 @@ export function Roster({
           <aside className="account-card board-people" aria-labelledby="board-people">
             <h2 id="board-people">People</h2>
             <p className="field-note">
-              Drag a person onto a position or a team, or choose Place. Someone who is not listed
-              has to be added under Members first.
+              Drag a person onto a position or a team, or choose Place. Every change is saved at
+              once. Someone who is not listed has to be added under Members first.
             </p>
             <label className="search-label">
               <span className="sr-only">Search people</span>
@@ -422,143 +544,163 @@ export function Roster({
           </aside>
         )}
         <div className="board-places">
-          <section className="board-band" aria-labelledby="roster-positions">
-            <h2 id="roster-positions">Positions</h2>
-            {lanes.length === 0 && <p>Nobody has a position for {semester} yet.</p>}
-            <div className="board-lanes">
-              {lanes.map((group) =>
-                lane(
-                  { kind: "position", id: group.id },
-                  group.name,
-                  group.people.map((who) =>
-                    row(
-                      who,
-                      { kind: "position", id: group.id },
-                      group.name,
-                      // Beside the buttons there is no room for an office, so it goes under the name.
-                      editing && who.office,
-                      !editing && who.office && <span className="field-note">{who.office}</span>,
-                    ),
-                  ),
-                ),
-              )}
+          <section
+            className="board-band"
+            id="roster-leadership"
+            aria-labelledby="roster-leadership-title"
+          >
+            <h2 id="roster-leadership-title" tabIndex={-1}>
+              Leadership
+            </h2>
+            {nobody && <p>Nobody has a position for {semester} yet.</p>}
+            {!nobody && leadership.length === 0 && (
+              <p>Nobody is on the board or the council for {semester} yet.</p>
+            )}
+            <div className="board-lanes board-lanes-wide">
+              {leadership.map((group) => positionLane(group, false))}
             </div>
           </section>
-          <section className="board-band" aria-labelledby="roster-teams">
-            <h2 id="roster-teams">Client teams</h2>
-            {projects.length === 0 && !editing && (
-              <p>No client projects are listed for {semester} yet.</p>
-            )}
+          <section className="board-band" id="roster-teams" aria-labelledby="roster-teams-title">
+            <div className="board-band-head">
+              <h2 id="roster-teams-title" tabIndex={-1}>
+                Client teams
+              </h2>
+              {manage && (editing || !earlier) && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={() => setAdding(true)}
+                >
+                  Add a client project
+                </button>
+              )}
+            </div>
+            {projects.length === 0 && <p>No client projects are listed for {semester} yet.</p>}
             <div className="board-lanes">
-              {projects.map((project) =>
-                lane(
-                  { kind: "project", id: project.id },
+              {projects.map((project) => {
+                const to: Place = { kind: "project", id: project.id };
+                return lane(
+                  to,
                   project.client,
-                  project.team.map((who) =>
-                    row(
-                      who,
-                      { kind: "project", id: project.id },
-                      project.client,
-                      null,
-                      editing ? (
-                        <select
-                          className="board-role"
-                          aria-label={`${named(who.memberId, who.name)} on ${project.client} as`}
-                          value={who.role}
-                          disabled={busy}
-                          onChange={(event) =>
-                            void apply(
-                              changeRole(firm, {
-                                memberId: who.memberId,
-                                name: named(who.memberId, who.name),
-                                projectId: project.id,
-                                role: event.target.value as ProjectRole,
-                              }),
-                            )
-                          }
-                        >
-                          {PROJECT_ROLES.map((role) => (
-                            <option key={role.id} value={role.id}>
-                              {role.name}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <span className="field-note">{projectRoleName(who.role)}</span>
-                      ),
-                    ),
-                  ),
-                  editing && (
-                    <div className="roster-actions">
-                      {removing === project.id ? (
-                        <>
-                          <button
-                            className="secondary-button danger-button"
-                            type="button"
+                  editing
+                    ? project.team.map((who) =>
+                        row(
+                          who,
+                          to,
+                          project.client,
+                          null,
+                          <select
+                            className="board-role"
+                            aria-label={`${named(who.memberId, who.name)} on ${project.client} as`}
+                            value={who.role}
                             disabled={busy}
-                            onClick={() =>
-                              void saveAll([{ type: "project.remove", id: project.id }])
+                            onChange={(event) =>
+                              void apply(
+                                changeRole(firm, {
+                                  memberId: who.memberId,
+                                  name: named(who.memberId, who.name),
+                                  projectId: project.id,
+                                  role: event.target.value as ProjectRole,
+                                }),
+                              )
                             }
                           >
-                            Yes, remove {project.client}
-                          </button>
+                            {PROJECT_ROLES.map((role) => (
+                              <option key={role.id} value={role.id}>
+                                {role.name}
+                              </option>
+                            ))}
+                          </select>,
+                        ),
+                      )
+                    : teamInOrder(project.team).map((who) =>
+                        // A team is mostly consultants, so only the others are said.
+                        chip(who, who.role === "consultant" ? null : projectRoleName(who.role)),
+                      ),
+                  {
+                    foot: editing && (
+                      <div className="roster-actions">
+                        {removing === project.id ? (
+                          <>
+                            <button
+                              className="secondary-button danger-button"
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void saveAll([{ type: "project.remove", id: project.id }])
+                              }
+                            >
+                              Yes, remove {project.client}
+                            </button>
+                            <button
+                              className="text-button"
+                              type="button"
+                              onClick={() => setRemoving("")}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
                           <button
                             className="text-button"
                             type="button"
-                            onClick={() => setRemoving("")}
+                            disabled={busy}
+                            onClick={() => setRemoving(project.id)}
                           >
-                            Cancel
+                            Remove project
                           </button>
-                        </>
-                      ) : (
-                        <button
-                          className="text-button"
-                          type="button"
-                          disabled={busy}
-                          onClick={() => setRemoving(project.id)}
-                        >
-                          Remove project
-                        </button>
-                      )}
-                    </div>
-                  ),
-                ),
-              )}
-              {editing && (
-                <form
-                  className="account-card form-stack"
-                  onSubmit={(event) => {
-                    const form = data(event);
-                    void saveAll([
-                      { type: "project.save", client: text(form, "client"), semester, team: [] },
-                    ]);
-                    event.currentTarget.reset();
-                  }}
-                >
-                  <fieldset disabled={busy}>
-                    <legend>Add a client project</legend>
-                    <label>
-                      Client
-                      <input name="client" required maxLength={80} list="roster-clients" />
-                    </label>
-                    <datalist id="roster-clients">
-                      {offered.map((client) => (
-                        <option key={client} value={client} />
-                      ))}
-                    </datalist>
-                    <p className="field-note">
-                      A project is one client&apos;s work for {semester}. Put its manager and
-                      consultants on it once it is listed. The same client next semester is a new
-                      project, so this semester&apos;s team stays on record.
-                    </p>
-                    <button className="primary-button" type="submit">
-                      {busy ? "Saving…" : "Add project"}
-                    </button>
-                  </fieldset>
-                </form>
-              )}
+                        )}
+                      </div>
+                    ),
+                  },
+                );
+              })}
             </div>
           </section>
+          {(others.length > 0 || (manage && !editing)) && (
+            <section
+              className="board-band"
+              id="roster-positions"
+              aria-labelledby="roster-positions-title"
+            >
+              <h2 id="roster-positions-title" tabIndex={-1}>
+                Positions
+              </h2>
+              <div className="board-folds">
+                {others.map((group) => positionLane(group, true))}
+                {manage && !editing && (
+                  <section className="account-card board-lane" aria-labelledby="roster-unplaced">
+                    {people.unplaced.length > 0 ? (
+                      <details className="board-fold" open={people.unplaced.length <= SHOWN_OPEN}>
+                        <summary>
+                          <h3 id="roster-unplaced">Not placed yet</h3>
+                          <span className="field-note">{people.unplaced.length}</span>
+                        </summary>
+                        <ul className="board-chips" aria-labelledby="roster-unplaced">
+                          {people.unplaced.map((member) =>
+                            chip(
+                              { memberId: member.id, name: shown(member), photo: member.photo },
+                              "email" in member && member.email !== shown(member)
+                                ? member.email
+                                : null,
+                            ),
+                          )}
+                        </ul>
+                      </details>
+                    ) : (
+                      <>
+                        <h3 id="roster-unplaced">Not placed yet</h3>
+                        <p className="field-note board-empty">
+                          Everyone has a place for {semester}.
+                        </p>
+                      </>
+                    )}
+                  </section>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       </div>
       {said && (
@@ -596,6 +738,14 @@ export function Roster({
           to={placing.to}
           onPlace={(placement) => void apply(place(firm, semester, placement))}
           onClose={() => setPlacing(null)}
+        />
+      )}
+      {adding && (
+        <AddProjectDialog
+          semester={semester}
+          offered={offered}
+          onAdd={(client) => void saveAll([{ type: "project.save", client, semester, team: [] }])}
+          onClose={() => setAdding(false)}
         />
       )}
     </>

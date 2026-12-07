@@ -997,8 +997,67 @@ summary:focus-visible {
   align-items: center;
   gap: 8px 18px;
 }
-/* The board on Positions and projects: the firm's people beside the semester's positions and
-   client teams. Someone who may place people drags a row onto a card; everyone else reads it. */
+/* Positions and projects. It opens as a record: leadership, then the client teams three across,
+   then the larger positions folded to a line each. Someone who may place people chooses Edit
+   placements, and it becomes a board: the firm's people beside the cards, to drag onto one. */
+.board-intro {
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--muted);
+}
+/* The parts of the page, the semester and the way into editing stay in reach while it scrolls. */
+.board-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  margin: 0 0 18px;
+  padding: 10px 0;
+  background: var(--canvas);
+}
+.board-jump,
+.board-bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.board-bar-end {
+  gap: 12px;
+}
+.board-jump button {
+  min-height: var(--control);
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.board-jump button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.board-band {
+  scroll-margin-top: 72px;
+}
+.board-band h2:focus {
+  outline: none;
+}
+.board-band-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+}
+.board-band .board-band-head h2 {
+  margin: 0;
+}
 .board {
   display: grid;
   gap: 24px;
@@ -1014,8 +1073,8 @@ summary:focus-visible {
    in view to drop a person. */
 .board-people {
   position: sticky;
-  top: 24px;
-  max-height: calc(100dvh - 48px);
+  top: 72px;
+  max-height: calc(100dvh - 96px);
   overflow-y: auto;
 }
 .board-people .search-label {
@@ -1038,21 +1097,82 @@ summary:focus-visible {
   gap: 28px;
   min-width: 0;
 }
-.board-band > h2 {
+.board-band h2 {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
   margin: 0 0 12px;
 }
-/* Cards are wider for a reader, whose rows end in an office or a role written out. */
+/* Read, a card is names only, so three teams fit across. A row to change carries a role menu
+   and two buttons, and needs more room. */
 .board-lanes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
   gap: 16px;
   align-items: start;
 }
+.board-lanes-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+}
 .board-editing .board-lanes {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.board-folds {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* People as they are read: a picture and a name, several across where there is room. */
+.board-chips {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  gap: 12px 16px;
+}
+.board-team .board-chips {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.board-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+.board-chip .board-who {
+  flex: 1 1 auto;
+}
+/* A position that can hold many people is one line, with how many, until it is opened. */
+.board-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+.board-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.board-fold > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 3px auto;
+  border-right: 1.7px solid var(--label);
+  border-bottom: 1.7px solid var(--label);
+  transform: rotate(45deg);
+}
+.board-fold[open] > summary::after {
+  margin-bottom: -3px;
+  transform: rotate(225deg);
+}
+.board-fold .overview-list {
+  margin-top: 8px;
 }
 .board-lane .roster-actions {
   margin-top: 12px;
@@ -1190,6 +1310,14 @@ summary:focus-visible {
   .board-people {
     position: static;
     max-height: 60dvh;
+  }
+  /* On a phone the bar is two lines, too much to keep over the page. */
+  .board-bar {
+    position: static;
+    padding: 0;
+  }
+  .board-band {
+    scroll-margin-top: 12px;
   }
 }
 /* Dragging is for a mouse. A finger uses Place and Move, so the row does not offer a grip. */
