@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
-import { OPEN_LIMITS, recordOpenChange } from "./open";
+import { OPEN_LIMITS, openKind, recordOpenChange } from "./open";
 
 let fixture: Awaited<ReturnType<typeof database>>;
 beforeAll(async () => {
@@ -82,5 +82,34 @@ describe("counting an app's changes from people outside Slice", () => {
     } finally {
       await fixture.db.prepare("ALTER TABLE open_changes_away RENAME TO open_changes").run();
     }
+  });
+});
+
+describe("which addresses of an app are open ones", () => {
+  it("knows a page, a call to the app's code and a file of the kit", () => {
+    for (const path of ["/open", "/open/", "/open/form", "/open/img/a.png"])
+      expect(openKind(path), path).toBe("page");
+    expect(openKind("/api/open/x")).toBe("api");
+    expect(openKind("/api/open/")).toBe("api");
+    expect(openKind("/__slice/kit/1/kit.js")).toBe("kit");
+  });
+
+  it("takes nothing else for one, however close its name", () => {
+    for (const path of [
+      "/",
+      "/openx",
+      "/open-house",
+      "/opening/form",
+      "/Open/form",
+      "/api/open",
+      "/api/openx/a",
+      "/API/open/a",
+      "/api/items",
+      "/__slice/me",
+      "/__slice/kit/2/kit.js",
+      "/__slice/kit/1",
+      "/docs/open/form",
+    ])
+      expect(openKind(path), path).toBeNull();
   });
 });

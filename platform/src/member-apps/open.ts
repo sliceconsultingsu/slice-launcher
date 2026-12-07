@@ -2,6 +2,7 @@
 // Slice"; design in docs/superpowers/specs/2026-12-07-open-pages-design.md). An app a Slice admin
 // has opened answers anyone, signed in or not, at its addresses under /open/ and /api/open/. This
 // file holds what that costs an app at most, and the count behind the daily limit.
+import { KIT } from "../app-shape/rules";
 
 /**
  * What people outside Slice may send one app. The limits are per app and not per visitor: a room
@@ -50,3 +51,20 @@ export async function recordOpenChange(
     return "failed";
   }
 }
+
+/**
+ * Which kind of open address this is, or null for an address that is for members: a page or file
+ * under /open/, a call to the app's server code under /api/open/, or one of the kit's files,
+ * which are Slice OS's own and public. The address is compared as the browser sent it, so a name
+ * that merely starts the same way ("/openx", "/API/open/") is not one.
+ */
+export function openKind(pathname: string): "page" | "api" | "kit" | null {
+  if (pathname === "/open" || pathname.startsWith("/open/")) return "page";
+  if (pathname.startsWith("/api/open/")) return "api";
+  if (pathname.startsWith(`${KIT}/`)) return "kit";
+  return null;
+}
+
+/** Whether a version has a public side at all: at least one file under open/. */
+export const hasOpenFiles = (files: readonly { path: string }[]) =>
+  files.some((file) => file.path.startsWith("open/"));

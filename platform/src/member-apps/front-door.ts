@@ -9,6 +9,7 @@ import { cookie } from "../membership/session";
 import { appIdentity, redeemPass, startState, STATE_COOKIE } from "./app-sessions";
 import { setAsking } from "./asking";
 import type { AppFiles } from "./files";
+import { hasOpenFiles, openKind } from "./open";
 import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
@@ -62,7 +63,22 @@ export type FrontDoorDeps = {
    * shape has nothing to run on.
    */
   kit?: (name: string) => Promise<{ body: ArrayBuffer; type: string } | null>;
+  /**
+   * Pages open to people outside Slice (docs/member-apps.md, "Pages open to people outside
+   * Slice"). Left out, or with `enabled` false, no app answers anyone who is not signed in.
+   */
+  open?: {
+    /** The one switch for all of Slice OS. */
+    enabled: boolean;
+    /** False once this app has had its changes, or its reads, for the minute. */
+    pace(appId: string, what: "change" | "read"): Promise<boolean>;
+    /** Counts one change today (recordOpenChange in ./open). */
+    today(appId: string): Promise<"counted" | "full" | "failed">;
+  };
 };
+
+/** Asks search engines to leave an open page out. A request, not a lock. */
+const UNLISTED = { "X-Robots-Tag": "noindex, nofollow" };
 
 /** The address, at every app, that a page reports to while it is in use, and its script. */
 const SEEN_PATH = "/__slice/seen";
@@ -217,6 +233,102 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     return loaded;
   };
 
+  /**
+   * React, the kit and Slice's look, for an app in the shape. They are the launcher's own files,
+   * answered at the app's address so the app loads nothing from anywhere else.
+   */
+  async function kitFile(request: Request, pathname: string): Promise<Response> {
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+    const name = pathname.slice(KIT.length + 1);
+    const file = ([...KIT_FILES, ...KIT_FONTS] as readonly string[]).includes(name)
+      ? ((await deps.kit?.(name)) ?? null)
+      : null;
+    if (!file) return text(404, "Not found");
+    return new Response(request.method === "HEAD" ? null : file.body, {
+      status: 200,
+      headers: {
+        "Content-Type": file.type,
+        "Content-Length": String(file.body.byteLength),
+        // Within a shape's number the kit only gains things, so a copy a few minutes old is fine.
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+
+  /**
+   * One of a version's pages or files. `member` is the person it is opened by, whose use of the
+   * app is counted; null for someone who is not identified, who is answered only at an open
+   * page, and otherwise not here at all (null).
+   *
+   * An open page is one under /open/ in a version that has a public side. It is served the same
+   * way to everyone, a member trying it included: as published, with nothing added and nobody's
+   * use counted, so what a member tried is what an outsider gets.
+   */
+  async function page(
+    request: Request,
+    appId: string,
+    shown: number,
+    member: string | null,
+  ): Promise<Response | null> {
+    const url = new URL(request.url);
+    const inFrame = framed(request);
+    // Only what the live version's saved record lists is served, from that publish's own files.
+    const live = await record(appId, shown);
+    const open = openKind(url.pathname) === "page" && Boolean(live && hasOpenFiles(live.files));
+    if (!open && member === null) return null;
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname).slice(1);
+    } catch {
+      return text(404, "Not found");
+    }
+    if (path === "" || path.endsWith("/") || (open && path === "open"))
+      path += path === "open" ? "/index.html" : "index.html";
+    if (!pathPattern.test(path)) return text(404, "Not found");
+    let listed = live?.files.find((file) => file.path === path);
+    // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
+    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one,
+    // and only when it is opened as a page: on its own, or in the frame under the app's bar,
+    // where a reload has to find the screen the person was on.
+    if (!open && !listed && live?.shape && (opening(request) || inFrame)) {
+      const name = url.pathname.replace(/^\/|\/$/g, "");
+      if (live.files.some((file) => screenName(file.path) === name)) {
+        path = "index.html";
+        listed = live.files.find((file) => file.path === path);
+      }
+    }
+    const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
+    if (!listed || !stored) return text(404, "Not found");
+    // A page the person opened is one use of the app, and is given the script that counts their
+    // time in it: in the frame under the app's bar, where apps are opened, or at its own address.
+    const counted =
+      !open &&
+      member !== null &&
+      deps.usage !== undefined &&
+      listed.type.startsWith("text/html") &&
+      (opening(request) || inFrame);
+    let body: ArrayBuffer = stored.body;
+    if (counted) {
+      const whole = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
+      whole.set(new Uint8Array(stored.body), 0);
+      whole.set(SEEN_TAG, stored.body.byteLength);
+      body = whole.buffer;
+      await deps.usage?.open(member, appId);
+    }
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "Content-Type": listed.type,
+        "Content-Length": String(body.byteLength),
+        "Cache-Control": "private, no-cache",
+        ...(open ? UNLISTED : {}),
+      },
+    });
+  }
+
   async function answer(request: Request, appId: string): Promise<Response> {
     const url = new URL(request.url);
     const own = appAddress(deps.origin, appId);
@@ -254,6 +366,28 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Who is signed in comes first, so a browser that is not signed in learns nothing, not even
     // whether this app exists.
     const identity = await appIdentity(deps.db, appId, request);
+
+    // The one place a request is answered without knowing who sent it: an open address of an
+    // app a Slice admin has opened to people outside Slice, while that app is live. Anything
+    // else falls through to the checks below, unchanged, so an app nobody opened tells a browser
+    // that is not signed in exactly what it always did.
+    const kind = deps.open?.enabled ? openKind(url.pathname) : null;
+    const early = kind ? await deps.loadState() : null;
+    const opened = early ? appsOnly(early).find((item) => item.id === appId) : undefined;
+    if (kind && early && opened?.openPages && opened.live !== null) {
+      // A preview is still only for the people who run the app, signed in at it.
+      const known = identity && early.members.find((item) => item.subject === identity.subject);
+      const runs =
+        known && known.email === identity.email && known.status === "active"
+          ? editsApp(early, known, appId)
+          : false;
+      const shown = shownVersion(opened, runs) ?? opened.live;
+      if (kind === "kit") return kitFile(request, url.pathname);
+      if (kind === "api") return json(404, { error: "This app has no server code." });
+      const answered = await page(request, appId, shown, null);
+      if (answered) return answered;
+    }
+
     if (!identity) {
       if (!opening(request) && !inFrame) return json(401, { error: "Sign in to Slice." });
       // Start signing in: a state only this browser holds, which the launcher's pass must match.
@@ -265,7 +399,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     }
 
     // Current membership and app access, on every request.
-    const state = await deps.loadState();
+    const state = early ?? (await deps.loadState());
     // A skill has an ID from the same pool but no address: it is answered like no app at all.
     const app = appsOnly(state).find((item) => item.id === appId);
     if (!app) return text(404, "Not found");
@@ -390,25 +524,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         },
       });
     }
-    // React, the kit and Slice's look, for an app in the shape. They are the launcher's own
-    // files, answered at the app's address so the app loads nothing from anywhere else.
-    if (url.pathname.startsWith(`${KIT}/`)) {
-      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
-      const name = url.pathname.slice(KIT.length + 1);
-      const file = ([...KIT_FILES, ...KIT_FONTS] as readonly string[]).includes(name)
-        ? ((await deps.kit?.(name)) ?? null)
-        : null;
-      if (!file) return text(404, "Not found");
-      return new Response(request.method === "HEAD" ? null : file.body, {
-        status: 200,
-        headers: {
-          "Content-Type": file.type,
-          "Content-Length": String(file.body.byteLength),
-          // Within a shape's number the kit only gains things, so a copy a few minutes old is fine.
-          "Cache-Control": "private, max-age=300",
-        },
-      });
-    }
+    if (url.pathname.startsWith(`${KIT}/`)) return kitFile(request, url.pathname);
     // Everything else under /__slice/ is the launcher's. An app's tools are answered there
     // (/__slice/tools/<name>), so a page can never call one: only the launcher does, for an AI.
     if (url.pathname.startsWith("/__slice/")) return text(404, "Not found");
@@ -439,53 +555,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       }
     }
 
-    if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
-    let path: string;
-    try {
-      path = decodeURIComponent(url.pathname).slice(1);
-    } catch {
-      return text(404, "Not found");
-    }
-    if (path === "" || path.endsWith("/")) path += "index.html";
-    if (!pathPattern.test(path)) return text(404, "Not found");
-    // Only what the live version's saved record lists is served, from that publish's own files.
-    const live = await record(appId, shown);
-    let listed = live?.files.find((file) => file.path === path);
-    // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
-    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one,
-    // and only when it is opened as a page: on its own, or in the frame under the app's bar,
-    // where a reload has to find the screen the person was on.
-    if (!listed && live?.shape && (opening(request) || inFrame)) {
-      const name = url.pathname.replace(/^\/|\/$/g, "");
-      if (live.files.some((file) => screenName(file.path) === name)) {
-        path = "index.html";
-        listed = live.files.find((file) => file.path === path);
-      }
-    }
-    const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
-    if (!listed || !stored) return text(404, "Not found");
-    // A page the person opened is one use of the app, and is given the script that counts their
-    // time in it: in the frame under the app's bar, where apps are opened, or at its own address.
-    const counted =
-      deps.usage !== undefined &&
-      listed.type.startsWith("text/html") &&
-      (opening(request) || inFrame);
-    let body: ArrayBuffer = stored.body;
-    if (counted) {
-      const page = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
-      page.set(new Uint8Array(stored.body), 0);
-      page.set(SEEN_TAG, stored.body.byteLength);
-      body = page.buffer;
-      await deps.usage?.open(member.id, appId);
-    }
-    return new Response(request.method === "HEAD" ? null : body, {
-      status: 200,
-      headers: {
-        "Content-Type": listed.type,
-        "Content-Length": String(body.byteLength),
-        "Cache-Control": "private, no-cache",
-      },
-    });
+    return (await page(request, appId, shown, member.id)) ?? text(404, "Not found");
   }
 
   return async (request: Request, appId: string): Promise<Response> =>

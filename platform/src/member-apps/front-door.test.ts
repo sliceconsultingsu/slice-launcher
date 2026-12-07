@@ -2212,3 +2212,276 @@ describe("an app a Slice admin has said is told people's details", () => {
     expect(asked).toEqual([{ app: "notes", member: "max-member" }]);
   });
 });
+
+describe("an app a Slice admin has opened to people outside Slice", () => {
+  const home = "<!doctype html><title>Welcome</title>";
+  const form = "<!doctype html><title>Sign up</title><form></form>";
+  const opened = (extra: Record<string, unknown> = {}) =>
+    publishNotes({
+      files: [
+        { path: "index.html", text: page },
+        { path: "js/app.js", text: "console.log('notes')" },
+        { path: "docs/index.html", text: "<p>docs</p>" },
+        { path: "secret.json", text: '{"secret":true}' },
+        { path: "open/index.html", text: home },
+        { path: "open/form.html", text: form },
+        { path: "open/img/dot.png", base64: "iVBORw0KGgo=" },
+      ],
+      ...extra,
+    });
+  const always = {
+    enabled: true,
+    pace: async () => true,
+    today: async () => "counted" as const,
+  };
+  /**
+   * The same people and apps, with "notes" published with a public side and opened by the Slice
+   * admin. `opens` is what was counted as a member's use; an outsider is never counted.
+   */
+  async function open(given: Parameters<typeof createFrontDoor>[0]["open"] | null = always) {
+    const context = await setup();
+    await context.apps.publish(who("ana"), "notes", opened());
+    await context.save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+    const opens: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => context.repository.load(),
+      version: (appId, version) => context.repository.version(appId, version),
+      files: context.files,
+      origin: launcher,
+      kit: async (name) =>
+        name === "kit.js"
+          ? { body: new TextEncoder().encode("kit").buffer, type: "text/javascript" }
+          : null,
+      usage: {
+        open: async (memberId, appId) => void opens.push(`${memberId} ${appId}`),
+        seen: async () => {},
+      },
+      ...(given ? { open: given } : {}),
+    });
+    return { ...context, door, opens };
+  }
+  /** What a page's own code sends: not a page being opened. */
+  const called = { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty", Accept: "*/*" };
+  const signIn = (response: Response, appId = "notes") =>
+    response.status === 302 && where(response).startsWith(`${launcher}/api/app-pass?app=${appId}&`);
+
+  it("serves its pages and files under /open/ to a browser that is not signed in", async () => {
+    const { door, opens } = await open();
+    for (const path of ["/open", "/open/"]) {
+      const response = await door(request("notes", path), "notes");
+      expect(response.status, path).toBe(200);
+      // Byte for byte what was published: nothing is added to an outsider's page.
+      expect(await response.text(), path).toBe(home);
+    }
+    const sent = await door(request("notes", "/open/form.html"), "notes");
+    expect(sent.status).toBe(200);
+    expect(sent.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(await sent.text()).toBe(form);
+    const picture = await door(
+      request("notes", "/open/img/dot.png", {
+        headers: { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image", Accept: "*/*" },
+      }),
+      "notes",
+    );
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("Content-Type")).toBe("image/png");
+    expect(opens).toEqual([]);
+  });
+
+  it("asks search engines to stay away, keeps the browser rules and sets no cookie", async () => {
+    const { door } = await open();
+    const response = await door(request("notes", "/open/form.html"), "notes");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(response.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  });
+
+  it("still sends the same browser to sign in everywhere else", async () => {
+    const { door } = await open();
+    for (const path of ["/", "/docs/", "/secret.json", "/js/app.js"])
+      expect(signIn(await door(request("notes", path), "notes")), path).toBe(true);
+    for (const path of ["/secret.json", "/__slice/me", "/js/app.js", "/api/items"]) {
+      const response = await door(request("notes", path, { headers: called }), "notes");
+      expect(response.status, path).toBe(401);
+    }
+  });
+
+  it("answers the kit's files, which are public, and no other name", async () => {
+    const { door } = await open();
+    const kit = await door(request("notes", "/__slice/kit/1/kit.js", { headers: called }), "notes");
+    expect(kit.status).toBe(200);
+    expect(await kit.text()).toBe("kit");
+    expect(
+      (await door(request("notes", "/__slice/kit/1/secret.js", { headers: called }), "notes"))
+        .status,
+    ).toBe(404);
+    // At an app nobody opened, the kit is still for people who may open the app.
+    expect(
+      (await door(request("ledger", "/__slice/kit/1/kit.js", { headers: called }), "ledger"))
+        .status,
+    ).toBe(401);
+  });
+
+  it("treats a browser signed in somewhere else, or signed out, as an outsider and not as a stranger to refuse", async () => {
+    const { door, enter } = await open();
+    const elsewhere = await enter("sam", "ledger");
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: elsewhere.cookie }), "notes"))
+        .status,
+    ).toBe(200);
+    // Sam is a member who is not on "notes": signed in at it, he is refused its member pages
+    // and still gets its open ones.
+    const sam = await enter("sam");
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: sam.cookie }), "notes")).status,
+    ).toBe(200);
+    expect(where(await door(request("notes", "/", { cookie: sam.cookie }), "notes"))).toBe(
+      `${launcher}/about/notes`,
+    );
+    const max = await enter("max");
+    await endSession(max.atLauncher, fixture.db);
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: max.cookie }), "notes")).status,
+    ).toBe(200);
+  });
+
+  it("never serves a member's file at an address that looks open and climbs out", async () => {
+    const { door } = await open();
+    for (const path of [
+      "/open/..%2Findex.html",
+      "/open/..%2Fsecret.json",
+      "/open/%2E%2E%2Fjs/app.js",
+    ])
+      expect((await door(request("notes", path), "notes")).status, path).toBe(404);
+    // The browser's own reading of ".." leaves /open/ behind, so these are member addresses.
+    for (const path of [
+      "/open/%2e%2e/secret.json",
+      "/open/../secret.json",
+      "/openx/a",
+      "/open-house",
+    ])
+      expect(signIn(await door(request("notes", path), "notes")), path).toBe(true);
+    expect((await door(request("notes", "/open/nowhere.html"), "notes")).status).toBe(404);
+  });
+
+  it("closes on the next request when the allowance is taken back, the app goes offline or is deleted", async () => {
+    const { door, save } = await open();
+    const outside = () => door(request("notes", "/open/form.html"), "notes");
+    expect((await outside()).status).toBe(200);
+    await save("owner-sub", { type: "memberapp.open", id: "notes", allow: false });
+    expect(signIn(await outside())).toBe(true);
+    await save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+    expect((await outside()).status).toBe(200);
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
+    expect(signIn(await outside())).toBe(true);
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: 2 });
+    expect((await outside()).status).toBe(200);
+    await save("ana-sub", { type: "memberapp.delete", id: "notes" });
+    expect(signIn(await outside())).toBe(true);
+  });
+
+  it.each([
+    ["switched off", { ...always, enabled: false }],
+    ["not set up", null],
+  ])(
+    "answers nobody from outside while open pages are %s for all of Slice OS",
+    async (_, given) => {
+      const { door } = await open(given);
+      expect(signIn(await door(request("notes", "/open/form.html"), "notes"))).toBe(true);
+      expect(
+        (await door(request("notes", "/__slice/kit/1/kit.js", { headers: called }), "notes"))
+          .status,
+      ).toBe(401);
+    },
+  );
+
+  it("leaves an app nobody opened to its members, files under open/ and all", async () => {
+    const { door, apps, enter, opens } = await open();
+    await apps.publish(
+      who("sam"),
+      "ledger",
+      publishNotes({
+        name: "Ledger",
+        powers: [],
+        files: [
+          { path: "index.html", text: "ledger" },
+          { path: "open/form.html", text: form },
+        ],
+      }),
+    );
+    expect(signIn(await door(request("ledger", "/open/form.html"), "ledger"), "ledger")).toBe(true);
+    const sam = await enter("sam", "ledger");
+    const tried = await door(
+      request("ledger", "/open/form.html", { cookie: sam.cookie }),
+      "ledger",
+    );
+    expect(tried.status).toBe(200);
+    // What a member tries is what an outsider will get: the page as published, counted for nobody.
+    expect(await tried.text()).toBe(form);
+    expect(tried.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(opens).toEqual([]);
+    // Its member pages are counted as they always were.
+    await door(request("ledger", "/", { cookie: sam.cookie }), "ledger");
+    expect(opens).toEqual(["sam-member ledger"]);
+  });
+
+  it("shows an outsider what is live, and a preview only to the people who run the app", async () => {
+    const { door, apps, enter } = await open();
+    const next = "<!doctype html><title>Sign up, next</title>";
+    await apps.publish(
+      who("ana"),
+      "notes",
+      opened({
+        files: [
+          { path: "index.html", text: page },
+          { path: "open/form.html", text: next },
+        ],
+      }),
+      { preview: true },
+    );
+    const at = async (cookie?: string) =>
+      (await door(request("notes", "/open/form.html", { cookie }), "notes")).text();
+    expect(await at()).toBe(form);
+    expect(await at((await enter("max")).cookie)).toBe(form);
+    expect(await at((await enter("ana")).cookie)).toBe(next);
+  });
+
+  it("is not open while it has never been live", async () => {
+    const context = await setup();
+    await context.apps.create(who("ana"), { id: "forms", name: "Forms", description: "Forms." });
+    await context.apps.publish(who("ana"), "forms", opened({ name: "Forms" }), { preview: true });
+    await context.save("owner-sub", { type: "memberapp.open", id: "forms", allow: true });
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => context.repository.load(),
+      version: (appId, version) => context.repository.version(appId, version),
+      files: context.files,
+      origin: launcher,
+      open: always,
+    });
+    expect(signIn(await door(request("forms", "/open/form.html"), "forms"), "forms")).toBe(true);
+    // The person building it still tries its open page, in the preview.
+    const ana = await context.enter("ana", "forms");
+    expect(
+      await (
+        await door(request("forms", "/open/form.html", { cookie: ana.cookie }), "forms")
+      ).text(),
+    ).toBe(form);
+  });
+
+  it("takes no change at a page's address", async () => {
+    const { door } = await open();
+    const response = await door(
+      request("notes", "/open/form.html", {
+        method: "POST",
+        headers: { Origin: "https://notes.slice.example" },
+        body: "x",
+      }),
+      "notes",
+    );
+    expect(response.status).toBe(405);
+  });
+});
