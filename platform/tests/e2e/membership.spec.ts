@@ -188,8 +188,10 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await expect(member.getByRole("heading", { name: "Synthetic Member", level: 2 })).toBeVisible();
     await expect(member.getByText("+1 (315) 555-0100")).toHaveCount(0);
     await expect(member.getByText("Still to add")).toHaveCount(0);
-    await expect(member.locator(".stat-tile")).toHaveCount(4);
-    await expect(member.getByText("Updated your profile").first()).toBeVisible();
+    // No row of numbers: their app use is one card, and what they did is listed by day.
+    await expect(member.locator(".stat-tile")).toHaveCount(0);
+    await expect(member.getByRole("heading", { name: "Your app use" })).toBeVisible();
+    await expect(member.locator(".activity-days").getByText(/^Updated your profile/)).toBeVisible();
     await expect(member.getByRole("link", { name: "Edit profile" })).toHaveAttribute(
       "href",
       "#profile",
