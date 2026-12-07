@@ -60,6 +60,12 @@
     // The outside model a chosen member app's server code may ask (docs/models.md). The key is
     // a Worker secret (OPENAI_API_KEY), never in Git; until it is set no app can ask.
     "APP_MODEL": "gpt-6.2-astra",
+    // The member apps whose server code may ask Slice's detector (docs/detector.md), by ID, with
+    // commas between. An app that is not listed is refused, and so is every app while this is
+    // empty. An ID belongs to whoever makes an app with it first, so list an app only once it
+    // exists and after checking who runs it. ai-text-check was made on December 7, 2026 and is
+    // run by the maintainer.
+    "DETECTOR_APPS": "ai-text-check",
     // Built-in apps that are switched off here, with commas between: not served, listed or
     // offered to an AI. The example app is the one Slice OS's own checks use; nobody needs it
     // on the live site.
@@ -94,6 +100,11 @@
       "id": "95d7078b2a19466d966d443cae4ce250",
     },
   ],
+  // Slice's detector (docs/detector.md): the Worker slice-detector, which runs a classifier in a
+  // container on this account and has no address of its own. Only this binding reaches it, and
+  // only for an app listed in DETECTOR_APPS. That Worker must exist before this one is released
+  // with the binding, or the release fails.
+  "services": [{ "binding": "DETECTOR", "service": "slice-detector" }],
   // Per-address limits: AI app registration and passes (OAUTH_LIMITER), 20 a minute, and
   // completed Google sign-ins (AUTH_LIMITER), 60 a minute so a room of people on one shared
   // network can sign in together. Per-person limit: membership changes (WRITE_LIMITER),
@@ -132,6 +143,12 @@
       "name": "OPEN_READ_LIMITER",
       "namespace_id": "1006",
       "simple": { "limit": 600, "period": 60 },
+    },
+    // Per app: texts for the detector (DETECTOR_LIMITER), 30 a minute.
+    {
+      "name": "DETECTOR_LIMITER",
+      "namespace_id": "1007",
+      "simple": { "limit": 30, "period": 60 },
     },
   ],
   "observability": {

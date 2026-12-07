@@ -346,9 +346,9 @@ export function createFrontDoor(deps: FrontDoorDeps) {
   /**
    * Passes a request under /api/open/ to the version's own Worker as nobody's, whoever sent it
    * (docs/member-apps.md, "Pages open to people outside Slice"). The code is told nothing about
-   * the visitor, and that no member is asking, so it can reach neither Slice's history nor the
-   * outside model while it answers. The limits are the app's, not the visitor's: a room of people
-   * on one network would otherwise share one visitor's allowance.
+   * the visitor, and that no member is asking, so it can reach none of Slice's history, the
+   * outside model and the detector while it answers. The limits are the app's, not the visitor's:
+   * a room of people on one network would otherwise share one visitor's allowance.
    */
   async function outside(
     request: Request,
