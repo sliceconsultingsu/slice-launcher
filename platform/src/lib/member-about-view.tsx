@@ -40,6 +40,11 @@ export type MemberAppInfo = {
   history?: { details: "offered" | "all" | null };
   /** Whether a Slice admin has let this app's server code ask the outside model. */
   model?: { allowed: boolean };
+  /**
+   * Whether people outside Slice can open this app's pages under /open/: a Slice admin's say for
+   * this app, and whether open pages are switched on for all of Slice OS. For everyone.
+   */
+  open?: { allowed: boolean; on: boolean };
   /** Who the app is shared with, for its owners and editors. */
   sharing?: {
     visibility: "private" | "public";
@@ -214,6 +219,54 @@ function MemberAppModel({
         >
           {allowed ? "Stop this app asking the model" : "Let this app ask the model"}
         </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Whether people outside Slice can open this app's pages under /open/ without signing in
+ * (docs/member-apps.md, "Pages open to people outside Slice"). Everyone who sees the app's page
+ * is told, since someone using an app should know it has a public side; only a Slice admin can
+ * change it.
+ */
+export function MemberAppOpen({
+  told,
+  info,
+  admin,
+  save,
+  busy,
+}: {
+  told: AppView;
+  info: MemberAppInfo;
+  admin: boolean;
+  save: (command: Command) => void;
+  busy: boolean;
+}) {
+  if (!info.open) return null;
+  const { allowed, on } = info.open;
+  return (
+    <div className="member-panel">
+      <h3>Open pages</h3>
+      <p>
+        {allowed
+          ? "People outside Slice can open this app's pages under /open/ without signing in. Whatever they send there is kept by this app."
+          : "Only members can open this app. Nobody outside Slice can."}
+      </p>
+      {allowed && !on && <p>Open pages are switched off for all of Slice OS just now.</p>}
+      {admin ? (
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={busy}
+          onClick={() => save({ type: "memberapp.open", id: told.id, allow: !allowed })}
+        >
+          {allowed
+            ? "Close this app to people outside Slice"
+            : "Open this app's /open/ pages to anyone"}
+        </button>
+      ) : (
+        told.canEdit && <p>Only a Slice admin can change this.</p>
       )}
     </div>
   );
@@ -426,6 +479,16 @@ export function MemberAboutContent({
               <Markdown skipHtml>{info.guide}</Markdown>
               {/* The app's owners see its tools with the rest of what they manage. */}
               {!told.canManage && <MemberAppTools told={told} info={info} />}
+              {/* Likewise whether the app has a public side: its owners see it under Manage. */}
+              {!told.canManage && (
+                <MemberAppOpen
+                  told={told}
+                  info={info}
+                  admin={view.me.owner}
+                  save={save}
+                  busy={busy}
+                />
+              )}
             </>
           )}
         </>
@@ -434,6 +497,7 @@ export function MemberAboutContent({
       <MemberAppTools told={told} info={info} />
       <MemberAppHistory told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppModel told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppOpen told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );

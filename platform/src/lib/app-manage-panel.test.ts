@@ -192,6 +192,7 @@ describe("what is going on behind an app", () => {
         tools: { list: [{ name: "add_note", description: "x" }] },
         history: { details: "offered" },
         model: { allowed: false },
+        open: { allowed: false, on: true },
       } as MemberAppInfo),
     ).toEqual([
       { label: "Live for everyone", value: "Version 2" },
@@ -200,7 +201,19 @@ describe("what is going on behind an app", () => {
       { label: "Tools for a member's AI", value: "1 tool" },
       { label: "People's details from Slice's history", value: "Told what people offered" },
       { label: "Outside model", value: "Not allowed" },
+      { label: "Open pages", value: "Members only" },
     ]);
+  });
+
+  it("says when people outside Slice can open the app's pages", () => {
+    const row = (open: MemberAppInfo["open"]) =>
+      behindRows(told(), { ...info, open } as MemberAppInfo).find(
+        (item) => item.label === "Open pages",
+      )?.value;
+    expect(row({ allowed: true, on: true })).toBe("Open to anyone");
+    expect(row({ allowed: false, on: true })).toBe("Members only");
+    // A skill has no pages, so the server says nothing and no row is shown.
+    expect(row(undefined)).toBeUndefined();
   });
 
   it("says whether the app keeps data on Slice OS, where the server said", () => {

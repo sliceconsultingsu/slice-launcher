@@ -7,8 +7,9 @@ import { appSeesFirm, effectivePermissions, organizationView } from "../membersh
 import { appAddress } from "../platform/address";
 import { cookie } from "../membership/session";
 import { appIdentity, redeemPass, startState, STATE_COOKIE } from "./app-sessions";
-import { setAsking } from "./asking";
+import { setAsking, setOutside } from "./asking";
 import type { AppFiles } from "./files";
+import { hasOpenFiles, OPEN_LIMITS, openKind } from "./open";
 import { safeAppPath } from "./pass-route";
 import { pathPattern } from "./publish";
 import { appsOnly, memberAppDescriptor, shownVersion } from "./registry";
@@ -62,7 +63,22 @@ export type FrontDoorDeps = {
    * shape has nothing to run on.
    */
   kit?: (name: string) => Promise<{ body: ArrayBuffer; type: string } | null>;
+  /**
+   * Pages open to people outside Slice (docs/member-apps.md, "Pages open to people outside
+   * Slice"). Left out, or with `enabled` false, no app answers anyone who is not signed in.
+   */
+  open?: {
+    /** The one switch for all of Slice OS. */
+    enabled: boolean;
+    /** False once this app has had its changes, or its reads, for the minute. */
+    pace(appId: string, what: "change" | "read"): Promise<boolean>;
+    /** Counts one change today (recordOpenChange in ./open). */
+    today(appId: string): Promise<"counted" | "full" | "failed">;
+  };
 };
+
+/** Asks search engines to leave an open page out. A request, not a lock. */
+const UNLISTED = { "X-Robots-Tag": "noindex, nofollow" };
 
 /** The address, at every app, that a page reports to while it is in use, and its script. */
 const SEEN_PATH = "/__slice/seen";
@@ -126,10 +142,10 @@ const text = (status: number, body: string, headers: Record<string, string> = {}
     status,
     headers: { "Content-Type": "text/plain; charset=utf-8", ...headers },
   });
-const json = (status: number, body: unknown) =>
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   Response.json(body, {
     status,
-    headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+    headers: { "Cache-Control": "private, no-store", Vary: "Cookie", ...headers },
   });
 function redirect(location: string, status = 302, cookies: string[] = []) {
   const headers = new Headers({
@@ -217,6 +233,162 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     return loaded;
   };
 
+  /**
+   * React, the kit and Slice's look, for an app in the shape. They are the launcher's own files,
+   * answered at the app's address so the app loads nothing from anywhere else.
+   */
+  async function kitFile(request: Request, pathname: string): Promise<Response> {
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+    const name = pathname.slice(KIT.length + 1);
+    const file = ([...KIT_FILES, ...KIT_FONTS] as readonly string[]).includes(name)
+      ? ((await deps.kit?.(name)) ?? null)
+      : null;
+    if (!file) return text(404, "Not found");
+    return new Response(request.method === "HEAD" ? null : file.body, {
+      status: 200,
+      headers: {
+        "Content-Type": file.type,
+        "Content-Length": String(file.body.byteLength),
+        // Within a shape's number the kit only gains things, so a copy a few minutes old is fine.
+        "Cache-Control": "private, max-age=300",
+      },
+    });
+  }
+
+  /**
+   * One of a version's pages or files. `member` is the person it is opened by, whose use of the
+   * app is counted; null for someone who is not identified, who is answered only at an open
+   * page, and otherwise not here at all (null).
+   *
+   * An open page is one under /open/ in a version that has a public side. It is served the same
+   * way to everyone, a member trying it included: as published, with nothing added and nobody's
+   * use counted, so what a member tried is what an outsider gets.
+   */
+  async function page(
+    request: Request,
+    appId: string,
+    shown: number,
+    member: string | null,
+  ): Promise<Response | null> {
+    const url = new URL(request.url);
+    const inFrame = framed(request);
+    // Only what the live version's saved record lists is served, from that publish's own files.
+    const live = await record(appId, shown);
+    // While open pages are off for all of Slice OS, an address under /open/ is like any other.
+    const open =
+      deps.open?.enabled === true &&
+      openKind(url.pathname) === "page" &&
+      Boolean(live && hasOpenFiles(live.files));
+    if (!open && member === null) return null;
+    if (request.method !== "GET" && request.method !== "HEAD")
+      return text(405, "Method not allowed", { Allow: "GET, HEAD" });
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname).slice(1);
+    } catch {
+      return text(404, "Not found");
+    }
+    if (path === "" || path.endsWith("/") || (open && path === "open"))
+      path += path === "open" ? "/index.html" : "index.html";
+    if (!pathPattern.test(path)) return text(404, "Not found");
+    let listed = live?.files.find((file) => file.path === path);
+    // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
+    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one,
+    // and only when it is opened as a page: on its own, or in the frame under the app's bar,
+    // where a reload has to find the screen the person was on.
+    if (!open && !listed && live?.shape && (opening(request) || inFrame)) {
+      const name = url.pathname.replace(/^\/|\/$/g, "");
+      if (live.files.some((file) => screenName(file.path) === name)) {
+        path = "index.html";
+        listed = live.files.find((file) => file.path === path);
+      }
+    }
+    const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
+    if (!listed || !stored) return text(404, "Not found");
+    // A page the person opened is one use of the app, and is given the script that counts their
+    // time in it: in the frame under the app's bar, where apps are opened, or at its own address.
+    const counted =
+      !open &&
+      member !== null &&
+      deps.usage !== undefined &&
+      listed.type.startsWith("text/html") &&
+      (opening(request) || inFrame);
+    let body: ArrayBuffer = stored.body;
+    if (counted) {
+      const whole = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
+      whole.set(new Uint8Array(stored.body), 0);
+      whole.set(SEEN_TAG, stored.body.byteLength);
+      body = whole.buffer;
+      await deps.usage?.open(member, appId);
+    }
+    return new Response(request.method === "HEAD" ? null : body, {
+      status: 200,
+      headers: {
+        "Content-Type": listed.type,
+        "Content-Length": String(body.byteLength),
+        "Cache-Control": "private, no-cache",
+        ...(open ? UNLISTED : {}),
+      },
+    });
+  }
+
+  /**
+   * Passes a request under /api/open/ to the version's own Worker as nobody's, whoever sent it
+   * (docs/member-apps.md, "Pages open to people outside Slice"). The code is told nothing about
+   * the visitor, and that no member is asking, so it can reach neither Slice's history nor the
+   * outside model while it answers. The limits are the app's, not the visitor's: a room of people
+   * on one network would otherwise share one visitor's allowance.
+   */
+  async function outside(
+    request: Request,
+    appId: string,
+    shown: number,
+    limits: NonNullable<FrontDoorDeps["open"]>,
+  ): Promise<Response> {
+    const say = (status: number, error: string) => json(status, { error }, UNLISTED);
+    const version = await record(appId, shown);
+    if (!version?.server) return say(404, "This app has no server code.");
+    const worker = deps.server?.(version.server.script, { app: appId, member: "" }) ?? null;
+    if (!worker) return say(503, "This app's server code is switched off.");
+    const change = request.method !== "GET" && request.method !== "HEAD";
+    let body: ArrayBuffer | undefined;
+    if (change) {
+      const read = await readUpTo(request, OPEN_LIMITS.bodyBytes);
+      if (read === null) return say(413, "That is too much to send in one request.");
+      body = read;
+    }
+    if (!(await limits.pace(appId, change ? "change" : "read")))
+      return say(
+        429,
+        change
+          ? "This page is taking too many answers just now. Try again in a minute."
+          : "This page is busy. Try again in a minute.",
+      );
+    if (change) {
+      // Counted only once the minute has let it through, so a burst does not use up the day.
+      const counted = await limits.today(appId);
+      if (counted === "full") return say(429, "This page has taken all it can for today.");
+      if (counted === "failed") return say(503, "This page cannot take answers just now.");
+    }
+    try {
+      const answered = await worker.fetch(
+        new Request(request.url, {
+          method: request.method,
+          headers: setOutside(request.headers),
+          body,
+          redirect: "manual",
+        }),
+      );
+      const headers = new Headers(answered.headers);
+      headers.set("X-Robots-Tag", UNLISTED["X-Robots-Tag"]);
+      return new Response(answered.body, { status: answered.status, headers });
+    } catch {
+      // What went wrong inside the app's code is the app's; it is not passed on.
+      return say(502, "This app's server code failed.");
+    }
+  }
+
   async function answer(request: Request, appId: string): Promise<Response> {
     const url = new URL(request.url);
     const own = appAddress(deps.origin, appId);
@@ -254,6 +426,29 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     // Who is signed in comes first, so a browser that is not signed in learns nothing, not even
     // whether this app exists.
     const identity = await appIdentity(deps.db, appId, request);
+
+    // The one place a request is answered without knowing who sent it: an open address of an
+    // app a Slice admin has opened to people outside Slice, while that app is live. Anything
+    // else falls through to the checks below, unchanged, so an app nobody opened tells a browser
+    // that is not signed in exactly what it always did.
+    const limits = deps.open?.enabled ? deps.open : null;
+    const kind = limits ? openKind(url.pathname) : null;
+    const early = kind ? await deps.loadState() : null;
+    const opened = early ? appsOnly(early).find((item) => item.id === appId) : undefined;
+    if (limits && kind && early && opened?.openPages && opened.live !== null) {
+      // A preview is still only for the people who run the app, signed in at it.
+      const known = identity && early.members.find((item) => item.subject === identity.subject);
+      const runs =
+        known && known.email === identity.email && known.status === "active"
+          ? editsApp(early, known, appId)
+          : false;
+      const shown = shownVersion(opened, runs) ?? opened.live;
+      if (kind === "kit") return kitFile(request, url.pathname);
+      if (kind === "api") return outside(request, appId, shown, limits);
+      const answered = await page(request, appId, shown, null);
+      if (answered) return answered;
+    }
+
     if (!identity) {
       if (!opening(request) && !inFrame) return json(401, { error: "Sign in to Slice." });
       // Start signing in: a state only this browser holds, which the launcher's pass must match.
@@ -265,7 +460,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     }
 
     // Current membership and app access, on every request.
-    const state = await deps.loadState();
+    const state = early ?? (await deps.loadState());
     // A skill has an ID from the same pool but no address: it is answered like no app at all.
     const app = appsOnly(state).find((item) => item.id === appId);
     if (!app) return text(404, "Not found");
@@ -390,28 +585,13 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         },
       });
     }
-    // React, the kit and Slice's look, for an app in the shape. They are the launcher's own
-    // files, answered at the app's address so the app loads nothing from anywhere else.
-    if (url.pathname.startsWith(`${KIT}/`)) {
-      if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
-      const name = url.pathname.slice(KIT.length + 1);
-      const file = ([...KIT_FILES, ...KIT_FONTS] as readonly string[]).includes(name)
-        ? ((await deps.kit?.(name)) ?? null)
-        : null;
-      if (!file) return text(404, "Not found");
-      return new Response(request.method === "HEAD" ? null : file.body, {
-        status: 200,
-        headers: {
-          "Content-Type": file.type,
-          "Content-Length": String(file.body.byteLength),
-          // Within a shape's number the kit only gains things, so a copy a few minutes old is fine.
-          "Cache-Control": "private, max-age=300",
-        },
-      });
-    }
+    if (url.pathname.startsWith(`${KIT}/`)) return kitFile(request, url.pathname);
     // Everything else under /__slice/ is the launcher's. An app's tools are answered there
     // (/__slice/tools/<name>), so a page can never call one: only the launcher does, for an AI.
     if (url.pathname.startsWith("/__slice/")) return text(404, "Not found");
+    // What a member sends to an address under /api/open/ is passed on as an outsider's would be,
+    // so what they tried before a Slice admin opened the app is what an outsider will get.
+    if (limits && openKind(url.pathname) === "api") return outside(request, appId, shown, limits);
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       // The live version's own Worker, if that version was published with server code.
       const version = await record(appId, shown);
@@ -439,53 +619,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       }
     }
 
-    if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
-    let path: string;
-    try {
-      path = decodeURIComponent(url.pathname).slice(1);
-    } catch {
-      return text(404, "Not found");
-    }
-    if (path === "" || path.endsWith("/")) path += "index.html";
-    if (!pathPattern.test(path)) return text(404, "Not found");
-    // Only what the live version's saved record lists is served, from that publish's own files.
-    const live = await record(appId, shown);
-    let listed = live?.files.find((file) => file.path === path);
-    // An app in the shape has a screen at each screen's own address: "/tasks" is the page, with
-    // the screen from screens/tasks.tsx shown on it. Only an address that is a screen is one,
-    // and only when it is opened as a page: on its own, or in the frame under the app's bar,
-    // where a reload has to find the screen the person was on.
-    if (!listed && live?.shape && (opening(request) || inFrame)) {
-      const name = url.pathname.replace(/^\/|\/$/g, "");
-      if (live.files.some((file) => screenName(file.path) === name)) {
-        path = "index.html";
-        listed = live.files.find((file) => file.path === path);
-      }
-    }
-    const stored = live && listed ? await deps.files.get(appId, live.store, path) : null;
-    if (!listed || !stored) return text(404, "Not found");
-    // A page the person opened is one use of the app, and is given the script that counts their
-    // time in it: in the frame under the app's bar, where apps are opened, or at its own address.
-    const counted =
-      deps.usage !== undefined &&
-      listed.type.startsWith("text/html") &&
-      (opening(request) || inFrame);
-    let body: ArrayBuffer = stored.body;
-    if (counted) {
-      const page = new Uint8Array(stored.body.byteLength + SEEN_TAG.byteLength);
-      page.set(new Uint8Array(stored.body), 0);
-      page.set(SEEN_TAG, stored.body.byteLength);
-      body = page.buffer;
-      await deps.usage?.open(member.id, appId);
-    }
-    return new Response(request.method === "HEAD" ? null : body, {
-      status: 200,
-      headers: {
-        "Content-Type": listed.type,
-        "Content-Length": String(body.byteLength),
-        "Cache-Control": "private, no-cache",
-      },
-    });
+    return (await page(request, appId, shown, member.id)) ?? text(404, "Not found");
   }
 
   return async (request: Request, appId: string): Promise<Response> =>

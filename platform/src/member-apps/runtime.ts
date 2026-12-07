@@ -4,7 +4,8 @@ import type { VersionRecord } from "../membership/contracts";
 import { Repository } from "../membership/repository";
 import { cloudflareApps, type AppCloud } from "./cloud";
 import { kvFiles, type AppFiles } from "./files";
-import { createFrontDoor } from "./front-door";
+import { createFrontDoor, type FrontDoorDeps } from "./front-door";
+import { recordOpenChange } from "./open";
 import { recordCount, recordOpen, recordSeen } from "../usage/usage";
 import type { PassDeps } from "./pass-route";
 import { MemberApps } from "./service";
@@ -42,6 +43,14 @@ type MemberAppsEnv = {
   OPENAI_API_KEY?: string;
   APP_MODEL?: string;
   MODEL_LIMITER?: RateLimit;
+  /**
+   * Pages open to people outside Slice (docs/member-apps.md, "Pages open to people outside
+   * Slice"): the one switch for all of Slice OS, and the two limits on what one app's open
+   * addresses take in a minute.
+   */
+  OPEN_PAGES_ENABLED?: string;
+  OPEN_CHANGE_LIMITER?: RateLimit;
+  OPEN_READ_LIMITER?: RateLimit;
 };
 
 /** The dispatch namespace's name. It must match the APPS binding in platform/wrangler.jsonc. */
@@ -67,6 +76,41 @@ export function memberAppServerEnabled(source: MemberAppsEnv = env as unknown as
 /** On only when the setting is exactly "true" and the file store is bound. */
 export function memberAppsEnabled(source: MemberAppsEnv = env as unknown as MemberAppsEnv) {
   return String(source.MEMBER_APPS_ENABLED) === "true" && Boolean(source.APP_FILES);
+}
+
+/**
+ * Whether any app can have pages open to people outside Slice: on only when member apps are on
+ * and the setting is exactly "true". A Slice admin still opens each app, one at a time.
+ */
+export function openPagesEnabled(source: MemberAppsEnv = env as unknown as MemberAppsEnv) {
+  return memberAppsEnabled(source) && String(source.OPEN_PAGES_ENABLED) === "true";
+}
+
+/**
+ * The switch and the limits the front door is given for open pages. Each limit is one app's, by
+ * its ID. Where a limit is not bound, as on a developer's computer, there is no pace; where one
+ * is bound and cannot be asked, the request is refused.
+ */
+export function openLimits(source: MemberAppsEnv): NonNullable<FrontDoorDeps["open"]> {
+  return {
+    enabled: openPagesEnabled(source),
+    pace: async (appId, what) => {
+      const limiter = what === "change" ? source.OPEN_CHANGE_LIMITER : source.OPEN_READ_LIMITER;
+      if (!limiter) return true;
+      try {
+        return (await limiter.limit({ key: `open:${appId}` })).success;
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "open_pace_not_asked",
+            error: error instanceof Error ? error.name : "unknown",
+          }),
+        );
+        return false;
+      }
+    },
+    today: (appId) => recordOpenChange(source.MEMBERSHIP_DB, appId),
+  };
 }
 
 /** The launcher's file store, or null while member apps are switched off. */
@@ -169,6 +213,7 @@ export function memberAppRequest(
       count: (memberId, id, kind, name) =>
         recordCount(source.MEMBERSHIP_DB, memberId, id, kind, name),
     },
+    open: openLimits(source),
     // Every call an app's server code makes to anywhere else goes to the outbound Worker bound
     // to the namespace, which refuses.
     ...serverCode(source),

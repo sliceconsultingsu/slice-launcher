@@ -287,6 +287,14 @@ export interface MemberApp {
    */
   modelAccess?: { by: string; at: string } | null;
   /**
+   * Whether people outside Slice can open this app's pages under /open/ and reach its server
+   * code under /api/open/ without signing in (docs/member-apps.md, "Pages open to people outside
+   * Slice"), with which Slice admin said so and when. An app's pages are written by the people
+   * who run it and nobody reads them first, so a Slice admin decides, app by app. Missing or
+   * null: only members can open it, as for every app until an admin says otherwise.
+   */
+  openPages?: { by: string; at: string } | null;
+  /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
@@ -861,6 +869,8 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   // A Slice admin's say on whether an app's server code may ask the outside model (docs/models.md).
   z.strictObject({ type: z.literal("memberapp.model"), id, allow: z.boolean() }),
+  // A Slice admin's say on whether people outside Slice can open an app's pages under /open/.
+  z.strictObject({ type: z.literal("memberapp.open"), id, allow: z.boolean() }),
   // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
   // skill for someone else.
   z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),

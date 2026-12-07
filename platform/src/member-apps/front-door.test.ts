@@ -2212,3 +2212,659 @@ describe("an app a Slice admin has said is told people's details", () => {
     expect(asked).toEqual([{ app: "notes", member: "max-member" }]);
   });
 });
+
+describe("an app a Slice admin has opened to people outside Slice", () => {
+  const home = "<!doctype html><title>Welcome</title>";
+  const form = "<!doctype html><title>Sign up</title><form></form>";
+  const opened = (extra: Record<string, unknown> = {}) =>
+    publishNotes({
+      files: [
+        { path: "index.html", text: page },
+        { path: "js/app.js", text: "console.log('notes')" },
+        { path: "docs/index.html", text: "<p>docs</p>" },
+        { path: "secret.json", text: '{"secret":true}' },
+        { path: "open/index.html", text: home },
+        { path: "open/form.html", text: form },
+        { path: "open/img/dot.png", base64: "iVBORw0KGgo=" },
+      ],
+      ...extra,
+    });
+  const always = {
+    enabled: true,
+    pace: async () => true,
+    today: async () => "counted" as const,
+  };
+  /**
+   * The same people and apps, with "notes" published with a public side and opened by the Slice
+   * admin. `opens` is what was counted as a member's use; an outsider is never counted.
+   */
+  async function open(given: Parameters<typeof createFrontDoor>[0]["open"] | null = always) {
+    const context = await setup();
+    await context.apps.publish(who("ana"), "notes", opened());
+    await context.save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+    const opens: string[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => context.repository.load(),
+      version: (appId, version) => context.repository.version(appId, version),
+      files: context.files,
+      origin: launcher,
+      kit: async (name) =>
+        name === "kit.js"
+          ? { body: new TextEncoder().encode("kit").buffer, type: "text/javascript" }
+          : null,
+      usage: {
+        open: async (memberId, appId) => void opens.push(`${memberId} ${appId}`),
+        seen: async () => {},
+      },
+      ...(given ? { open: given } : {}),
+    });
+    return { ...context, door, opens };
+  }
+  /** What a page's own code sends: not a page being opened. */
+  const called = { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty", Accept: "*/*" };
+  const signIn = (response: Response, appId = "notes") =>
+    response.status === 302 && where(response).startsWith(`${launcher}/api/app-pass?app=${appId}&`);
+
+  it("serves its pages and files under /open/ to a browser that is not signed in", async () => {
+    const { door, opens } = await open();
+    for (const path of ["/open", "/open/"]) {
+      const response = await door(request("notes", path), "notes");
+      expect(response.status, path).toBe(200);
+      // Byte for byte what was published: nothing is added to an outsider's page.
+      expect(await response.text(), path).toBe(home);
+    }
+    const sent = await door(request("notes", "/open/form.html"), "notes");
+    expect(sent.status).toBe(200);
+    expect(sent.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    expect(await sent.text()).toBe(form);
+    const picture = await door(
+      request("notes", "/open/img/dot.png", {
+        headers: { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image", Accept: "*/*" },
+      }),
+      "notes",
+    );
+    expect(picture.status).toBe(200);
+    expect(picture.headers.get("Content-Type")).toBe("image/png");
+    expect(opens).toEqual([]);
+  });
+
+  it("asks search engines to stay away, keeps the browser rules and sets no cookie", async () => {
+    const { door } = await open();
+    const response = await door(request("notes", "/open/form.html"), "notes");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(response.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+  });
+
+  it("still sends the same browser to sign in everywhere else", async () => {
+    const { door } = await open();
+    for (const path of ["/", "/docs/", "/secret.json", "/js/app.js"])
+      expect(signIn(await door(request("notes", path), "notes")), path).toBe(true);
+    for (const path of ["/secret.json", "/__slice/me", "/js/app.js", "/api/items"]) {
+      const response = await door(request("notes", path, { headers: called }), "notes");
+      expect(response.status, path).toBe(401);
+    }
+  });
+
+  it("answers the kit's files, which are public, and no other name", async () => {
+    const { door } = await open();
+    const kit = await door(request("notes", "/__slice/kit/1/kit.js", { headers: called }), "notes");
+    expect(kit.status).toBe(200);
+    expect(await kit.text()).toBe("kit");
+    expect(
+      (await door(request("notes", "/__slice/kit/1/secret.js", { headers: called }), "notes"))
+        .status,
+    ).toBe(404);
+    // At an app nobody opened, the kit is still for people who may open the app.
+    expect(
+      (await door(request("ledger", "/__slice/kit/1/kit.js", { headers: called }), "ledger"))
+        .status,
+    ).toBe(401);
+  });
+
+  it("treats a browser signed in somewhere else, or signed out, as an outsider and not as a stranger to refuse", async () => {
+    const { door, enter } = await open();
+    const elsewhere = await enter("sam", "ledger");
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: elsewhere.cookie }), "notes"))
+        .status,
+    ).toBe(200);
+    // Sam is a member who is not on "notes": signed in at it, he is refused its member pages
+    // and still gets its open ones.
+    const sam = await enter("sam");
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: sam.cookie }), "notes")).status,
+    ).toBe(200);
+    expect(where(await door(request("notes", "/", { cookie: sam.cookie }), "notes"))).toBe(
+      `${launcher}/about/notes`,
+    );
+    const max = await enter("max");
+    await endSession(max.atLauncher, fixture.db);
+    expect(
+      (await door(request("notes", "/open/form.html", { cookie: max.cookie }), "notes")).status,
+    ).toBe(200);
+  });
+
+  it("never serves a member's file at an address that looks open and climbs out", async () => {
+    const { door } = await open();
+    for (const path of [
+      "/open/..%2Findex.html",
+      "/open/..%2Fsecret.json",
+      "/open/%2E%2E%2Fjs/app.js",
+    ])
+      expect((await door(request("notes", path), "notes")).status, path).toBe(404);
+    // The browser's own reading of ".." leaves /open/ behind, so these are member addresses.
+    for (const path of [
+      "/open/%2e%2e/secret.json",
+      "/open/../secret.json",
+      "/openx/a",
+      "/open-house",
+    ])
+      expect(signIn(await door(request("notes", path), "notes")), path).toBe(true);
+    expect((await door(request("notes", "/open/nowhere.html"), "notes")).status).toBe(404);
+  });
+
+  it("closes on the next request when the allowance is taken back, the app goes offline or is deleted", async () => {
+    const { door, save } = await open();
+    const outside = () => door(request("notes", "/open/form.html"), "notes");
+    expect((await outside()).status).toBe(200);
+    await save("owner-sub", { type: "memberapp.open", id: "notes", allow: false });
+    expect(signIn(await outside())).toBe(true);
+    await save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+    expect((await outside()).status).toBe(200);
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
+    expect(signIn(await outside())).toBe(true);
+    await save("ana-sub", { type: "memberapp.live", id: "notes", version: 2 });
+    expect((await outside()).status).toBe(200);
+    await save("ana-sub", { type: "memberapp.delete", id: "notes" });
+    expect(signIn(await outside())).toBe(true);
+  });
+
+  it.each([
+    ["switched off", { ...always, enabled: false }],
+    ["not set up", null],
+  ])(
+    "answers nobody from outside while open pages are %s for all of Slice OS",
+    async (_, given) => {
+      const { door, enter, opens } = await open(given);
+      expect(signIn(await door(request("notes", "/open/form.html"), "notes"))).toBe(true);
+      expect(
+        (await door(request("notes", "/__slice/kit/1/kit.js", { headers: called }), "notes"))
+          .status,
+      ).toBe(401);
+      // And a member is answered as always: the page is one use of the app, counted like any
+      // other, and "/open" is no address of its own.
+      const { cookie } = await enter("max");
+      const shown = await door(request("notes", "/open/form.html", { cookie }), "notes");
+      expect(await shown.text()).toBe(`${form}\n<script src="/__slice/seen.js" defer></script>\n`);
+      expect(shown.headers.get("X-Robots-Tag")).toBeNull();
+      expect(opens).toEqual(["max-member notes"]);
+      expect((await door(request("notes", "/open", { cookie }), "notes")).status).toBe(404);
+    },
+  );
+
+  it("leaves an app nobody opened to its members, files under open/ and all", async () => {
+    const { door, apps, enter, opens } = await open();
+    await apps.publish(
+      who("sam"),
+      "ledger",
+      publishNotes({
+        name: "Ledger",
+        powers: [],
+        files: [
+          { path: "index.html", text: "ledger" },
+          { path: "open/form.html", text: form },
+        ],
+      }),
+    );
+    expect(signIn(await door(request("ledger", "/open/form.html"), "ledger"), "ledger")).toBe(true);
+    const sam = await enter("sam", "ledger");
+    const tried = await door(
+      request("ledger", "/open/form.html", { cookie: sam.cookie }),
+      "ledger",
+    );
+    expect(tried.status).toBe(200);
+    // What a member tries is what an outsider will get: the page as published, counted for nobody.
+    expect(await tried.text()).toBe(form);
+    expect(tried.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+    expect(opens).toEqual([]);
+    // Its member pages are counted as they always were.
+    await door(request("ledger", "/", { cookie: sam.cookie }), "ledger");
+    expect(opens).toEqual(["sam-member ledger"]);
+  });
+
+  it("shows an outsider what is live, and a preview only to the people who run the app", async () => {
+    const { door, apps, enter } = await open();
+    const next = "<!doctype html><title>Sign up, next</title>";
+    await apps.publish(
+      who("ana"),
+      "notes",
+      opened({
+        files: [
+          { path: "index.html", text: page },
+          { path: "open/form.html", text: next },
+        ],
+      }),
+      { preview: true },
+    );
+    const at = async (cookie?: string) =>
+      (await door(request("notes", "/open/form.html", { cookie }), "notes")).text();
+    expect(await at()).toBe(form);
+    expect(await at((await enter("max")).cookie)).toBe(form);
+    expect(await at((await enter("ana")).cookie)).toBe(next);
+  });
+
+  it("is not open while it has never been live", async () => {
+    const context = await setup();
+    await context.apps.create(who("ana"), { id: "forms", name: "Forms", description: "Forms." });
+    await context.apps.publish(who("ana"), "forms", opened({ name: "Forms" }), { preview: true });
+    await context.save("owner-sub", { type: "memberapp.open", id: "forms", allow: true });
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => context.repository.load(),
+      version: (appId, version) => context.repository.version(appId, version),
+      files: context.files,
+      origin: launcher,
+      open: always,
+    });
+    expect(signIn(await door(request("forms", "/open/form.html"), "forms"), "forms")).toBe(true);
+    // The person building it still tries its open page, in the preview.
+    const ana = await context.enter("ana", "forms");
+    expect(
+      await (
+        await door(request("forms", "/open/form.html", { cookie: ana.cookie }), "forms")
+      ).text(),
+    ).toBe(form);
+  });
+
+  it("takes no change at a page's address", async () => {
+    const { door } = await open();
+    const response = await door(
+      request("notes", "/open/form.html", {
+        method: "POST",
+        headers: { Origin: "https://notes.slice.example" },
+        body: "x",
+      }),
+      "notes",
+    );
+    expect(response.status).toBe(405);
+  });
+
+  describe("and its server code under /api/open/", () => {
+    const own = { Origin: "https://notes.slice.example" };
+    type Limits = NonNullable<Parameters<typeof createFrontDoor>[0]["open"]>;
+    /**
+     * "notes" with a public side and server code, opened by the Slice admin unless `allow` is
+     * false. The Worker is a stand-in: it records what the launcher sent it, and who the launcher
+     * said was asking.
+     */
+    async function serving(
+      given: {
+        limits?: Limits | null;
+        allow?: boolean;
+        server?: boolean;
+        reply?: () => Response | Promise<Response>;
+      } = {},
+    ) {
+      const context = await setup();
+      const publisher = new MemberApps({
+        repository: context.repository,
+        files: context.files,
+        origin: launcher,
+        cloud: { ensureDatabase: async () => "db-notes", uploadServer: async () => {} },
+      });
+      const base = opened();
+      await publisher.publish(who("ana"), "notes", {
+        ...base,
+        files: [
+          ...base.files,
+          { path: "worker.js", text: "export default { fetch() { return new Response('hi') } }" },
+        ],
+      });
+      if (given.allow !== false)
+        await context.save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+      const script = (await context.repository.version("notes", 2))!.server!.script;
+      const seen: { request: Request; body: string; asking: unknown }[] = [];
+      const reply = given.reply ?? (() => Response.json({ ok: true }));
+      const limits = given.limits === undefined ? always : given.limits;
+      const door = createFrontDoor({
+        db: fixture.db,
+        loadState: () => context.repository.load(),
+        version: (appId, version) => context.repository.version(appId, version),
+        files: context.files,
+        origin: launcher,
+        ...(given.server === false
+          ? {}
+          : {
+              server: (name: string, asking: unknown) =>
+                name === script
+                  ? {
+                      fetch: async (request: Request) => {
+                        seen.push({ request, body: await request.clone().text(), asking });
+                        return reply();
+                      },
+                    }
+                  : null,
+            }),
+        ...(limits ? { open: limits } : {}),
+      });
+      return { ...context, door, seen };
+    }
+    /** Limits that write down what they were asked, and answer as told. */
+    const limited = (
+      refuse: "change" | "read" | null = null,
+      today: "counted" | "full" | "failed" = "counted",
+    ) => {
+      const asked: string[] = [];
+      const limits: Limits = {
+        enabled: true,
+        pace: async (appId, what) => {
+          asked.push(`pace ${appId} ${what}`);
+          return what !== refuse;
+        },
+        today: async (appId) => {
+          asked.push(`today ${appId}`);
+          return today;
+        },
+      };
+      return { asked, limits };
+    };
+    const headersOf = (sent: Request) => Object.fromEntries(sent.headers);
+    const answer = (cookie?: string, body = '{"name":"Rui"}') =>
+      request("notes", "/api/open/answers", {
+        cookie,
+        method: "POST",
+        headers: { ...own, "Content-Type": "application/json" },
+        body,
+      });
+
+    it("gets an outsider's request with nothing about who sent it", async () => {
+      const { door, seen } = await serving();
+      const response = await door(
+        request("notes", "/api/open/forms/7?x=1", {
+          cookie: `${APP_COOKIE}=made-up`,
+          headers: {
+            ...called,
+            Accept: "application/json",
+            "Accept-Language": "en-US",
+            "CF-Connecting-IP": "203.0.113.9",
+            "X-Slice-Member-Id": "ana-member",
+            Authorization: "Bearer made-up",
+          },
+        }),
+        "notes",
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+      expect(seen).toHaveLength(1);
+      expect(seen[0].request.url).toBe("https://notes.slice.example/api/open/forms/7?x=1");
+      expect(headersOf(seen[0].request)).toEqual({
+        accept: "application/json",
+        "accept-language": "en-US",
+        "x-slice-outside": "true",
+      });
+    });
+
+    it("gets what an outsider sends from the app's own page, with its body", async () => {
+      const { door, seen } = await serving({ reply: () => new Response(null, { status: 201 }) });
+      const response = await door(answer(), "notes");
+      expect(response.status).toBe(201);
+      expect(seen[0].request.method).toBe("POST");
+      expect(seen[0].body).toBe('{"name":"Rui"}');
+      expect(headersOf(seen[0].request)).toEqual({
+        "content-type": "application/json",
+        "x-slice-outside": "true",
+      });
+    });
+
+    it("is told that nobody is asking, so it can reach nothing a member could", async () => {
+      const { door, seen, enter } = await serving();
+      await door(request("notes", "/api/open/forms/7", { headers: called }), "notes");
+      const { cookie } = await enter("max");
+      await door(request("notes", "/api/open/forms/7", { cookie, headers: called }), "notes");
+      expect(seen.map((item) => item.asking)).toEqual([
+        { app: "notes", member: "" },
+        { app: "notes", member: "" },
+      ]);
+    });
+
+    it("is told the same about a member, whose other requests still say who they are", async () => {
+      const { door, seen, enter } = await serving();
+      const { cookie } = await enter("max");
+      const sent = { cookie, headers: { ...called, Accept: "application/json" } };
+      expect((await door(request("notes", "/api/open/forms/7", sent), "notes")).status).toBe(200);
+      expect(headersOf(seen[0].request)).toEqual({
+        accept: "application/json",
+        "x-slice-outside": "true",
+      });
+      expect((await door(request("notes", "/api/items", sent), "notes")).status).toBe(200);
+      expect(seen[1].request.headers.get("X-Slice-Member-Id")).toBe("max-member");
+      expect(seen[1].request.headers.get("X-Slice-Outside")).toBeNull();
+      expect(seen[1].asking).toEqual({ app: "notes", member: "max-member" });
+    });
+
+    it("answers the people who may open an app nobody opened as it would answer an outsider", async () => {
+      // So what a member tried before a Slice admin opened the app is what an outsider gets.
+      const { asked, limits } = limited();
+      const { door, seen, enter } = await serving({ allow: false, limits });
+      const ana = await enter("ana");
+      const tried = await door(
+        request("notes", "/api/open/x", { cookie: ana.cookie, headers: called }),
+        "notes",
+      );
+      expect(tried.status).toBe(200);
+      expect(tried.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(headersOf(seen[0].request)).toEqual({ accept: "*/*", "x-slice-outside": "true" });
+      expect(seen[0].asking).toEqual({ app: "notes", member: "" });
+      expect((await door(answer(ana.cookie), "notes")).status).toBe(200);
+      expect(asked).toEqual(["pace notes read", "pace notes change", "today notes"]);
+      // Nobody else is let in by it.
+      const outsider = await door(request("notes", "/api/open/x", { headers: called }), "notes");
+      expect(outsider.status).toBe(401);
+      expect((await door(answer(), "notes")).status).toBe(401);
+      const sam = await enter("sam");
+      const other = await door(
+        request("notes", "/api/open/x", { cookie: sam.cookie, headers: called }),
+        "notes",
+      );
+      expect(other.status).toBe(403);
+      expect(seen).toHaveLength(2);
+    });
+
+    it("answers a member as it always did while open pages are off for all of Slice OS", async () => {
+      // Nothing changes for any app until the one switch is on: no limit is asked, and the code
+      // is told who the member is.
+      const { asked, limits } = limited();
+      for (const off of [null, { ...limits, enabled: false }]) {
+        await reset(fixture.db);
+        await fixture.db.prepare("DELETE FROM sessions").run();
+        const { door, seen, enter } = await serving({ limits: off });
+        const { cookie } = await enter("ana");
+        expect((await door(answer(cookie), "notes")).status).toBe(200);
+        expect(seen[0].request.headers.get("X-Slice-Member-Id")).toBe("ana-member");
+        expect(seen[0].request.headers.get("X-Slice-Outside")).toBeNull();
+        expect(seen[0].asking).toEqual({ app: "notes", member: "ana-member" });
+        expect((await door(answer(), "notes")).status).toBe(401);
+      }
+      expect(asked).toEqual([]);
+    });
+
+    it("keeps an outsider away from every other address of the app's code", async () => {
+      const { door, seen } = await serving();
+      for (const path of ["/api/items", "/api/open", "/api/opened/x", "/api", "/api/"]) {
+        const response = await door(request("notes", path, { headers: called }), "notes");
+        expect(response.status, path).toBe(401);
+      }
+      expect(seen).toEqual([]);
+    });
+
+    it("takes a change only from the app's own page", async () => {
+      const { door, seen } = await serving();
+      for (const origin of [undefined, "https://evil.example", "https://ledger.slice.example"]) {
+        const response = await door(
+          request("notes", "/api/open/answers", {
+            method: "POST",
+            headers: { ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" },
+            body: "{}",
+          }),
+          "notes",
+        );
+        expect(response.status, String(origin)).toBe(403);
+      }
+      expect(seen).toEqual([]);
+    });
+
+    it("passes on a body of 64 KB and refuses one byte more before the code sees it", async () => {
+      const { asked, limits } = limited();
+      const { door, seen } = await serving({ limits });
+      const most = 64 * 1024;
+      expect((await door(answer(undefined, "x".repeat(most)), "notes")).status).toBe(200);
+      expect(seen[0].body).toHaveLength(most);
+      const over = await door(answer(undefined, "x".repeat(most + 1)), "notes");
+      expect(over.status).toBe(413);
+      const said = await door(
+        new Request("https://notes.slice.example/api/open/answers", {
+          method: "POST",
+          headers: { ...own, "Content-Length": String(most + 1) },
+          body: "x".repeat(most + 1),
+        }),
+        "notes",
+      );
+      expect(said.status).toBe(413);
+      expect(seen).toHaveLength(1);
+      // A body that was refused is not one of the app's changes for the minute or the day.
+      expect(asked).toEqual(["pace notes change", "today notes"]);
+    });
+
+    it("stops reading a body that does not say how long it is once it passes 64 KB", async () => {
+      const { door, seen } = await serving();
+      let sent = 0;
+      const chunk = new Uint8Array(16 * 1024);
+      // An endless body: the launcher must give up, not wait for the end.
+      const endless = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          sent += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+      });
+      const response = await door(
+        new Request("https://notes.slice.example/api/open/answers", {
+          method: "POST",
+          headers: own,
+          body: endless,
+          duplex: "half",
+        } as RequestInit),
+        "notes",
+      );
+      expect(response.status).toBe(413);
+      expect(seen).toEqual([]);
+      expect(sent).toBeLessThan(1024 * 1024);
+    });
+
+    it("refuses changes past the app's pace for the minute, and still answers reads", async () => {
+      const { asked, limits } = limited("change");
+      const { door, seen } = await serving({ limits });
+      const refused = await door(answer(), "notes");
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({
+        error: "This page is taking too many answers just now. Try again in a minute.",
+      });
+      expect(seen).toEqual([]);
+      // A change the minute refused is not counted against the day.
+      expect(asked).toEqual(["pace notes change"]);
+      const read = await door(request("notes", "/api/open/forms/7", { headers: called }), "notes");
+      expect(read.status).toBe(200);
+      expect(seen).toHaveLength(1);
+    });
+
+    it("refuses reads past the app's pace for the minute", async () => {
+      const { asked, limits } = limited("read");
+      const { door, seen } = await serving({ limits });
+      const refused = await door(
+        request("notes", "/api/open/forms/7", { headers: called }),
+        "notes",
+      );
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ error: "This page is busy. Try again in a minute." });
+      expect(seen).toEqual([]);
+      // Reads are never counted against the day.
+      expect(asked).toEqual(["pace notes read"]);
+    });
+
+    it.each([
+      ["full", 429, "This page has taken all it can for today."],
+      ["failed", 503, "This page cannot take answers just now."],
+    ] as const)(
+      "takes no change once the day's count is %s, and still answers reads",
+      async (today, status, error) => {
+        const { asked, limits } = limited(null, today);
+        const { door, seen } = await serving({ limits });
+        const refused = await door(answer(), "notes");
+        expect(refused.status).toBe(status);
+        expect(await refused.json()).toEqual({ error });
+        expect(seen).toEqual([]);
+        const read = await door(
+          request("notes", "/api/open/forms/7", { headers: called }),
+          "notes",
+        );
+        expect(read.status).toBe(200);
+        expect(asked).toEqual(["pace notes change", "today notes", "pace notes read"]);
+      },
+    );
+
+    it("stops answering an outsider as soon as the Slice admin takes the allowance back", async () => {
+      const { door, seen, save } = await serving();
+      expect((await door(answer(), "notes")).status).toBe(200);
+      await save("owner-sub", { type: "memberapp.open", id: "notes", allow: false });
+      expect((await door(answer(), "notes")).status).toBe(401);
+      const read = await door(request("notes", "/api/open/forms/7", { headers: called }), "notes");
+      expect(read.status).toBe(401);
+      expect(seen).toHaveLength(1);
+    });
+
+    it("lets the code set no cookie, and asks search engines to stay away", async () => {
+      const { door } = await serving({
+        reply: () =>
+          new Response("ok", { headers: { "Set-Cookie": "seen=1; Path=/", "X-Form": "7" } }),
+      });
+      const response = await door(
+        request("notes", "/api/open/forms/7", { headers: called }),
+        "notes",
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Set-Cookie")).toBeNull();
+      expect(response.headers.get("X-Form")).toBe("7");
+      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
+      expect(response.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+    });
+
+    it("says so when the app has no server code, or server code is switched off", async () => {
+      const { door } = await open();
+      const none = await door(request("notes", "/api/open/x", { headers: called }), "notes");
+      expect(none.status).toBe(404);
+      expect(await none.json()).toEqual({ error: "This app has no server code." });
+      await reset(fixture.db);
+      const { asked, limits } = limited();
+      const off = await serving({ server: false, limits });
+      const response = await off.door(answer(), "notes");
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "This app's server code is switched off." });
+      // Nothing was taken, so nothing is counted.
+      expect(asked).toEqual([]);
+    });
+
+    it("keeps what went wrong inside the app's code to itself", async () => {
+      const { door } = await serving({
+        reply: () => {
+          throw new Error("secret detail");
+        },
+      });
+      const response = await door(answer(), "notes");
+      expect(response.status).toBe(502);
+      expect(await response.text()).not.toContain("secret detail");
+    });
+  });
+});

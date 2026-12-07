@@ -24,6 +24,8 @@ const bundle = (guide: string) => ({
   guide,
   files: [{ path: "index.html", text: "<p>notes</p>" }],
 });
+/** What every viewer is told while no Slice admin has opened the app to people outside Slice. */
+const CLOSED = { allowed: false, on: false };
 /** Ana runs "notes" with two published versions; Max is on it; Sam is not; Pia is pending. */
 async function setup() {
   const repository = new Repository(fixture.db);
@@ -156,7 +158,7 @@ describe("what the app's page in the launcher shows", () => {
     // Someone who only opens the app is told neither, and its use is never read for them.
     asked.length = 0;
     const max = await appInfo(who("max"), repository, "notes", { usage });
-    expect(max).toEqual({ guide: "# Second guide" });
+    expect(max).toEqual({ guide: "# Second guide", open: CLOSED });
     expect(asked).toEqual([]);
     // Where use is not being read, the rest is still told.
     expect(await appInfo(who("ana"), repository, "notes")).not.toHaveProperty("use");
@@ -221,6 +223,8 @@ describe("what the app's page in the launcher shows", () => {
       history: { details: null },
       // Whether it may ask the outside model: not until a Slice admin says.
       model: { allowed: false },
+      // Whether people outside Slice can open it: not until a Slice admin says.
+      open: CLOSED,
       // Whether it keeps data on Slice OS.
       server: false,
       // Who it is shared with, as the people who run it are shown it.
@@ -264,20 +268,65 @@ describe("what the app's page in the launcher shows", () => {
       ["sam-member", "editor"],
       ["max-member", "viewer"],
     ]);
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({
+      guide: "# Second guide",
+      open: CLOSED,
+    });
   });
 
-  it("gives someone on the app the live version's guide and nothing else", async () => {
+  it("gives someone on the app the live version's guide, whether outsiders can open it, and nothing else", async () => {
     const { repository, save } = await setup();
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
+    const open = { allowed: false, on: false };
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({
+      guide: "# Second guide",
+      open,
+    });
     await save("ana-sub", { type: "memberapp.live", id: "notes", version: 1 });
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# First guide" });
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({
+      guide: "# First guide",
+      open,
+    });
+  });
+
+  it("tells everyone who sees the page whether people outside Slice can open the app", async () => {
+    const { repository, save } = await setup();
+    // Not opened by a Slice admin, and open pages switched off for all of Slice OS.
+    for (const name of ["max", "ana"])
+      expect((await appInfo(who(name), repository, "notes")).open).toEqual({
+        allowed: false,
+        on: false,
+      });
+    await save("owner-sub", { type: "memberapp.open", id: "notes", allow: true });
+    // Opened, and still switched off for all of Slice OS: the page can say why nothing happens.
+    expect((await appInfo(who("max"), repository, "notes")).open).toEqual({
+      allowed: true,
+      on: false,
+    });
+    for (const name of ["max", "ana"])
+      expect((await appInfo(who(name), repository, "notes", { openPages: true })).open).toEqual({
+        allowed: true,
+        on: true,
+      });
+  });
+
+  it("says nothing about open pages for a skill, which has no pages", async () => {
+    const { repository, save } = await setup();
+    await save("ana-sub", {
+      type: "memberapp.create",
+      id: "playbook",
+      name: "Playbook",
+      description: "How we work.",
+      kind: "skill",
+    });
+    expect(
+      await appInfo(who("ana"), repository, "playbook", { openPages: true }),
+    ).not.toHaveProperty("open");
   });
 
   it("shows no guide to people on an offline app, and the latest to those who run it", async () => {
     const { repository, save } = await setup();
     await save("ana-sub", { type: "memberapp.live", id: "notes", version: null });
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "" });
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "", open: CLOSED });
     expect(await appInfo(who("ana"), repository, "notes")).toMatchObject({
       guide: "# Second guide",
     });
@@ -294,7 +343,10 @@ describe("what the app's page in the launcher shows", () => {
     expect(await appInfo(who("ana"), repository, "notes")).toMatchObject({
       guide: "# Preview guide",
     });
-    expect(await appInfo(who("max"), repository, "notes")).toEqual({ guide: "# Second guide" });
+    expect(await appInfo(who("max"), repository, "notes")).toEqual({
+      guide: "# Second guide",
+      open: CLOSED,
+    });
   });
 
   it("lists the live version's tools: in full for the people who run the app, and for everyone on it", async () => {

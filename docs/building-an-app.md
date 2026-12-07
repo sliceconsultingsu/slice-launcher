@@ -40,6 +40,7 @@ Member apps were switched on for apps made of screens on November 24, 2026. A me
 - **Call an outside service or load anything from another site.** It holds no secrets, so it cannot call an AI model.
 - **Read Slice's own data,** beyond two things a page can ask for by name only: who holds which position and team now, and [Slice's history](history.md). No contact details, unless a Slice admin has chosen the app to be told them.
 - **Send email or run on a schedule.**
+- **Be opened by someone who is not a member.** [Pages open to people outside Slice](member-apps.md#pages-open-to-people-outside-slice), such as a sign-up form behind a QR code, are built and switched off. Once they are on, a Slice admin opens an app to outsiders, one app at a time; an app's owner cannot. The app format has no open screens yet.
 
 Saving something between visits, sharing data between the people using an app, and offering tools to a member's AI all need [server code and a database](member-apps.md#server-code-and-a-database) for the app. That has been switched on since December 1, 2026, and one app uses it so far, so expect rough edges. An app's [tools](member-apps.md#tools-for-a-members-ai) reach other people's AI only after a Slice admin approves them. The size limits, and what has not yet been checked in production, are in [member apps](member-apps.md#what-an-app-can-be).
 

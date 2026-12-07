@@ -48,6 +48,11 @@
     // APP_FILES store is bound. Off: no app address is served and the app tools are not offered.
     // Switched on November 24, 2026. Set it back to "false" to switch off; apps are kept.
     "MEMBER_APPS_ENABLED": "true",
+    // Pages open to people outside Slice (docs/member-apps.md, "Pages open to people outside
+    // Slice"; docs/superpowers/specs/2026-12-07-open-pages-design.md). While this is not exactly
+    // "true", no app answers anyone who is not signed in, whatever a Slice admin set for it.
+    // Before switching it on, follow docs/deployment.md, "Switching open pages on".
+    "OPEN_PAGES_ENABLED": "false",
     // Built-in apps that have moved to a member app, as "old:new" pairs with commas between
     // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
     // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.
@@ -114,6 +119,19 @@
       "name": "MODEL_LIMITER",
       "namespace_id": "1004",
       "simple": { "limit": 120, "period": 60 },
+    },
+    // Per app: what its open addresses take from anyone in a minute, 120 changes
+    // (OPEN_CHANGE_LIMITER) and 600 reads (OPEN_READ_LIMITER). By app and not by visitor,
+    // because the people in one room, on one network, look like one visitor.
+    {
+      "name": "OPEN_CHANGE_LIMITER",
+      "namespace_id": "1005",
+      "simple": { "limit": 120, "period": 60 },
+    },
+    {
+      "name": "OPEN_READ_LIMITER",
+      "namespace_id": "1006",
+      "simple": { "limit": 600, "period": 60 },
     },
   ],
   "observability": {

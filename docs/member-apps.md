@@ -188,7 +188,7 @@ A pair that is not two plain app IDs is ignored, so a mistake in the setting red
 With the second switch on, an app can include one more file, `worker.js`: an ES module that answers every address under `/api/`. Slice OS still answers everything else from the app's files.
 
 - **Its own database.** `env.DB` is a SQLite database (Cloudflare D1) that belongs to that app alone. With Slice's history, below, it is the only thing its code can reach. It is made by the app's first version with server code and shared by every later version.
-- **Who is asking.** Slice OS adds `X-Slice-Member-Id`, `X-Slice-Member-Name` (percent-encoded), `X-Slice-Manager` (true for the app's owners and editors) and `X-Slice-Powers` to each request, after removing any the browser sent, along with every cookie and credential. The app's code decides who may read or change what.
+- **Who is asking.** Slice OS adds `X-Slice-Member-Id`, `X-Slice-Member-Name` (percent-encoded), `X-Slice-Manager` (true for the app's owners and editors) and `X-Slice-Powers` to each request, after removing any the browser sent, along with every cookie and credential. The app's code decides who may read or change what. At an address under `/api/open/`, while [open pages](#pages-open-to-people-outside-slice) are switched on, it is told none of this and `X-Slice-Outside: true` instead.
 - **No reaching out.** Every call the code makes to another address goes to a separate outbound Worker, which refuses it. There are two exceptions, both at `https://slice.internal/`, which is no real site: `/history/...`, which that Worker passes to Slice OS so the code can read [Slice's history](history.md#reading-it), and `/model`, a question for [the outside model](models.md) that Slice OS passes on only for an app a Slice admin has allowed. The outbound Worker holds no secrets.
 - **Limits.** 50 ms of processing and 50 subrequests per request, and at most 1 MB in a request.
 - **One Worker per publish.** Each version's code is uploaded under a name of its own, so putting an earlier version live runs exactly what was published then. The database is not versioned: an earlier version runs against today's data.
@@ -239,10 +239,36 @@ Offered to every active member's connected AI while member apps are on:
 
 The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. A member's AI can also make an app Public or Private (`slice_app_share`) and put a version live or take the app offline (`slice_app_live`), under the same rules as the member: only an owner changes who sees an app or takes it offline. Naming the particular people an app is shared with, and deleting it, are done by a person on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with Slice OS's plus button, under the same limits: five apps at a time and ten new ones a day.
 
+## Pages open to people outside Slice
+
+An app can have pages that anyone opens without signing in: a sign-up form behind a QR code, for example. This was designed on December 7, 2026 ([the design](superpowers/specs/2026-12-07-open-pages-design.md)). It is built and **switched off**. Until `OPEN_PAGES_ENABLED` is `"true"`, no app answers anyone who is not signed in, and nothing in this section changes how any app behaves. [Switching open pages on](deployment.md#switching-open-pages-on) has steps of its own.
+
+- **A Slice admin decides, app by app.** On the app's page, under **Open pages**, a Slice admin opens the app to people outside Slice or closes it. ([Pictures](images/open-pages/README.md).) Nobody else can: not the app's owners, not an editor, not an AI. Any member can publish an app with no review, so an app that could open itself would let any member put a page on Slice's address in front of the whole web. The choice is about the app, so it outlasts a new version, and each change is an **Activity** entry. Everyone who can see the app's page is told whether it is open, and **Manage** lists it.
+- **The address says what is open.** At an app a Slice admin has opened, three kinds of address answer without a sign-in:
+
+  | Address               | What answers                                                         |
+  | --------------------- | -------------------------------------------------------------------- |
+  | `/open` and `/open/…` | The app's files under `open/`. `/open` is `open/index.html`          |
+  | `/api/open/…`         | The app's server code, told that nobody is identified                |
+  | `/__slice/kit/1/…`    | React, the kit and Slice's look, which are public in this repository |
+
+  Everything else stays for members: every other page and file, `/api/…` outside `/api/open/`, the app's tools, and all of `/__slice/` but the kit. Whoever reads an app's code, or decides whether to open it, can tell what an outsider reaches by looking at one folder and one prefix.
+
+- **An outsider gets the live version.** A preview is shown at an open address only to a signed-in owner or editor, as at every other address. An app that is offline, deleted or has never been live answers as if nobody had opened it.
+- **An app nobody opened tells an outsider nothing new.** A page leads to sign-in and anything else is answered 401, exactly as at an address no app has.
+- **Nobody is identified.** Under `/api/open/` the app's code is told `X-Slice-Outside: true` and nothing about who is asking, even when the visitor is a signed-in member. From the browser's request it is handed the method, the address, the body and three headers: `Content-Type`, `Accept` and `Accept-Language`. It is not handed a cookie, a credential or the visitor's network address, so the people who run an app learn what an outsider typed into the page and no more. While it answers such a request, the code can reach neither [Slice's history](history.md) nor [the outside model](models.md).
+- **A member can try it first.** While open pages are switched on, a member who may open an app is answered at its open addresses before a Slice admin opens it, and the code is still told "outside". So a Slice admin's choice changes who gets in and nothing about how the code behaves: what a member tried is what an outsider will get.
+- **Nothing is counted.** A page under `/open/` is never given the script that counts a member's time in an app, whoever opens it, so an outsider's browser reports nothing to Slice OS.
+- **A change is accepted only from the app's own pages,** as everywhere else. Another site's page can link to an open page and cannot load or call it.
+- **Limits, per app.** One change is at most 64 KB. An app's open addresses take 120 changes and 600 reads a minute, and 5,000 changes a day (UTC). Past a limit the answer is 413 or 429, with a sentence the app's page can show. The limits are per app and not per visitor, because the people in one room, on one network, look like one visitor. The price is that one person sending junk can use up an app's minute, or its day, for everyone. The minute limits are Cloudflare rate limits (`OPEN_CHANGE_LIMITER` and `OPEN_READ_LIMITER`), which Cloudflare counts per location and approximately: a brake, not an exact count. The daily limit is a count in Slice OS's own database (`open_changes`). If that count cannot be kept, changes are refused with 503 and reads go on.
+- **Search engines are asked to stay away** (`X-Robots-Tag: noindex, nofollow`). The browser rules are the same as on every other answer: an open page loads, calls and posts only to its own address and cannot be framed.
+
+**The app shape has no open screens yet.** Slice OS writes the page of an app in [the shape](#the-app-shape), and it does not yet write one for `open/`. That is the second part of this work. Until it is released, open pages are for an app that publishes its own files under `open/` and reads `X-Slice-Outside` in its own `worker.js`.
+
 ## How it is kept safe
 
 - **Nothing an app publishes runs on Slice's servers.** Slice OS stores each version's files in its own store and serves them itself. An app's files are data.
-- **Every request is checked.** Slice OS answers each app address itself. It signs the person in, then reloads membership and the app's settings on every request, so suspending someone, removing them, or taking them off an app applies on their next click.
+- **Every request is checked, with one exception.** Slice OS answers each app address itself. It signs the person in, then reloads membership and the app's settings on every request, so suspending someone, removing them, or taking them off an app applies on their next click. The exception is an open address of an app a Slice admin has opened to people outside Slice, while [open pages](#pages-open-to-people-outside-slice) are switched on: there Slice OS answers without knowing who is asking. It still reloads the app's settings on every request, so closing the app, or taking it offline, applies on the next one.
 - **An app's address is its own.** Slice OS's session cookie is bound to Slice OS's address and is never sent to an app. A signed-in person is carried to an app by a one-time pass that lasts a minute, works once, only at that app, and only in the browser that started the sign-in. The app's session is a separate cookie that ends when the Slice OS session it came from ends.
 - **Apps cannot reach each other.** Another app's page, or any other site, can link to an app but cannot load, call or frame anything from it. A change is accepted only from the app's own pages.
 - **One kind of page may frame an app: its page on Slice OS, `/build/<id>`.** Slice OS's server cannot see which page is asking for a frame, so two rules do the work together. The browser is told, on the answer to a framed request and no other, that only Slice OS's own address may frame it; a browser that sends no `Sec-Fetch` headers is told nothing may, and the pane stays empty. Slice OS answers a framed request only from a page of the same site, and only for someone who may open the app, with the version they would get at its own address. Another member's app is on the same site, so it can ask for a frame; the browser then refuses to show it there, because only Slice OS's address is named, and that page can never read what came back. What Slice OS answers for a page's own code (`/__slice/me` and the rest) is never loaded into a frame at all. An app's own pages cannot frame another address at all. In the other direction, only `/build/<id>` pages are allowed to show a frame, and only of app addresses (signing in at an app passes through Slice OS's own address, which is allowed for that step; Slice OS's pages refuse to be framed). The frame cannot move Slice OS's page or open windows.
@@ -256,27 +282,36 @@ The tools' descriptions carry the rules above, so an AI that has never seen this
 
 A page can always send its viewer to another address, and a browser policy cannot stop that. A dishonest app could therefore leak what it can itself see: its own content and the viewer's name and member ID. It can never see an email address, Slice OS's session, the member list or another app's data. A page could also imitate a sign-in screen. Nobody looks at an app before its owner shows it to every member. That is a choice made on December 2, 2026, for speed, in a club whose members know each other. What remains is that every version is kept, everything is recorded, and a Slice admin can take any app offline at once.
 
+[Open pages](#pages-open-to-people-outside-slice), once switched on, add these:
+
+- **A member's page, on Slice's address, in front of anyone.** Whoever can edit an opened app can publish any open page, in any later version, and nobody reads it first. It could imitate a sign-in screen and keep what is typed in the app's own database. What stands against that is the Slice admin's choice of app and of the people on it, the record of every version and who made it, and a switch that closes the app's open pages at once. It is not a technical wall. A Slice admin who opens an app is trusting everyone who can edit it, now and later.
+- **Junk.** There is no check that a visitor is a person. Cloudflare's check loads from Cloudflare's site, and an app's page may load nothing from another site. Until Slice OS has a check of its own, an open form will collect some junk.
+- **What outsiders hand over.** Names, email addresses and whatever else a form asks for sit in the app's database, where its owners and editors can read and export them, and where a Slice admin can too. Slice OS does not look at it, limit it or delete it on a schedule.
+- **Finding the app.** An opened app's open addresses can be found by anyone who guesses or is sent them. Asking search engines not to index a page is a request.
+- **Cost.** Each call to `/api/open/` runs the app's Worker, which Cloudflare bills by use. The limits bound it at roughly 870,000 reads and 5,000 changes a day for one app.
+
 ## Where things are
 
 For the app shape: `platform/src/app-shape/` (`rules.ts`, `compile.ts`, `build.ts`, `page.ts`, `starter.ts`, the kit in `kit/`, and its server side in `server/`, where `built.ts` is written by the kit's build), `scripts/build-kit.mjs`, and `platform/public/slice-kit/1/`.
 
-| What                                  | Where                                                                                                              |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Rules for IDs, limits                 | `platform/src/member-apps/rules.ts`, `publish.ts`                                                                  |
-| Create, publish, status, list         | `platform/src/member-apps/service.ts`, `tools.ts`                                                                  |
-| Sign-in across addresses              | `platform/src/member-apps/app-sessions.ts`, `pass-route.ts`                                                        |
-| Answering an app's address            | `platform/src/member-apps/front-door.ts`                                                                           |
-| Which requests are for an app address | `platform/src/platform/address.ts`, `src/ai-connections/oauth.ts`                                                  |
-| The registry, in the membership state | `platform/src/membership/domain.ts` (`memberapp.*` commands)                                                       |
-| Tables                                | `platform/migrations/0011_member_apps.sql`                                                                         |
-| The builder's guide and starter app   | `platform/src/member-apps/guide.ts`                                                                                |
-| Upload addresses                      | `platform/src/member-apps/uploads.ts`, `upload-route.ts`, `platform/migrations/0012_app_uploads.sql`               |
-| The app's page and the tiles          | `platform/src/lib/member-about-view.tsx`, `member-app-model.ts`                                                    |
-| Starting an app from the plus button  | `platform/src/build/new-app.ts`, `platform/src/lib/app-grid.tsx`                                                   |
-| An app's workspace                    | `platform/app/build/[appId]/page.tsx`, `platform/src/build/workspace-view.tsx`, `workspace-model.ts`               |
-| Details and Settings over a page      | `platform/src/lib/app-popup-state.tsx`, `app-popup.tsx`                                                            |
-| Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                                          |
-| An app's tools for a member's AI      | `platform/src/member-apps/app-tools.ts`, `service.ts` (`offeredTools`, `callTool`), `platform/src/platform/mcp.ts` |
+| What                                  | Where                                                                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Rules for IDs, limits                 | `platform/src/member-apps/rules.ts`, `publish.ts`                                                                            |
+| Create, publish, status, list         | `platform/src/member-apps/service.ts`, `tools.ts`                                                                            |
+| Sign-in across addresses              | `platform/src/member-apps/app-sessions.ts`, `pass-route.ts`                                                                  |
+| Answering an app's address            | `platform/src/member-apps/front-door.ts`                                                                                     |
+| Which requests are for an app address | `platform/src/platform/address.ts`, `src/ai-connections/oauth.ts`                                                            |
+| The registry, in the membership state | `platform/src/membership/domain.ts` (`memberapp.*` commands)                                                                 |
+| Tables                                | `platform/migrations/0011_member_apps.sql`                                                                                   |
+| The builder's guide and starter app   | `platform/src/member-apps/guide.ts`                                                                                          |
+| Upload addresses                      | `platform/src/member-apps/uploads.ts`, `upload-route.ts`, `platform/migrations/0012_app_uploads.sql`                         |
+| The app's page and the tiles          | `platform/src/lib/member-about-view.tsx`, `member-app-model.ts`                                                              |
+| Starting an app from the plus button  | `platform/src/build/new-app.ts`, `platform/src/lib/app-grid.tsx`                                                             |
+| An app's workspace                    | `platform/app/build/[appId]/page.tsx`, `platform/src/build/workspace-view.tsx`, `workspace-model.ts`                         |
+| Details and Settings over a page      | `platform/src/lib/app-popup-state.tsx`, `app-popup.tsx`                                                                      |
+| Reading files and saving by hand      | `platform/src/member-apps/files-route.ts`, `service.ts` (`files`, `edit`)                                                    |
+| An app's tools for a member's AI      | `platform/src/member-apps/app-tools.ts`, `service.ts` (`offeredTools`, `callTool`), `platform/src/platform/mcp.ts`           |
+| Pages open to people outside Slice    | `platform/src/member-apps/open.ts`, `asking.ts` (`setOutside`), `front-door.ts`, `platform/migrations/0017_open_changes.sql` |
 
 A member app's settings are an ordinary app settings record, so [app access](membership.md#app-access) applies unchanged: Public or Private, and each named person a viewer, an editor or an owner. **Private does not keep Slice's admins out.** A Slice admin can see, open, change and manage every app without being named on it. The word Private says so when it is hovered, focused or tapped, an app's settings say it beside the Private choice, and the builder's AI is told to say it when asked who can see an app.
 
@@ -318,6 +353,8 @@ After the steps above, and only once Workers for Platforms is bought on the Clou
 Without all of the binding and both secrets, a publish that includes `worker.js` is refused with "Server code is not switched on yet", and screens-only apps are unaffected.
 
 ## What has not been verified
+
+**Pages open to people outside Slice have not been checked on the live site at all.** They are switched off. What Slice OS does around them is tested against a local database, with made-up people and a stand-in for an app's code: which addresses answer without a sign-in, what the code is told, each limit and each refusal. Not checked anywhere: an outsider's request reaching a real app's code, the two Cloudflare rate limits, which the tests replace with stand-ins, and a phone opening an open page from a QR code. The seven checks in [the design](superpowers/specs/2026-12-07-open-pages-design.md#checking-it) are run with a made-up app when the switch is turned on ([switching open pages on](deployment.md#switching-open-pages-on)).
 
 **Saving data in the shape, checked against production on December 7, 2026**, the day it was released, with the builder's guide's list starter, its code unchanged and its name and guide filled in, published as a preview (ID `shared-list`) through the maintainer's command-line connection. Slice OS built its `server.ts` and Cloudflare accepted the module. Through its two tools, called as the maintainer's AI would call them: the list answered empty, which means the code ran and made its table in the app's own database; an item was added and came back with who added it and what that person may do; an item with no title was refused with the sentence `Fill in "title".`; and the list then held the one item. Not checked there: the app's screens in a browser, signed in, which read and change the list through `/api/data/` and are covered only by the browser test with made-up people; a second member, so no rule was seen to refuse anyone on the live site; and counting inside an app, which was released afterwards.
 

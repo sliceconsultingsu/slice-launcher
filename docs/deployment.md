@@ -41,6 +41,18 @@ Both deploy and rollback share `slice-launcher-production` concurrency, preserve
 
 Dependencies install without lifecycle scripts in production jobs. Production credentials are available only to the actual deployment/recovery step, not installation, artifact download, or contributor validation.
 
+### Switching open pages on
+
+[Pages open to people outside Slice](member-apps.md#pages-open-to-people-outside-slice) ship switched off: `OPEN_PAGES_ENABLED` is `"false"` in `platform/wrangler.jsonc`. While it is off, the code that answers outsiders is never reached and nothing reads the table from migration 0017, so the release that adds it needs no migration first. These steps change production and need the maintainer.
+
+1. **Wait for the app format.** The first release has no open screens for an app in [the shape](member-apps.md#the-app-shape). The switch stays off until the second is in too.
+2. **Confirm that no live app already uses the open addresses.** Once the switch is on, a member's requests under `/api/open/` are passed to the app's code as an outsider's, with no member named, and a page under `/open/` is no longer counted as a use of the app. Look at the files of every live version for anything under `open/`, and at every app with server code for a route under `/api/open/`. One app had server code when this was designed.
+3. **Apply migration `0017_open_changes.sql`** through the [approved process](migrations.md). It adds one empty table and changes nothing else. With the switch on and the table missing, every change at an open address is refused with 503.
+4. **Set `OPEN_PAGES_ENABLED` to `"true"`** in a pull request. Two of the design's checks can be done before this, on the live site: an app nobody opened sends a browser that is not signed in to sign in at `/open/…` and answers 401 at `/api/open/…`, and a member who is not a Slice admin cannot open an app.
+5. **Run the [seven checks](superpowers/specs/2026-12-07-open-pages-design.md#checking-it) with a made-up app** straight after that release, and record what was and was not seen in [member apps](member-apps.md#what-has-not-been-verified). If one fails, set the switch back.
+
+To switch off again, set `OPEN_PAGES_ENABLED` back to `"false"`. From that release no app answers anyone who is not signed in. Each app's setting is kept, and so is what its forms collected.
+
 ## Verification and provenance
 
 Health returns `{ "status": "ok", "release": "<40-character source SHA>" }` with `Cache-Control: no-store`. Local development defaults to `development`. Production verification requires:
