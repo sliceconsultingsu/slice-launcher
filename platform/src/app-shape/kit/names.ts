@@ -1,0 +1,39 @@
+// What an app says about its bar, in words the build (src/app-shape/build.ts) and the kit both
+// read. Kept apart from both so the kit's built file carries none of the build's code.
+
+/** The pictures a section of the bar can have, by name. */
+export const ICONS = [
+  "home",
+  "people",
+  "person",
+  "list",
+  "chart",
+  "calendar",
+  "search",
+  "settings",
+  "star",
+  "folder",
+  "chat",
+  "check",
+  "clock",
+  "document",
+  "grid",
+  "map",
+  "book",
+  "briefcase",
+] as const;
+export type IconName = (typeof ICONS)[number];
+
+/** The most sections a bar holds: what fits along the bottom of a phone. */
+export const MOST_SECTIONS = 5;
+
+/** One place in the app's bar: the screen it opens, what it is called, and its picture. */
+export type BarSection = { screen: string; label: string; icon?: IconName };
+
+/** What Slice OS's entry tells the kit about the app, from its app.json and its files. */
+export type AppAbout = {
+  name: string;
+  /** The address of the app's icon among its own files, when it has one. */
+  icon?: string;
+  sections: readonly BarSection[];
+};

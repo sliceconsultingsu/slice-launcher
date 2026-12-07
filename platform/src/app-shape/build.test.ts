@@ -67,10 +67,63 @@ describe("building an app in the shape", () => {
     expect(text(styled.built, "app.css")).toBe("h1 { color: teal; }");
   });
 
-  it("hands every screen to the kit by name, the first screen first", () => {
+  it("hands every screen to the kit by name, the first screen first, with the app's bar", () => {
     expect(text(buildApp(files(), most).built, "app.entry.js")).toBe(
-      'import { start } from "@slice/kit";\nimport * as screen0 from "/screens/home.tsx";\nimport * as screen1 from "/screens/about.tsx";\n\nstart({\n  "home": screen0,\n  "about": screen1,\n});\n',
+      'import { start } from "@slice/kit";\nimport * as screen0 from "/screens/home.tsx";\nimport * as screen1 from "/screens/about.tsx";\n\nstart({\n  "home": screen0,\n  "about": screen1,\n}, {"name":"Kickoff checklist","sections":[{"screen":"home","label":"Home","icon":"home"},{"screen":"about","label":"About","icon":"document"}]});\n',
     );
+  });
+
+  it("draws an app that lists no sections in the frame, with its first screen alone", () => {
+    const plain = files().map((file) =>
+      file.path === "app.json"
+        ? {
+            path: "app.json",
+            text: '{ "shape": 1, "name": "Old <app>", "description": "From before." }',
+          }
+        : file,
+    );
+    const built = buildApp([...plain, { path: "icon.svg", text: "<svg/>" }], most);
+    expect(built.sections).toEqual([{ screen: "home", label: "Home", icon: "home" }]);
+    // The app's own icon is named when it has one, and nothing in a name can end the script.
+    expect(text(built.built, "app.entry.js")).toContain(
+      '{"name":"Old \\u003capp>","icon":"/icon.svg","sections":[{"screen":"home","label":"Home","icon":"home"}]}',
+    );
+  });
+
+  it("refuses a bar that names a screen the app does not have, a repeat, or too many", () => {
+    const withSections = (sections: unknown) =>
+      files().map((file) =>
+        file.path === "app.json"
+          ? {
+              path: "app.json",
+              text: JSON.stringify({ shape: 1, name: "Team notes", description: "x", sections }),
+            }
+          : file,
+      );
+    const said = (sections: unknown) => {
+      try {
+        buildApp(withSections(sections), most);
+        return "built";
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
+    };
+    expect(said([{ screen: "tasks", label: "Tasks" }])).toBe(
+      'app.json, "sections": there is no screen named "tasks". A section opens one of the app\'s screens (home, about). Take it out of "sections", or add screens/tasks.tsx.',
+    );
+    expect(
+      said([
+        { screen: "home", label: "Home" },
+        { screen: "home", label: "Again" },
+      ]),
+    ).toBe('app.json, "sections": "home" is listed twice.');
+    expect(said([{ screen: "home", label: "Home", icon: "rocket" }])).toContain(
+      'app.json, "sections.0.icon"',
+    );
+    expect(said(Array.from({ length: 6 }, () => ({ screen: "home", label: "Home" })))).toContain(
+      'app.json, "sections"',
+    );
+    expect(said([{ screen: "about", label: "About" }])).toBe("built");
   });
 
   it("keeps a name with markup in it as text in the page", () => {

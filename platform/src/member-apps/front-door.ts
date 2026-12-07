@@ -17,7 +17,7 @@ import { askedAt } from "../history/history";
 import type { HistoryAnswer, HistoryAsk, HistoryReader } from "../history/history";
 import { appReader, HISTORY_PATH, PICTURE_PATH, pictureFor, REFUSED } from "../history/for-apps";
 import type { Asking } from "../history/for-apps";
-import { KIT, KIT_FILES, screenName } from "../app-shape/rules";
+import { KIT, KIT_FILES, KIT_FONTS, screenName } from "../app-shape/rules";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -289,6 +289,10 @@ export function createFrontDoor(deps: FrontDoorDeps) {
         name: member.name,
         manager: runs,
         preview: shown !== app.live,
+        // What the frame every app is shown in needs: which app this is, and where on Slice OS
+        // its page and settings are.
+        app: { id: appId, name: app.name },
+        slice: deps.origin,
         powers: permissions
           .filter((p) => p.startsWith(prefix) && p !== `${prefix}open`)
           .map((p) => p.slice(prefix.length)),
@@ -351,7 +355,7 @@ export function createFrontDoor(deps: FrontDoorDeps) {
     if (url.pathname.startsWith(`${KIT}/`)) {
       if (!reading) return text(405, "Method not allowed", { Allow: "GET, HEAD" });
       const name = url.pathname.slice(KIT.length + 1);
-      const file = (KIT_FILES as readonly string[]).includes(name)
+      const file = ([...KIT_FILES, ...KIT_FONTS] as readonly string[]).includes(name)
         ? ((await deps.kit?.(name)) ?? null)
         : null;
       if (!file) return text(404, "Not found");

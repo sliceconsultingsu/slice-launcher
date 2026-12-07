@@ -27,6 +27,8 @@ This page says which kind of app to make and where the work happens. [Member app
 5. **Change small things yourself.** **Code**, at the top right, opens the app's code in a panel beside it. Change a word, a color or a number, choose **Save as preview**, and look at the result next to it. Your AI is told when you have changed something by hand, and builds on your version.
 6. **Share it** with **Share** in the same bar, or **Settings** behind the three dots on its tile in Slice OS.
 
+Every app has the same format. Your AI lists the app's sections and Slice OS draws its bar, in Slice OS's own look; sharing and settings are Slice OS's, never a screen the app builds ([the app shape](member-apps.md#the-app-shape)).
+
 Every app opens like this when someone chooses it in Slice OS: the app, under one slim bar. The people you share an app with get the same bar, without the buttons that run the app.
 
 No Git, pull request, build tool or Cloudflare account is involved, and you do not need a copy of this repository. Keep the app's files in a folder of your own.

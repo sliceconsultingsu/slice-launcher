@@ -1,7 +1,25 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Badge, Button, Field, Link, Notice, Page, Row, Rows, Section } from "./index";
+import { Frame, screenAt } from "./frame";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Empty,
+  Field,
+  Link,
+  Notice,
+  Page,
+  Person,
+  Row,
+  Rows,
+  Section,
+  Select,
+  Tabs,
+  TextArea,
+} from "./index";
+import { ICONS } from "./names";
 import { App, screenFor } from "./start";
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
@@ -66,6 +84,94 @@ describe("the kit's components", () => {
     );
   });
 
+  it("puts a screen's buttons beside its title, and lets a tool use the whole width", () => {
+    expect(
+      html(
+        createElement(Page, {
+          title: "Board",
+          fill: true,
+          actions: createElement(Button, null, "Add"),
+        }),
+      ),
+    ).toBe(
+      '<main class="kit-page kit-page-fill"><div class="kit-page-head"><h1>Board</h1><div class="kit-page-actions"><button class="kit-button kit-button-primary" type="button">Add</button></div></div></main>',
+    );
+  });
+
+  it("labels a longer answer and a menu the same way as a field", () => {
+    expect(
+      html(
+        createElement(TextArea, {
+          label: "Notes",
+          value: "Hi",
+          onChange: () => {},
+          note: "Short.",
+        }),
+      ),
+    ).toBe(
+      '<label class="kit-field"><span>Notes</span><textarea rows="4">Hi</textarea><small>Short.</small></label>',
+    );
+    expect(
+      html(
+        createElement(Select, {
+          label: "Kind",
+          value: "job",
+          onChange: () => {},
+          options: ["job", { value: "intern", label: "Internship" }],
+        }),
+      ),
+    ).toBe(
+      '<label class="kit-field"><span>Kind</span><select><option value="job" selected="">job</option><option value="intern">Internship</option></select></label>',
+    );
+  });
+
+  it("draws a person as a circle: their picture, or their initials on a tint of their own", () => {
+    const ana = html(createElement(Person, { name: "Ana Maria Ruiz" }));
+    expect(ana).toMatch(
+      /^<span class="kit-person kit-tint-[0-5]" style="width:40px;height:40px;font-size:15px" aria-hidden="true">AR<\/span>$/,
+    );
+    // The tint comes from the name, so a person is the same colour everywhere.
+    expect(html(createElement(Person, { name: " ana maria ruiz " }))).toBe(ana);
+    expect(html(createElement(Person, { name: "", size: 28 }))).toContain(">?</span>");
+    // React asks the browser to fetch a picture early, ahead of the circle itself.
+    expect(html(createElement(Person, { name: "Ana", picture: "/p.png", size: 28 }))).toContain(
+      '<span class="kit-person" style="width:28px;height:28px;font-size:11px" aria-hidden="true"><img src="/p.png" alt=""/></span>',
+    );
+  });
+
+  it("offers a few views of a screen as buttons that say which is chosen", () => {
+    expect(
+      html(
+        createElement(Tabs, {
+          label: "Which tasks",
+          tabs: [
+            { id: "open", label: "Open" },
+            { id: "done", label: "Done" },
+          ],
+          value: "done",
+          onChange: () => {},
+        }),
+      ),
+    ).toBe(
+      '<div class="kit-tabs" role="group" aria-label="Which tasks"><button type="button" aria-pressed="false">Open</button><button type="button" aria-pressed="true">Done</button></div>',
+    );
+  });
+
+  it("says what is missing where there is nothing, and names a pop-up by its heading", () => {
+    expect(
+      html(createElement(Empty, { title: "No tasks yet" }, createElement("p", null, "Add one."))),
+    ).toBe(
+      '<div class="kit-empty"><p class="kit-empty-title">No tasks yet</p><p>Add one.</p></div>',
+    );
+    const dialog = html(
+      createElement(Dialog, { open: false, title: "Add a task", onClose: () => {} }, "x"),
+    );
+    const id = /aria-labelledby="([^"]+)"/.exec(dialog)?.[1];
+    expect(id).toBeTruthy();
+    expect(dialog).toContain(`<h2 id="${id}">Add a task</h2>`);
+    expect(dialog).toContain('aria-label="Close"');
+  });
+
   it("links to a screen with a real address, so it also opens in a new tab", () => {
     expect(html(createElement(Link, { to: "/tasks" }, "Tasks"))).toBe(
       '<a class="kit-link" href="/tasks">Tasks</a>',
@@ -94,5 +200,68 @@ describe("showing the screen an address is", () => {
       '<main class="kit-page"><h1>Home</h1></main>',
     );
     expect(html(createElement(App, { screens: {} }))).toContain("There is no page here.");
+  });
+});
+
+describe("the frame every app is shown in", () => {
+  const Home = () => createElement(Page, { title: "Home" });
+  const about = {
+    name: "Team notes",
+    icon: "/icon.svg",
+    sections: [
+      { screen: "home", label: "Home", icon: "home" as const },
+      { screen: "tasks", label: "Tasks" },
+    ],
+  };
+
+  it("draws the app's sections as a bar, and marks the one a person is in", () => {
+    const frame = html(createElement(Frame, { about }, createElement(Home)));
+    expect(frame).toContain('<div class="kit-frame kit-frame-barred">');
+    expect(frame).toContain('<nav aria-label="Team notes">');
+    expect(frame).toMatch(
+      /<a class="kit-bar-link" href="\/" aria-current="page"><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><span>Home<\/span><\/a>/,
+    );
+    expect(frame).toMatch(/<a class="kit-bar-link" href="\/tasks"><svg/);
+    // At its own address the app says its name, with its icon. Slice OS's links wait for /__slice/me.
+    expect(frame).toContain(
+      '<div class="kit-bar-head"><img src="/icon.svg" alt=""/><span>Team notes</span></div>',
+    );
+    expect(frame).not.toContain("kit-bar-foot");
+    expect(frame).toContain(
+      '<div class="kit-frame-main"><main class="kit-page"><h1>Home</h1></main></div>',
+    );
+  });
+
+  it("has no list of sections for an app with one", () => {
+    const frame = html(
+      createElement(Frame, { about: { name: "Calc", sections: about.sections.slice(0, 1) } }),
+    );
+    expect(frame).toContain('<div class="kit-frame">');
+    expect(frame).not.toContain("<nav");
+    expect(frame).toContain("<span>Calc</span>");
+  });
+
+  it("is what an app is started in when it says what it is, and not otherwise", () => {
+    const screens = { home: { default: Home } };
+    expect(html(createElement(App, { screens, about }))).toContain("kit-frame");
+    expect(html(createElement(App, { screens }))).toBe(
+      '<main class="kit-page"><h1>Home</h1></main>',
+    );
+  });
+
+  it("knows the screen an address shows, and has a picture for every icon the build accepts", () => {
+    expect(screenAt("/")).toBe("home");
+    expect(screenAt("/tasks/")).toBe("tasks");
+    for (const icon of ICONS) {
+      const drawn = html(
+        createElement(Frame, {
+          about: {
+            name: "x",
+            sections: [...about.sections, { screen: "more", label: "More", icon }],
+          },
+        }),
+      );
+      expect(drawn.match(/<path d="M10 12\.5a2\.5/g) ?? [], icon).toHaveLength(1);
+    }
   });
 });

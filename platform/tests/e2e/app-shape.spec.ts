@@ -9,11 +9,15 @@ import AxeBuilder from "@axe-core/playwright";
 // the person are made up, and slice-e2e-only: this stands in for the launcher answering an app's
 // address, which the harness does not serve.
 const ORIGIN = "https://shaped.apps.slice-e2e-only.test";
+/** Slice OS's own address in this test, where the app is shown under its bar. */
+const SLICE = "https://slice-e2e-only.test";
 
 type Shaped = {
   kit: string;
   kitFiles: string[];
+  kitFonts: string[];
   policy: string;
+  framedPolicy: string;
   screens: string[];
   files: { path: string; type: string; base64: string }[];
 };
@@ -30,10 +34,25 @@ async function serve(page: Page) {
     if (pathname === "/__slice/me")
       return route.fulfill({
         headers,
-        json: { id: "m1", name: "Riley Example", manager: true, preview: false, powers: [] },
+        json: {
+          id: "m1",
+          name: "Riley Example",
+          manager: true,
+          preview: false,
+          powers: [],
+          app: { id: "shaped", name: "Kickoff checklist" },
+          slice: SLICE,
+        },
       });
     if (pathname.startsWith(`${app.kit}/`)) {
       const name = pathname.slice(app.kit.length + 1);
+      // The typeface is Slice OS's own copy, answered beside the kit.
+      if (app.kitFonts.includes(name))
+        return route.fulfill({
+          headers,
+          contentType: "font/woff2",
+          body: await readFile(new URL(`../../public/fonts/dm-sans/${name}`, import.meta.url)),
+        });
       if (!app.kitFiles.includes(name)) return route.fulfill({ status: 404 });
       return route.fulfill({
         headers,
@@ -43,12 +62,22 @@ async function serve(page: Page) {
     }
     const file = files.get(pathname) ?? (screens.has(pathname) ? files.get("/index.html") : null);
     if (!file) return route.fulfill({ status: 404, headers, body: "Not found" });
+    // Only the page itself may be framed, and only by Slice OS.
+    const framed =
+      route.request().isNavigationRequest() && route.request().frame().parentFrame() !== null;
     return route.fulfill({
-      headers,
+      headers: framed ? { ...headers, "Content-Security-Policy": app.framedPolicy } : headers,
       contentType: file.type,
       body: Buffer.from(file.base64, "base64"),
     });
   });
+  // Slice OS's view of the app: the app in a frame, under Slice OS's own bar.
+  await page.route(`${SLICE}/**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<!doctype html><html lang="en"><head><title>Slice OS</title><style>html,body{margin:0;height:100%}header{height:48px;font:14px sans-serif;padding:14px}iframe{border:0;width:100%;height:calc(100% - 48px);display:block}</style></head><body><header>Kickoff checklist</header><iframe title="Kickoff checklist" src="${ORIGIN}/"></iframe></body></html>`,
+    }),
+  );
 }
 async function accessible(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -75,7 +104,28 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Riley Example.");
   const button = page.getByRole("button", { name: /^Pressed/ });
   await expect(button).toHaveText("Pressed 0 times");
-  await expect(button).toHaveCSS("background-color", "rgb(164, 70, 28)");
+  // The look Slice OS itself wears: an ink button, DM Sans, a white card on a grey page.
+  await expect(button).toHaveCSS("background-color", "rgb(22, 23, 26)");
+  await expect(page.locator("body")).toHaveCSS("font-family", /^"DM Sans"/);
+  expect(await page.evaluate(() => document.fonts.check('14px "DM Sans"'))).toBe(true);
+  await expect(page.locator(".kit-section").first()).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+
+  // The frame Slice OS draws from app.json: the app's name, its sections, and the way to its
+  // page and settings on Slice OS. The app wrote none of it.
+  const bar = page.getByRole("navigation", { name: "Kickoff checklist" });
+  await expect(bar.getByRole("link")).toHaveText(["Home", "About"]);
+  await expect(bar.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "About and settings" })).toHaveAttribute(
+    "href",
+    `${SLICE}/about/shaped`,
+  );
+  await expect(page.getByRole("link", { name: "Open in Slice OS" })).toHaveAttribute(
+    "href",
+    `${SLICE}/build/shaped`,
+  );
   await accessible(page);
   await page.screenshot({ path: test.info().outputPath("app-shape-home-desktop.png") });
 
@@ -86,13 +136,15 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   await page.reload();
   await expect(page.getByRole("button", { name: /^Pressed/ })).toHaveText("Pressed 2 times");
 
-  // A link shows another screen at its own address, without loading the page again.
+  // The bar shows another screen at its own address, without loading the page again.
   await page.evaluate(() => {
     (window as unknown as { stayed: boolean }).stayed = true;
   });
-  await page.getByRole("link", { name: "About this app" }).click();
+  await bar.getByRole("link", { name: "About" }).click();
   await expect(page).toHaveURL(`${ORIGIN}/about`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this app");
+  await expect(bar.getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
+  await expect(bar.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hello, Riley Example.");
@@ -101,10 +153,30 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   await page.goto(`${ORIGIN}/about`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this app");
   await page.reload();
-  await expect(page.getByRole("status")).toContainText("Every file in screens/ is a screen.");
+  await expect(page.getByText("Nothing here yet")).toBeVisible();
+
+  // On a phone the sections run along the bottom, and the head keeps one link to the app's page.
   await page.setViewportSize({ width: 390, height: 844 });
+  const list = page.locator(".kit-bar-list");
+  await expect(list).toHaveCSS("position", "fixed");
+  const box = (await list.boundingBox())!;
+  expect(Math.round(box.y + box.height)).toBe(844);
+  await expect(page.getByRole("link", { name: "Details" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open in Slice OS" })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await accessible(page);
   await page.screenshot({ path: test.info().outputPath("app-shape-about-mobile.png") });
+
+  // Under Slice OS's bar, which already names the app and holds its settings, the frame draws
+  // the sections and nothing else.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${SLICE}/`);
+  const inside = page.frameLocator("iframe");
+  await expect(inside.getByRole("heading", { level: 1 })).toHaveText("Hello, Riley Example.");
+  await expect(inside.getByRole("navigation", { name: "Kickoff checklist" })).toBeVisible();
+  await expect(inside.locator(".kit-bar-head")).toHaveCount(0);
+  await expect(inside.getByRole("link", { name: "Open in Slice OS" })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("app-shape-under-slice-os.png") });
 
   // Nothing came from anywhere but the app's own address, and nothing went wrong.
   expect(problems).toEqual([]);
