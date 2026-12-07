@@ -204,8 +204,8 @@ export default function SignUp() {
         <p>Slice Consulting keeps your name and email address to send you the details of info night, and for nothing else.</p>
         <Field label="Name" value={name} onChange={setName} />
         <Field label="Email address" type="email" value={email} onChange={setEmail} />
-        <Button onClick={send} disabled={sending || !name || !email}>Sign up</Button>
         {said && <Notice kind={said.kind}>{said.text}</Notice>}
+        <Button onClick={send} disabled={sending || !name || !email}>Sign up</Button>
       </Section>
     </Page>
   );
