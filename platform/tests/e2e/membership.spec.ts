@@ -301,10 +301,17 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     const { semester } = (await (await ownerContext.request.get("/api/membership")).json()).firm;
     await tabs(owner).filter({ hasText: "Positions and projects" }).click();
     await expect(owner).toHaveURL(/\/organization#positions-and-projects$/);
-    // Someone who assigns them gets a board: the firm's people beside every position and team.
     const people = owner.getByRole("complementary", { name: "People" });
     const lane = (name: string) => owner.getByRole("region", { name, exact: true });
     const said = owner.locator(".board-said");
+    // It opens as a record for everyone. Someone who assigns them is told who has no place yet,
+    // and nothing can be picked up or changed until they ask.
+    await expect(people).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: /^(Remove|Move|Place) / })).toHaveCount(0);
+    await expect(owner.locator('[draggable="true"]')).toHaveCount(0);
+    await expect(owner.getByRole("heading", { name: "Not placed yet" })).toBeVisible();
+    // Asked, it is a board: the firm's people beside every position and team.
+    await owner.getByRole("button", { name: "Edit placements" }).click();
     await expect(people.getByRole("heading", { name: "Not placed yet (2)" })).toBeVisible();
     await expect(lane("Executive Council")).toContainText("Nobody yet.");
     // Dropped on the council, a person is not saved until the pop-up has asked for the office.
@@ -359,12 +366,20 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
       .getByRole("button", { name: "Remove Synthetic Member from Project Manager" })
       .click();
     await expect(said).toContainText("Synthetic Member removed from Project Manager.");
-    await owner.getByLabel("Client", { exact: true }).fill("Northwind Bakery");
-    await owner.getByRole("button", { name: "Add project" }).click();
-    await expect(owner.getByRole("heading", { name: "Northwind Bakery" })).toBeVisible();
-    await owner.getByLabel("Client", { exact: true }).fill("Tailspin Toys");
-    await owner.getByRole("button", { name: "Add project" }).click();
-    await expect(owner.getByRole("heading", { name: "Tailspin Toys" })).toBeVisible();
+    // A client project is added from a pop-up, opened beside the teams' heading.
+    for (const client of ["Northwind Bakery", "Tailspin Toys"]) {
+      await owner.getByRole("button", { name: "Add a client project" }).click();
+      const adding = owner.getByRole("dialog", { name: "Add a client project" });
+      await adding.getByLabel("Client", { exact: true }).fill(client);
+      if (client === "Northwind Bakery") {
+        await accessible(owner);
+        await owner.screenshot({
+          path: test.info().outputPath("account-roster-add-project-desktop.png"),
+        });
+      }
+      await adding.getByRole("button", { name: "Add project" }).click();
+      await expect(owner.getByRole("heading", { name: client })).toBeVisible();
+    }
     // The first person on a team is its manager, the next a consultant.
     await people
       .getByRole("listitem")
@@ -414,6 +429,26 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await accessible(owner);
     await owner.screenshot({
       path: test.info().outputPath("account-roster-admin-mobile.png"),
+      fullPage: true,
+    });
+    await owner.setViewportSize({ width: 1280, height: 720 });
+    // Done goes back to the record: the same people, read, with nothing to pick up.
+    await owner.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(people).toHaveCount(0);
+    await expect(owner.locator('[draggable="true"]')).toHaveCount(0);
+    await expect(owner.getByRole("list", { name: "Northwind Bakery" })).toContainText(
+      "Project manager",
+    );
+    await owner.getByRole("button", { name: "Client teams (2)" }).click();
+    await expect(owner.getByRole("heading", { name: "Client teams" })).toBeFocused();
+    await accessible(owner);
+    await owner.setViewportSize({ width: 1280, height: 900 });
+    await owner.evaluate(() => window.scrollTo(0, 0));
+    await owner.screenshot({ path: test.info().outputPath("account-roster-record-desktop.png") });
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await accessible(owner);
+    await owner.screenshot({
+      path: test.info().outputPath("account-roster-record-mobile.png"),
       fullPage: true,
     });
     await owner.setViewportSize({ width: 1280, height: 720 });
