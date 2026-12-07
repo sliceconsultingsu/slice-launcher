@@ -2,7 +2,7 @@
 // can be tested directly. What anyone may do is decided by the server; this only words it.
 import type { AppView } from "../membership/contracts";
 import { ownersOf } from "../people/owners";
-import { memberSections, type VisibleApp } from "./app-sections";
+import { isUnlisted, memberSections, type VisibleApp } from "./app-sections";
 import type { LauncherApp } from "./apps";
 
 /**
@@ -24,6 +24,13 @@ export function memberLauncherApp(view: AppView): LauncherApp | null {
     permissions: (view.member.manage?.powers ?? []).map(({ id, label }) => ({ id, label })),
   };
 }
+
+/**
+ * The lists something a member made is on for one person. A private one nobody put them on, which
+ * only a Slice admin is told about, is on none and is marked so the launcher can keep it back.
+ */
+const listsOf = (view: AppView): Pick<VisibleApp, "sections" | "unlisted"> =>
+  isUnlisted(view) ? { sections: [], unlisted: true } : { sections: memberSections(view) };
 
 /**
  * Tiles for the skills this person was told about (docs/skills.md), by name. A skill opens at its
@@ -50,7 +57,7 @@ export function skillTiles(told: readonly AppView[]): VisibleApp[] {
       },
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
-      sections: memberSections(view),
+      ...listsOf(view),
       // Its owners are shown on its card and its page, as an app's are, as far as the server
       // told this viewer who they are.
       owners: ownersOf(view),
@@ -98,8 +105,8 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     const manage = view.member.manage;
     // An app's owners and editors can open its preview even while nothing is live.
     const openable = view.member.live || (manage?.preview ?? null) !== null;
-    const sections = memberSections(view);
     const shared = {
+      ...listsOf(view),
       app,
       isPrivate: view.visibility === "private",
       canManage: view.canManage,
@@ -108,14 +115,12 @@ export function memberTiles(told: readonly AppView[], appHost: string | null): V
     if ((view.role === "owner" || view.role === "editor") && manage)
       tiles.push({
         ...shared,
-        sections,
         href: workspaceUrl(view.id),
         ...(openable ? {} : { standing: manage.latest === 0 ? "Not built yet" : "Offline" }),
       });
     else
       tiles.push({
         ...shared,
-        sections,
         href: openable ? workspaceUrl(view.id) : null,
         ...(openable ? {} : { unavailable: "Offline" }),
       });

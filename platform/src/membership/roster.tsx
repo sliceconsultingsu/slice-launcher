@@ -111,23 +111,6 @@ const sought = (member: Listed) =>
 const shown = (member: Listed) =>
   unnamed(member) && "email" in member ? member.email : member.name || "Member";
 
-export function Team({ project, me }: { project: ProjectView; me: string }) {
-  if (project.team.length === 0) return <p>No team yet.</p>;
-  return (
-    <ul className="overview-list">
-      {project.team.map((person) => (
-        <li key={person.memberId}>
-          <span>
-            <a href={profileUrl(person.memberId)}>{person.name}</a>
-            {person.memberId === me ? " (you)" : ""}
-          </span>
-          <span className="field-note">{projectRoleName(person.role)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** The six dots that say a row can be picked up and dragged. */
 function Grip() {
   return (

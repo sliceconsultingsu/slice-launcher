@@ -137,7 +137,101 @@ export async function ownUsage(
   }
 }
 
+/** One day of one person's use of apps, all their apps together. */
+export interface DayUse {
+  /** The UTC date, as YYYY-MM-DD. */
+  day: string;
+  opens: number;
+  seconds: number;
+}
+
+/** One person's use of apps on each of the last `days` days they used one, oldest first. */
+export async function ownUsageByDay(
+  db: Database,
+  memberId: string,
+  days = 30,
+  now = new Date(),
+): Promise<DayUse[]> {
+  const since = dayOf(new Date(now.getTime() - (days - 1) * 86400_000));
+  try {
+    const result = await db
+      .prepare(
+        "SELECT day, SUM(opens) AS opens, SUM(seconds) AS seconds FROM app_usage WHERE member_id = ? AND day >= ? GROUP BY day ORDER BY day LIMIT 400",
+      )
+      .bind(memberId, since)
+      .all<DayUse>();
+    return result.results;
+  } catch (error) {
+    failed("app_use_not_read", error);
+    return [];
+  }
+}
+
 export { APP_ANALYTICS_FROM };
+
+/** How many people used one app lately, in all and day by day. It says how many, never who. */
+export interface AppTrend {
+  appId: string;
+  /** Different people over the whole stretch. */
+  people: number;
+  opens: number;
+  /** Each day it was used, oldest first, with how many people used it that day. */
+  byDay: { day: string; people: number }[];
+}
+/** The trends of several apps, and the first day they count. */
+export interface AppTrends {
+  /** The first day counted, as YYYY-MM-DD: `days` back, or the day analytics began if later. */
+  from: string;
+  /** Only the apps that were used. */
+  apps: AppTrend[];
+}
+/** The most apps asked about at once: a statement takes a limited number of values. */
+export const MOST_TRENDS = 80;
+
+/**
+ * How many people used each of these apps over the last `days` days. For someone who is shown
+ * each app's use, which is for the caller to have settled: this reads whatever it is asked for.
+ */
+export async function appTrends(
+  db: Database,
+  appIds: readonly string[],
+  days = 30,
+  now = new Date(),
+): Promise<AppTrends> {
+  const back = dayOf(new Date(now.getTime() - (days - 1) * 86400_000));
+  const from = back > APP_ANALYTICS_FROM ? back : APP_ANALYTICS_FROM;
+  const ids = appIds.slice(0, MOST_TRENDS);
+  if (ids.length === 0) return { from, apps: [] };
+  const marks = ids.map(() => "?").join(", ");
+  try {
+    const [totals, byDay] = await Promise.all([
+      db
+        .prepare(
+          `SELECT app_id AS appId, COUNT(DISTINCT member_id) AS people, SUM(opens) AS opens FROM app_usage WHERE app_id IN (${marks}) AND day >= ? GROUP BY app_id ORDER BY app_id`,
+        )
+        .bind(...ids, from)
+        .all<{ appId: string; people: number; opens: number }>(),
+      db
+        .prepare(
+          `SELECT app_id AS appId, day, COUNT(*) AS people FROM app_usage WHERE app_id IN (${marks}) AND day >= ? GROUP BY app_id, day ORDER BY app_id, day LIMIT 4000`,
+        )
+        .bind(...ids, from)
+        .all<{ appId: string; day: string; people: number }>(),
+    ]);
+    return {
+      from,
+      apps: totals.results.map((total) => ({
+        ...total,
+        byDay: byDay.results
+          .filter((row) => row.appId === total.appId)
+          .map(({ day, people }) => ({ day, people })),
+      })),
+    };
+  } catch (error) {
+    failed("app_use_not_read", error);
+    return { from, apps: [] };
+  }
+}
 
 /** One app's use by everyone, as its owners and editors are shown it. */
 export interface AppUsage {

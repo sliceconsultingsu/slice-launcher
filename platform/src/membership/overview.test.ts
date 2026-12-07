@@ -6,11 +6,17 @@ import { semesters, skillsFrom } from "./editors";
 import { monthFrom, OwnProfile, type Editing } from "./own-profile";
 import {
   actionLine,
-  foldedActivity,
+  activityByDay,
+  DayBars,
+  daysBetween,
+  lastDays,
   Overview,
-  overviewStats,
+  SHOWN_ACTIVITY,
+  SHOWN_APPS,
+  Spark,
   timeSpent,
-  usageStats,
+  totalTime,
+  usageRows,
   usedAppName,
 } from "./overview";
 
@@ -125,15 +131,11 @@ const render = (props: Partial<Parameters<typeof Overview>[0]> = {}) =>
   );
 
 describe("a person's overview", () => {
-  it("counts the apps they can open and own and the projects they have been on", () => {
-    expect(overviewStats(view(apps))).toEqual([
-      { label: "Apps you can open", value: "3" },
-      { label: "Apps you own", value: "1" },
-      { label: "Projects you have been on", value: "0" },
-    ]);
-    expect(overviewStats(view()).map((stat) => stat.value)).toEqual(["0", "0", "0"]);
-    // Four numbers in all: the fourth is the time in apps, once it has loaded.
-    expect(render().match(/class="account-card stat-tile"/g)).toHaveLength(4);
+  it("has no row of numbers that only repeat what is under them", () => {
+    const html = render();
+    expect(html).not.toContain("stat-tile");
+    expect(html).not.toContain("Apps you can open");
+    expect(html).not.toContain("Apps you own");
   });
 
   it("opens with who the person is and what is left to add, without repeating the profile", () => {
@@ -188,37 +190,111 @@ describe("a person's overview", () => {
         ],
       },
     });
-    expect(html).toContain("<span>Started Team notes</span>");
+    expect(html).toContain("<li>Started Team notes</li>");
     expect(html).toContain('dateTime="2026-11-30T15:00:00Z"');
   });
 
-  it("says once what was done several times running on one day", () => {
-    const at = (id: string, when: string, action = "profile.update", targetId = "me") => ({
-      id,
-      at: when,
-      action,
-      targetId,
-    });
+  const at = (id: string, when: string, action = "profile.update", targetId = "me") => ({
+    id,
+    at: when,
+    action,
+    targetId,
+  });
+
+  it("lists what was done a day at a time, each kind of thing once", () => {
     const items = [
       at("a", "2026-12-06T18:00:00Z"),
-      at("b", "2026-12-06T17:30:00Z"),
-      at("c", "2026-12-06T17:00:00Z"),
-      at("d", "2026-12-06T16:00:00Z", "memberapp.create", "notes"),
-      at("e", "2026-12-06T15:00:00Z"),
-      at("f", "2026-12-04T15:00:00Z"),
+      at("b", "2026-12-06T17:30:00Z", "position.remove", "pat"),
+      at("c", "2026-12-06T17:29:00Z", "position.assign", "pat"),
+      at("d", "2026-12-06T17:00:00Z", "memberapp.create", "notes"),
+      at("e", "2026-12-06T16:00:00Z"),
+      at("f", "2026-12-06T15:30:00Z", "position.assign", "sam"),
+      at("g", "2026-12-04T15:00:00Z"),
+      at("h", "2026-12-04T14:00:00Z", "position.assign", "sam"),
     ];
-    expect(foldedActivity(items).map((line) => [line.id, line.times])).toEqual([
-      ["a", 3],
-      ["d", 1],
-      ["e", 1],
-      ["f", 1],
+    expect(activityByDay(items, view(apps))).toEqual([
+      {
+        day: "Dec 6",
+        at: "2026-12-06T18:00:00Z",
+        // The same thing is one line however far apart it was done, in the order first met.
+        lines: [
+          "Updated your profile, 2 times",
+          "Changed positions, 3 times",
+          "Started Team notes",
+        ],
+      },
+      // One change to a position is said as what it was.
+      {
+        day: "Dec 4",
+        at: "2026-12-04T15:00:00Z",
+        lines: ["Updated your profile", "Assigned a position"],
+      },
     ]);
     const html = render({ activity: { kind: "ready", items } });
-    expect(html).toContain("<span>Updated your profile, 3 times</span>");
-    expect(html).toContain("<span>Started Team notes</span>");
-    expect(html.match(/<span>Updated your profile<\/span>/g)).toHaveLength(2);
+    expect(html).toContain('<time class="field-note" dateTime="2026-12-06T18:00:00Z">Dec 6</time>');
+    expect(html).toContain("<li>Changed positions, 3 times</li>");
+    expect(html.match(/<li>Updated your profile/g)).toHaveLength(2);
     // What it was given is left as it was.
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(8);
+  });
+
+  it("says the same thing done to several apps once, with every app's name", () => {
+    const shown = view([...apps, made("list", "Shared list"), made("codes", "QR codes")]);
+    const lines = (items: ReturnType<typeof at>[]) => activityByDay(items, shown)[0]!.lines;
+    expect(
+      lines([
+        at("a", "2026-12-07T18:00:00Z", "memberapp.publish", "notes"),
+        at("b", "2026-12-07T17:00:00Z", "memberapp.publish", "list"),
+        at("c", "2026-12-07T16:00:00Z", "memberapp.publish", "notes"),
+        at("d", "2026-12-07T15:00:00Z", "memberapp.publish", "codes"),
+        at("e", "2026-12-07T14:00:00Z", "memberapp.create", "codes"),
+      ]),
+    ).toEqual(["Published versions of Team notes, Shared list, and QR codes", "Started QR codes"]);
+    // To one app it is said as before, with how many times.
+    expect(
+      lines([
+        at("a", "2026-12-07T18:00:00Z", "memberapp.publish", "notes"),
+        at("b", "2026-12-07T17:00:00Z", "memberapp.publish", "notes"),
+      ]),
+    ).toEqual(["Published a version of Team notes, 2 times"]);
+    // Apps that are gone have no name, so they are counted.
+    expect(
+      lines([
+        at("a", "2026-12-07T18:00:00Z", "app.update", "notes"),
+        at("b", "2026-12-07T17:00:00Z", "app.update", "gone-1"),
+        at("c", "2026-12-07T16:00:00Z", "app.update", "gone-2"),
+      ]),
+    ).toEqual(["Changed the settings of Team notes and 2 apps that are gone"]);
+    // Something done to different things with nothing to tell them apart is counted too.
+    expect(
+      lines([
+        at("a", "2026-12-07T18:00:00Z", "member.update", "pat"),
+        at("b", "2026-12-07T17:00:00Z", "member.update", "sam"),
+      ]),
+    ).toEqual(["Changed a member's access, 2 times"]);
+  });
+
+  it("leaves out the oldest day when it may be cut short, and folds away the earlier days", () => {
+    const items = [
+      at("a", "2026-12-07T18:00:00Z"),
+      at("b", "2026-12-06T18:00:00Z"),
+      at("c", "2026-12-05T18:00:00Z"),
+    ];
+    // As many as are ever sent: there may be more on the last day than arrived.
+    expect(activityByDay(items, view(apps), 3).map((item) => item.day)).toEqual(["Dec 7", "Dec 6"]);
+    expect(activityByDay(items, view(apps), 4)).toHaveLength(3);
+    // One day is all there is to show, so it stays.
+    expect(activityByDay(items.slice(0, 1), view(apps), 1)).toHaveLength(1);
+    // More lines than fit are kept under Earlier, a whole day at a time.
+    const many = Array.from({ length: SHOWN_ACTIVITY + 2 }, (_, day) =>
+      at(`d${day}`, `2026-11-${String(28 - day).padStart(2, "0")}T12:00:00Z`),
+    );
+    const html = render({ activity: { kind: "ready", items: many } });
+    expect(html).toContain("<summary>Earlier</summary>");
+    expect(html.split("<summary>Earlier</summary>")[0]!.match(/<time /g)).toHaveLength(
+      SHOWN_ACTIVITY,
+    );
+    expect(render({ activity: { kind: "ready", items } })).not.toContain("Earlier");
   });
 
   it("says what is happening while the activity loads, when it fails and when there is none", () => {
@@ -272,14 +348,11 @@ describe("this semester on the overview", () => {
     expect(html).toContain('<h2 id="overview-semester">Fall 2026 at Slice</h2>');
     expect(html).toContain("<dt>Position</dt><dd>DEI Chair, Executive Council</dd>");
     expect(html).toContain("<h3>Northwind Bakery</h3>");
-    expect(html).toContain('<span><a href="/people/pm">Pat Lee</a></span>');
-    expect(html).toContain('<span><a href="/people/me">Riley Example</a> (you)</span>');
-    // Last semester's project is history, and is counted.
+    // The manager is first and said to be one; a consultant is only named.
+    expect(html).toContain('<a href="/people/pm">Pat Lee</a><small>Project manager</small>');
+    expect(html).toContain('<a href="/people/me">Riley Example</a> (you)</span>');
+    // Last semester's project is history.
     expect(html).not.toContain("<h3>Contoso Clinic</h3>");
-    expect(overviewStats(assigned())).toContainEqual({
-      label: "Projects you have been on",
-      value: "2",
-    });
     // Everyone's positions and teams are on the Organization page, for someone shown them.
     expect(html).toContain(
       '<a class="secondary-button" href="/organization#positions-and-projects">See all positions and projects</a>',
@@ -317,13 +390,8 @@ describe("a person's own use of apps on the overview", () => {
   });
 
   it("adds up how long apps were used", () => {
-    expect(usageStats(usage)).toEqual([
-      { label: "Time in apps, last 30 days", value: "1 hr 30 min" },
-    ]);
-    expect(usageStats([])[0].value).toBe("0 min");
-    expect(usageStats([usage[1]])[0].value).toBe("under 1 min");
-    // Not shown as nought before it is known.
-    expect(usageStats(null)[0].value).toBe("–");
+    expect(totalTime(usage)).toBe("1 hr 30 min");
+    expect(totalTime([usage[1]!])).toBe("Under 1 min");
   });
 
   it("names an app by what it is called now, and says so when it is gone", () => {
@@ -333,28 +401,202 @@ describe("a person's own use of apps on the overview", () => {
     expect(usedAppName("deleted", shown)).toBe("An app that is gone");
   });
 
-  it("lists each app with how often and how long, and says who else is shown it", () => {
-    const html = render({ activity: { kind: "ready", items: [], usage } });
+  it("lists apps by time, with every app that is gone on one line", () => {
+    const more = [...usage, { appId: "deleted-too", opens: 1, seconds: 90, lastDay: "2026-11-10" }];
+    expect(usageRows(more, view(apps))).toEqual([
+      { key: "notes", name: "Team notes", opens: 3, seconds: 4800 },
+      { key: "gone", name: "2 apps that are gone", opens: 3, seconds: 690 },
+      { key: "example", name: "Example app", opens: 1, seconds: 20 },
+    ]);
+    expect(usageRows(usage, view(apps))[1]!.name).toBe("An app that is gone");
+    expect(usageRows([], view(apps))).toEqual([]);
+  });
+
+  it("shows the total, a bar for each day and each app, and says who else is shown it", () => {
+    const html = render({
+      activity: {
+        kind: "ready",
+        items: [],
+        usage,
+        days: [
+          { day: "2026-11-30", opens: 1, seconds: 20 },
+          { day: "2026-12-01", opens: 3, seconds: 4800 },
+        ],
+      },
+      today: "2026-12-07",
+    });
     expect(html).toContain('<h2 id="overview-usage">Your app use</h2>');
-    expect(html).toContain("<span>Team notes</span>");
-    expect(html).toContain("Used 3 times, 1 hr 20 min");
-    expect(html).toContain("Used once, under a minute");
+    expect(html).toContain("<strong>1 hr 30 min</strong>");
+    expect(html).toContain("6 uses across 3 apps");
+    // The chart says in words what it shows, and each bar says its day.
+    expect(html).toContain(
+      'aria-label="Your time in apps on each of the last 30 days. The most was on Dec 1: 1 hr 20 min."',
+    );
+    expect(html.match(/<rect class="use-bar"/g)).toHaveLength(2);
+    // Every day answers a pointer, with or without a bar. No day's numbers are shown until one
+    // is pointed at.
+    expect(html.match(/<rect class="use-hit"/g)).toHaveLength(30);
+    expect(html).not.toContain("chart-tip");
+    expect(html).toContain(
+      'tabindex="0" aria-label="Your time in apps by day. The left and right arrow keys read each day."',
+    );
+    expect(html).toContain("<figcaption><span>Nov 8</span><span>Today</span></figcaption>");
+    // Each app has a bar as long as its share of the longest.
+    expect(html).toContain('<span class="use-name">Team notes</span>');
+    expect(html).toContain('<i style="width:100%"></i>');
+    expect(html).toContain("1 hr 20 min, 3 uses");
+    expect(html).toContain("under a minute, 1 use");
+    expect(html).toContain('<span class="use-name">An app that is gone</span>');
     // Each app's owners and editors are shown its use from the day that began, and no earlier.
     expect(html).toContain(
       "You see all of it. The owners and editors of an app, and Slice&#x27;s admins, see your use of that app, counted from December 8, 2026, and how often each of its screens was shown to everyone together.",
     );
     expect(html).not.toContain("Only you can see this.");
-    expect(html).toContain("<dt>Time in apps, last 30 days</dt><dd>1 hr 30 min</dd>");
+  });
+
+  it("folds away the apps past the first few", () => {
+    const many = Array.from({ length: SHOWN_APPS + 2 }, (_, at) => made(`app-${at}`, `App ${at}`));
+    const html = renderToStaticMarkup(
+      createElement(Overview, {
+        view: view(many),
+        activity: {
+          kind: "ready",
+          items: [],
+          usage: many.map((app, at) => ({
+            appId: app.id,
+            opens: 1,
+            seconds: 600 - at * 60,
+            lastDay: "2026-12-01",
+          })),
+        },
+        editHref: "#profile",
+      }),
+    );
+    expect(html).toContain("<summary>2 more apps</summary>");
+    expect(
+      html.split("<summary>2 more apps</summary>")[0]!.match(/class="use-name"/g),
+    ).toHaveLength(SHOWN_APPS);
+  });
+
+  it("counts days as app use is kept, in UTC", () => {
+    expect(daysBetween("2026-11-29", "2026-12-01")).toEqual([
+      "2026-11-29",
+      "2026-11-30",
+      "2026-12-01",
+    ]);
+    expect(daysBetween("2026-12-08", "2026-12-07")).toEqual([]);
+    expect(lastDays("2026-12-07")).toHaveLength(30);
+    expect(lastDays("2026-12-07")[0]).toBe("2026-11-08");
+    expect(lastDays("2026-03-01", 2)).toEqual(["2026-02-28", "2026-03-01"]);
   });
 
   it("says so when there is none yet, while it loads and when it cannot be loaded", () => {
     expect(render()).toContain("Nothing in the last 30 days. Apps you open are counted here.");
-    expect(render()).toContain("<dt>Time in apps, last 30 days</dt><dd>0 min</dd>");
+    // Use with no day to put it on draws no chart: an empty one would say there was none.
+    const undated = render({ activity: { kind: "ready", items: [], usage } });
+    expect(undated).toContain("<strong>1 hr 30 min</strong>");
+    expect(undated).not.toContain("use-days");
+    // No total and no chart before there is anything to add up.
+    expect(render()).not.toContain("use-total");
+    expect(render()).not.toContain("<svg");
     const loading = render({ activity: { kind: "loading" } });
     expect(loading).toContain("Loading your app use…");
-    // The number is not shown as nought before it is known.
-    expect(loading).toContain("<dt>Time in apps, last 30 days</dt><dd>–</dd>");
+    expect(loading).not.toContain("use-total");
     expect(render({ activity: { kind: "error" } })).toContain("Your app use could not be loaded.");
+  });
+});
+
+describe("the numbers shown over a chart", () => {
+  const days = [
+    { day: "2026-11-30", opens: 1, seconds: 20 },
+    { day: "2026-12-01", opens: 3, seconds: 4800 },
+  ];
+  const bars = (startingAt: number | null) =>
+    renderToStaticMarkup(createElement(DayBars, { days, today: "2026-12-07", startingAt }));
+
+  it("gives a day's date, time and uses over that day, and marks its bar", () => {
+    // Thirty days end on Dec 7, so Dec 1 is the 24th of them, counted from none.
+    const html = bars(23);
+    expect(html).toContain(
+      '<span class="chart-tip" data-side="middle" style="left:78.33%" role="status"><strong>Tue, Dec 1</strong><span>1 hr 20 min · 3 uses</span></span>',
+    );
+    expect(html.match(/<g class="on">/g)).toHaveLength(1);
+    expect(html).toContain('<g class="on"><rect class="use-hit" x="230"');
+    expect(bars(22)).toContain("<strong>Mon, Nov 30</strong><span>under a minute · 1 use</span>");
+  });
+
+  it("says so for a day with no use, and stays inside the card at either end", () => {
+    const first = bars(0);
+    expect(first).toContain('data-side="start"');
+    expect(first).toContain("<strong>Sun, Nov 8</strong><span>No app use</span>");
+    expect(bars(29)).toContain('data-side="end"');
+    expect(bars(29)).toContain("<strong>Mon, Dec 7</strong>");
+  });
+
+  it("gives the day and how many people over the small line for an owned app", () => {
+    const trend = {
+      appId: "notes",
+      people: 4,
+      opens: 8,
+      byDay: [
+        { day: "2026-12-09", people: 1 },
+        { day: "2026-12-11", people: 4 },
+      ],
+    };
+    const line = (startingAt: number | null) =>
+      renderToStaticMarkup(
+        createElement(Spark, { trend, from: "2026-12-08", today: "2026-12-12", startingAt }),
+      );
+    expect(line(null)).not.toContain("chart-tip");
+    expect(line(null)).not.toContain("<circle");
+    expect(line(3)).toContain("<strong>Dec 11</strong><span>4 people</span>");
+    // The point it is about is marked on the line.
+    expect(line(3)).toContain('<circle cx="53" cy="2" r="2.5">');
+    expect(line(1)).toContain("<strong>Dec 9</strong><span>1 person</span>");
+    expect(line(0)).toContain("<strong>Dec 8</strong><span>No one</span>");
+  });
+});
+
+describe("how many people used the apps a person owns", () => {
+  const trends = (people: number, byDay: { day: string; people: number }[] = []) => ({
+    from: "2026-12-08",
+    apps: [{ appId: "notes", people, opens: people * 2, byDay }],
+  });
+  const owned = (given: ReturnType<typeof trends> | undefined, today = "2026-12-12") =>
+    render({ activity: { kind: "ready", items: [], trends: given }, today });
+
+  it("says how many beside each app they own, with a line for the days", () => {
+    const html = owned(
+      trends(4, [
+        { day: "2026-12-09", people: 1 },
+        { day: "2026-12-11", people: 4 },
+      ]),
+    );
+    expect(html).toContain('<span class="field-note">4 people</span>');
+    // Five days from the first one counted: none, one, none, four, none.
+    expect(html).toContain('aria-label="People each day since Dec 8: 4 at most."');
+    expect(html).toContain('<polyline points="2.0,18.0 19.0,14.0 36.0,18.0 53.0,2.0 70.0,18.0">');
+    expect(html).toContain(
+      "How many people used each app you own in the last 30 days, counted from December 8, 2026. Who they were is under Manage on the app.",
+    );
+    expect(owned(trends(1))).toContain('<span class="field-note">1 person</span>');
+  });
+
+  it("says nobody yet without a line, and nothing at all where nothing was sent", () => {
+    const none = owned(trends(0));
+    expect(none).toContain('<span class="field-note">No one yet</span>');
+    expect(none).not.toContain("<polyline");
+    // One day is not a trend.
+    expect(owned(trends(2, [{ day: "2026-12-08", people: 2 }]), "2026-12-08")).not.toContain(
+      "<polyline",
+    );
+    const without = owned(undefined);
+    expect(without).not.toContain("No one yet");
+    expect(without).not.toContain("How many people used each app");
+    // Once thirty days have passed, the day it began no longer needs saying.
+    expect(owned({ ...trends(2), from: "2027-01-10" }, "2027-02-08")).toContain(
+      "in the last 30 days. Who they were",
+    );
   });
 });
 

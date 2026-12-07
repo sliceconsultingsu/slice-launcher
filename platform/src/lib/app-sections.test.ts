@@ -3,6 +3,7 @@ import type { AppView } from "../membership/contracts";
 import {
   browse,
   builtInSections,
+  isUnlisted,
   memberSections,
   TABS,
   type SectionId,
@@ -54,10 +55,17 @@ describe("which lists a member's app is on", () => {
   it("is shared with you when it is private and someone else owns it", () => {
     expect(memberSections(told())).toEqual(["shared"]);
     expect(memberSections(told({ canEdit: true, role: "editor" }))).toEqual(["shared"]);
-    // A Slice admin may manage it without being one of its owners.
-    expect(memberSections(told({ canManage: true, canEdit: true, role: null }))).toEqual([
-      "shared",
-    ]);
+  });
+
+  it("is not shared with a Slice admin nobody put on it, who is told about it all the same", () => {
+    const admin = { canManage: true, canEdit: true, role: null };
+    expect(isUnlisted(told(admin))).toBe(true);
+    // Being put on it, in any role, is what puts it on a list.
+    expect(isUnlisted(told())).toBe(false);
+    expect(isUnlisted(told({ canEdit: true, role: "editor" }))).toBe(false);
+    expect(isUnlisted(told(owned))).toBe(false);
+    // An app open to everyone is one of the firm's, for an admin as for anyone.
+    expect(isUnlisted(told({ ...admin, visibility: "public" }))).toBe(false);
   });
 });
 
@@ -109,6 +117,29 @@ describe("the tabs", () => {
 
   it("show an app on every list it is on, and once under all apps", () => {
     expect(names("all")).toEqual(["Budget", "Deal tracker", "Example app", "notes", "Zebra"]);
+  });
+
+  it("leave out the private apps a Slice admin is not on, unless they are asked for", () => {
+    const withTheirs = [...tiles, { ...tile("Payroll", []), unlisted: true }];
+    for (const id of ["all", "yours", "firmwide", "shared"] as const)
+      expect(names(id, withTheirs)).not.toContain("Payroll");
+    // A search does not find one either.
+    expect(names("all", withTheirs, "payroll")).toEqual([]);
+    const asked = (id: TabId, query = "") =>
+      browse(withTheirs, query, true)
+        .find((tab) => tab.id === id)!
+        .tiles.map((item) => item.app.name);
+    expect(asked("all")).toEqual([
+      "Budget",
+      "Deal tracker",
+      "Example app",
+      "notes",
+      "Payroll",
+      "Zebra",
+    ]);
+    expect(asked("all", "payroll")).toEqual(["Payroll"]);
+    // Nobody shared it with them, so it is not under Shared with you.
+    expect(asked("shared")).toEqual(["Deal tracker"]);
   });
 
   it("keep a tab that has nothing on it, so it can say so", () => {

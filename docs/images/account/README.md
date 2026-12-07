@@ -5,6 +5,8 @@ Captured by `pnpm test:e2e` (`platform/tests/e2e/membership.spec.ts`) on Decembe
 The account has two screens, each a tab: Overview and Profile.
 
 - [The overview, desktop](overview-desktop.png) and [on a phone](overview-mobile.png): for a new member who has filled in their profile.
+- [The overview with a month of app use](overview-use-desktop.png) and [on a phone](overview-use-mobile.png): the bar for each day, the apps used most, how many people used each app the person owns, and what they did by day. Drawn from invented numbers, without the site's frame.
+- [A day's numbers over the chart](overview-chart-numbers-desktop.png) and [on a phone](overview-chart-numbers-mobile.png): what pointing at a day shows. Captured by `platform/tests/e2e/settings-member-apps.spec.ts` on December 7, 2026; the files in `platform/test-results/` have the same names.
 - [The profile, desktop](profile-desktop.png) and [on a phone](profile-mobile.png): a card for each part of what a person says about themselves, each with a round button that opens it.
 - [A pop-up that changes one part, desktop](profile-job-desktop.png) and [on a phone](profile-job-mobile.png): here, one job.
 - [The account with a position and a team](overview-assigned-desktop.png) and [with its history](profile-history-desktop.png): what a person sees once Slice has assigned them.

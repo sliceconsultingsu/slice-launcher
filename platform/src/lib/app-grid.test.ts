@@ -273,6 +273,58 @@ describe("the launcher grid", () => {
     expect(yours).toContain("You have no apps of your own yet.");
   });
 
+  it("keeps the private apps a Slice admin is not on behind a switch only they are given", () => {
+    const mine = visibleApps(catalog, [told("example", { canOpen: true })]);
+    const theirs = {
+      app: { ...app("payroll"), name: "Payroll run" },
+      isPrivate: true,
+      canManage: true,
+      sections: [],
+      unlisted: true,
+      href: "/build/payroll",
+    };
+    // Someone with none of these has no switch.
+    expect(render({ kind: "ready", apps: mine })).not.toContain("unlisted-switch");
+    const state = { kind: "ready" as const, apps: [...mine, theirs] };
+    const off = render(state);
+    expect(off).toContain(
+      '<label class="unlisted-switch"><input type="checkbox"/><span>Private apps you are not on <span class="app-tab-count">1</span></span></label>',
+    );
+    expect(off).not.toContain("Payroll run");
+    expect(off).toContain('All apps</span> <span class="app-tab-count">1</span>');
+    // A search does not bring one out either.
+    expect(render(state, { startingQuery: "payroll" })).toContain("0 apps match.");
+    const on = render(state, { startingUnlisted: true });
+    expect(on).toContain('<input type="checkbox" checked=""/>');
+    expect(on).toContain("Payroll run");
+    expect(on).toContain('href="/build/payroll"');
+    expect(on).toContain('All apps</span> <span class="app-tab-count">2</span>');
+    // It was not shared with them, so it is under All apps and nowhere else.
+    const shared = render(state, { startingUnlisted: true, startingTab: "shared" });
+    expect(shared).not.toContain("Payroll run");
+    expect(shared).toContain('Shared with you</span> <span class="app-tab-count">0</span>');
+  });
+
+  it("gives an admin whose only apps are ones they are not on the switch, not an empty page", () => {
+    const state = {
+      kind: "ready" as const,
+      apps: [
+        {
+          app: app("payroll"),
+          isPrivate: true,
+          canManage: true,
+          sections: [],
+          unlisted: true,
+          href: "/build/payroll",
+        },
+      ],
+    };
+    const off = render(state);
+    expect(off).toContain("unlisted-switch");
+    expect(off).toContain("No apps have been shared with you yet.");
+    expect(render(state, { startingUnlisted: true })).toContain("payroll app");
+  });
+
   it("searches skills with the apps and says how many of each it found", () => {
     const tiles = [
       ...visibleApps(catalog, [told("example", { canOpen: true })]),

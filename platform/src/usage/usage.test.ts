@@ -3,9 +3,12 @@ import { database, migrate, reset } from "../../tests/database";
 import {
   APP_ANALYTICS_FROM,
   MOST_A_DAY,
+  MOST_TRENDS,
+  appTrends,
   appUsage,
   forgetUsage,
   ownUsage,
+  ownUsageByDay,
   recordCount,
   recordOpen,
   recordSeen,
@@ -104,6 +107,34 @@ describe("reading a person's own use", () => {
     expect(await ownUsage(fixture.db, "nobody", 30, at("12:00:00"))).toEqual([]);
   });
 
+  it("adds up each day they used an app, oldest first, all their apps together", async () => {
+    await recordOpen(fixture.db, "ana", "notes", new Date("2026-11-20T10:00:00Z"));
+    await recordSeen(fixture.db, "ana", "notes", new Date("2026-11-20T10:00:30Z"));
+    await recordOpen(fixture.db, "ana", "notes", at("10:00:00"));
+    await recordSeen(fixture.db, "ana", "notes", at("10:01:00"));
+    await recordOpen(fixture.db, "ana", "ledger", at("11:00:00"));
+    await recordSeen(fixture.db, "ana", "ledger", at("11:00:20"));
+    await recordOpen(fixture.db, "max", "ledger", at("11:00:00"));
+    await recordOpen(fixture.db, "ana", "old", new Date("2026-10-30T10:00:00Z"));
+    // A day with no use is not listed, and nobody else's use is counted in.
+    expect(await ownUsageByDay(fixture.db, "ana", 30, at("12:00:00"))).toEqual([
+      { day: "2026-11-20", opens: 1, seconds: 30 },
+      { day: "2026-12-01", opens: 2, seconds: 80 },
+    ]);
+    expect(await ownUsageByDay(fixture.db, "nobody", 30, at("12:00:00"))).toEqual([]);
+    // No table yet, or a read that fails, is no use on record.
+    expect(await ownUsageByDay(bare.db, "ana")).toEqual([]);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = {
+      prepare: () => {
+        throw new TypeError("D1_ERROR: ana@example.test could not be read");
+      },
+    };
+    expect(await ownUsageByDay(broken as never, "ana")).toEqual([]);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
+    logged.mockRestore();
+  });
+
   it("forgets everything about a person who is removed", async () => {
     await recordOpen(fixture.db, "ana", "notes", at("10:00:00"));
     await recordOpen(fixture.db, "max", "notes", at("10:00:00"));
@@ -181,6 +212,77 @@ describe("reading one app's use by everyone, for the people who run it", () => {
     });
     // Once for its use and once for what was counted inside it, which are read apart.
     expect(logged).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
+    logged.mockRestore();
+  });
+});
+
+describe("reading how many people used several apps", () => {
+  const on = (day: string, time: string) => new Date(`2026-12-${day}T${time}Z`);
+
+  it("counts different people in all and on each day, for the apps asked about only", async () => {
+    await recordOpen(fixture.db, "ana", "notes", on("09", "10:00:00"));
+    await recordOpen(fixture.db, "max", "notes", on("09", "11:00:00"));
+    await recordOpen(fixture.db, "max", "notes", on("10", "09:00:00"));
+    await recordOpen(fixture.db, "ana", "ledger", on("10", "09:00:00"));
+    await recordOpen(fixture.db, "ana", "other", on("10", "09:00:00"));
+    expect(
+      await appTrends(fixture.db, ["notes", "ledger", "unused"], 30, on("10", "12:00:00")),
+    ).toEqual({
+      from: APP_ANALYTICS_FROM,
+      // An app nobody used is not listed. Someone who came back is one person.
+      apps: [
+        { appId: "ledger", people: 1, opens: 1, byDay: [{ day: "2026-12-10", people: 1 }] },
+        {
+          appId: "notes",
+          people: 2,
+          opens: 3,
+          byDay: [
+            { day: "2026-12-09", people: 2 },
+            { day: "2026-12-10", people: 1 },
+          ],
+        },
+      ],
+    });
+    // Who they were is in none of it.
+    expect(
+      JSON.stringify(await appTrends(fixture.db, ["notes"], 30, on("10", "12:00:00"))),
+    ).not.toMatch(/ana|max/);
+  });
+
+  it("leaves out what was counted before owners were shown an app's use", async () => {
+    await recordOpen(fixture.db, "ana", "notes", new Date("2026-12-07T10:00:00Z"));
+    expect(await appTrends(fixture.db, ["notes"], 30, on("10", "12:00:00"))).toEqual({
+      from: APP_ANALYTICS_FROM,
+      apps: [],
+    });
+    // Later it reaches back only as far as it is asked to.
+    expect(
+      (await appTrends(fixture.db, ["notes"], 30, new Date("2027-02-20T12:00:00Z"))).from,
+    ).toBe("2027-01-22");
+  });
+
+  it("asks nothing for no apps, never about too many, and is empty where it cannot read", async () => {
+    const asked = { prepare: vi.fn() };
+    expect(await appTrends(asked as never, [], 30, on("10", "12:00:00"))).toEqual({
+      from: APP_ANALYTICS_FROM,
+      apps: [],
+    });
+    expect(asked.prepare).not.toHaveBeenCalled();
+    const many = Array.from({ length: MOST_TRENDS + 20 }, (_, at) => `app-${at}`);
+    await recordOpen(fixture.db, "ana", "app-0", on("09", "10:00:00"));
+    await recordOpen(fixture.db, "ana", `app-${MOST_TRENDS}`, on("09", "10:00:00"));
+    expect(
+      (await appTrends(fixture.db, many, 30, on("10", "12:00:00"))).apps.map((app) => app.appId),
+    ).toEqual(["app-0"]);
+    expect(await appTrends(bare.db, ["notes"])).toMatchObject({ apps: [] });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const broken = {
+      prepare: () => {
+        throw new TypeError("D1_ERROR: ana@example.test could not be read");
+      },
+    };
+    expect(await appTrends(broken as never, ["notes"])).toMatchObject({ apps: [] });
     expect(JSON.stringify(logged.mock.calls)).not.toContain("example.test");
     logged.mockRestore();
   });

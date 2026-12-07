@@ -21,7 +21,7 @@ import {
 import { Avatar } from "../people/avatar";
 import { profileUrl } from "../people/owners";
 import { Roster } from "./roster";
-import type { AppUse } from "../usage/usage";
+import type { AppTrends, AppUse, DayUse } from "../usage/usage";
 
 /** The part of the account page where a person changes what they said about themselves. */
 async function readResponse(response: Response) {
@@ -105,11 +105,23 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
     fetch("/api/membership?view=mine", { cache: "no-store", redirect: "error" })
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load activity.");
-        return (await response.json()) as { activity: OwnAction[]; usage?: AppUse[] };
+        return (await response.json()) as {
+          activity: OwnAction[];
+          usage?: AppUse[];
+          days?: DayUse[];
+          trends?: AppTrends;
+        };
       })
       .then(
         (mine) =>
-          current && setActivity({ kind: "ready", items: mine.activity, usage: mine.usage ?? [] }),
+          current &&
+          setActivity({
+            kind: "ready",
+            items: mine.activity,
+            usage: mine.usage ?? [],
+            days: mine.days ?? [],
+            trends: mine.trends,
+          }),
         () => current && setActivity({ kind: "error" }),
       );
     return () => {
