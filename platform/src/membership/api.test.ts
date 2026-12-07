@@ -896,3 +896,89 @@ it("sends a person their own use of apps and nobody else's, and forgets it when 
   expect(removed.status).toBe(200);
   expect(forgotten).toEqual([joined.me.id]);
 });
+it("sends a person their use by day, and how many people used the apps they own and no others", async () => {
+  const { db } = fixture;
+  const repo = new Repository(db);
+  const owner = { subject: "owner", email: "owner@example.test", emailManaged: true };
+  const person = { subject: "person", email: "person@example.test", emailManaged: true };
+  const asked: string[][] = [];
+  const deps = {
+    appHost: "slice.example",
+    usageByDay: async (memberId: string) => [
+      { day: "2026-12-09", opens: 2, seconds: 90, memberId },
+    ],
+    trends: async (appIds: string[]) => {
+      asked.push(appIds);
+      return {
+        from: "2026-12-08",
+        apps: [{ appId: "mine", people: 3, opens: 5, byDay: [{ day: "2026-12-09", people: 3 }] }],
+      };
+    },
+  };
+  const call = async (identity: typeof owner, body?: unknown, query = "", using: object = deps) => {
+    const req = new Request(
+      `https://slice.example/api/membership${query}`,
+      body
+        ? {
+            method: "POST",
+            headers: { origin: "https://slice.example", "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+    try {
+      return await membershipRequest(req, identity, repo, using);
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
+  await call(owner, { command: { type: "join" } });
+  const joined = (await (await call(person, { command: { type: "join" } })).json()) as View;
+  const revision = async () => ((await (await call(owner)).json()) as View).revision;
+  const standing = async (status: "active" | "suspended") =>
+    call(owner, {
+      revision: await revision(),
+      command: {
+        type: "member.update",
+        id: joined.me.id,
+        status,
+        levelId: "member",
+        owner: false,
+        allow: [],
+        deny: [],
+      },
+    });
+  expect((await standing("active")).status).toBe(200);
+  const create = async (id: string, by: typeof owner) =>
+    call(by, {
+      revision: await revision(),
+      command: { type: "memberapp.create", id, name: id, description: `${id}.` },
+    });
+  expect((await create("mine", person)).status).toBe(200);
+  expect((await create("unused", person)).status).toBe(200);
+  expect((await create("theirs", owner)).status).toBe(200);
+  // The person is told about the two they own: one that was used, and one nobody used.
+  const mine = await (await call(person, undefined, "?view=mine")).json();
+  expect(mine).toMatchObject({
+    days: [{ day: "2026-12-09", opens: 2, seconds: 90, memberId: joined.me.id }],
+    trends: {
+      from: "2026-12-08",
+      apps: [
+        { appId: "mine", people: 3, opens: 5, byDay: [{ day: "2026-12-09", people: 3 }] },
+        { appId: "unused", people: 0, opens: 0, byDay: [] },
+      ],
+    },
+  });
+  // A Slice admin can run every app, and is still told only about the ones they own.
+  await call(owner, undefined, "?view=mine");
+  expect(asked).toEqual([["mine", "unused"], ["theirs"]]);
+  // Without anywhere to read them from there is no use by day and nothing about any app.
+  const bare = (await (
+    await call(person, undefined, "?view=mine", { appHost: "slice.example" })
+  ).json()) as { days: unknown[] };
+  expect(bare.days).toEqual([]);
+  expect(bare).not.toHaveProperty("trends");
+  // Someone suspended is told about no app.
+  expect((await standing("suspended")).status).toBe(200);
+  expect(await (await call(person, undefined, "?view=mine")).json()).not.toHaveProperty("trends");
+});

@@ -8,7 +8,8 @@ import {
   memberView,
   personAbout,
 } from "./domain";
-import { MembershipError } from "./contracts";
+import { settingsFor } from "./app-access";
+import { MembershipError, OWN_ACTIVITY } from "./contracts";
 import type { Mutation, SignedInIdentity, State } from "./contracts";
 import {
   carriedPhoto,
@@ -21,12 +22,13 @@ import {
 import type { HistoryCursor, Repository } from "./repository";
 import { cookie, readCookie } from "./session";
 import { describedFromRecord } from "../member-apps/live";
+import { memberApps } from "../member-apps/registry";
 import { CREATES_PER_DAY } from "../member-apps/rules";
 import { toldAbout } from "../people/known";
 import { PROFILE_EDITS_PER_DAY } from "./profile-facts";
 
 export { PROFILE_EDITS_PER_DAY };
-import type { AppUse } from "../usage/usage";
+import type { AppTrends, AppUse, DayUse } from "../usage/usage";
 
 const DAY_MS = 86400_000;
 
@@ -53,6 +55,10 @@ export type MembershipDeps = {
   unserved?: ReadonlySet<string>;
   /** One person's use of each app lately (src/usage/usage.ts). Left out, there is none to show. */
   usage?: (memberId: string) => Promise<AppUse[]>;
+  /** The same, added up for each day. Left out, there is none to show. */
+  usageByDay?: (memberId: string) => Promise<DayUse[]>;
+  /** How many people used each of these apps lately. Left out, nothing is said about any. */
+  trends?: (appIds: string[]) => Promise<AppTrends>;
   /** Deletes what is on record about a removed person's use of apps. It never fails. */
   forgetUsage?: (memberId: string) => Promise<void>;
 };
@@ -148,11 +154,47 @@ export async function membershipRequest(
     }
     // A member's own recent actions, for their overview: what and when, never the records.
     // Their use of apps is theirs alone: nobody else is ever sent it.
-    if (query.get("view") === "mine")
+    if (query.get("view") === "mine") {
+      // How many people used an app is for its owners (docs/membership.md, "App use"), so a
+      // person is told it only about the apps they own, and nothing once they are not active.
+      const owned =
+        member.status === "active"
+          ? memberApps(state)
+              .filter(
+                (app) =>
+                  app.kind !== "skill" && settingsFor(state, app.id).managers.includes(member.id),
+              )
+              .map((app) => app.id)
+          : [];
+      const [activity, usage, days, trends] = await Promise.all([
+        repository.ownActivity(member.id, OWN_ACTIVITY),
+        deps.usage ? deps.usage(member.id) : [],
+        deps.usageByDay ? deps.usageByDay(member.id) : [],
+        deps.trends && owned.length > 0 ? deps.trends(owned) : null,
+      ]);
       return json({
-        activity: await repository.ownActivity(member.id),
-        usage: deps.usage ? await deps.usage(member.id) : [],
+        activity,
+        usage,
+        days,
+        // Every app they own is answered about, so one nobody used says so and is not left out.
+        ...(trends
+          ? {
+              trends: {
+                from: trends.from,
+                apps: owned.map(
+                  (appId) =>
+                    trends.apps.find((item) => item.appId === appId) ?? {
+                      appId,
+                      people: 0,
+                      opens: 0,
+                      byDay: [],
+                    },
+                ),
+              },
+            }
+          : {}),
       });
+    }
     // What one person said about themselves, for their page. Only someone this viewer is already
     // told about: anyone else is answered as if there were no such person.
     const person = query.get("person");

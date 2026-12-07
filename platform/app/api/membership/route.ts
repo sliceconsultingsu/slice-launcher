@@ -10,7 +10,7 @@ import {
 } from "../../../src/member-apps/runtime";
 import { kvPhotos } from "../../../src/membership/photo";
 import { Repository } from "../../../src/membership/repository";
-import { forgetUsage, ownUsage } from "../../../src/usage/usage";
+import { appTrends, forgetUsage, ownUsage, ownUsageByDay } from "../../../src/usage/usage";
 import { unservedApps } from "../../../src/platform/moved-runtime";
 
 export async function GET(request: Request) {
@@ -29,6 +29,8 @@ export async function GET(request: Request) {
       appServer: memberAppServerEnabled(),
       unserved: unservedApps(),
       usage: (memberId) => ownUsage(env.MEMBERSHIP_DB, memberId),
+      usageByDay: (memberId) => ownUsageByDay(env.MEMBERSHIP_DB, memberId),
+      trends: (appIds) => appTrends(env.MEMBERSHIP_DB, appIds),
       forgetUsage: (memberId) => forgetUsage(env.MEMBERSHIP_DB, memberId),
     });
   } catch (error) {

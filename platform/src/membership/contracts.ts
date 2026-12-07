@@ -424,6 +424,11 @@ export interface OwnAction {
   action: string;
   targetId: string;
 }
+/**
+ * How many of a person's latest actions their overview is sent. The overview adds them up by
+ * day, so when this many arrive the oldest day may be cut short and is left out.
+ */
+export const OWN_ACTIVITY = 60;
 export interface Mutation {
   state: State;
   audit: Audit;
