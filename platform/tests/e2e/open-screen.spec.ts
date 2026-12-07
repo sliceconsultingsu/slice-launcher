@@ -208,13 +208,13 @@ test("someone outside Slice opens a sign-up screen, sends it, and is asked nothi
 
   // What the kit keeps for members answers as nobody on an open screen, without a request.
   const before = asked.length;
-  const nobody = await page.evaluate(async () => {
-    const kit = (await import("/__slice/kit/1/kit.js")) as { track(name: string): void };
+  const nobody = await page.evaluate(async (address) => {
+    const kit = (await import(address)) as { track(name: string): void };
     kit.track("signed_up");
     const lists = await fetch("/api/data/sign_ups");
     const me = await fetch("/__slice/me");
     return [lists.status, me.status];
-  });
+  }, `${app.kit}/kit.js`);
   // And an outsider who asks anyway is refused, as the launcher refuses them.
   expect(nobody).toEqual([401, 401]);
   expect(asked.slice(before)).toEqual(["GET /api/data/sign_ups", "GET /__slice/me"]);
