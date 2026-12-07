@@ -59,7 +59,14 @@ export interface Database {
 }
 /** What a tool or an address of the app's own is given. */
 export interface Asked {
+  /** Who is asking. For someone outside Slice: `{ id: "outside", name: "", manager: false, powers: [] }`. */
   me: Me;
+  /**
+   * True at an address under /api/open/, which Slice OS answers for people outside Slice
+   * without knowing who they are, a member included. There the app's lists do what the route
+   * asks of them, whatever their rules say: the route is the app deciding what an outsider may do.
+   */
+  outside: boolean;
   data: Record<string, List>;
   db: Database;
   request: Request;
@@ -464,15 +471,29 @@ function fits(parts: readonly string[], path: string): Record<string, string> | 
   return params;
 }
 
+/** Who an address under /api/open/ is answered for: nobody Slice OS has identified. */
+const OUTSIDE: Me = { id: "outside", name: "", manager: false, powers: [] };
+
 async function answer(read: Read, request: Request, env: { DB: Database }): Promise<Response> {
   const url = new URL(request.url);
-  const me = asking(request.headers);
-  // Slice OS says who is asking on every request it passes on. Without it, nobody is.
+  // Slice OS says who is asking on every request it passes on: a member, or that nobody is
+  // identified, which it says at every address under /api/open/ and nowhere else. Read first,
+  // it is what the request is, whatever else the request claims.
+  const outside = request.headers.get("X-Slice-Outside") === "true";
+  const me = outside ? OUTSIDE : asking(request.headers);
   if (!me.id) return json(401, { error: "Nobody is signed in." });
+  const open = url.pathname.startsWith("/api/open/");
+  // An outsider reaches the routes the app wrote for them: not its lists, its tools or any
+  // other address. And those routes are answered for outsiders only.
+  if (outside && !open) return json(403, { error: "This address is for members." });
+  if (!outside && open)
+    return json(403, { error: "This address is answered for people outside Slice." });
   if (read.lists.size) await ready(env.DB);
   const data: Record<string, List> = {};
-  for (const [name, list] of read.lists) data[name] = listFor(env.DB, list, me);
-  const asked: Asked = { me, data, db: env.DB, request, url };
+  // For an outsider the lists act as the app: what the route adds is added, and by "outside".
+  const acting = outside ? { ...OUTSIDE, manager: true } : me;
+  for (const [name, list] of read.lists) data[name] = listFor(env.DB, list, acting);
+  const asked: Asked = { me, outside, data, db: env.DB, request, url };
   const sent = () => request.json().catch(() => null) as Promise<unknown>;
 
   // A tool for a member's AI. No page can reach these addresses: Slice OS answers them itself.
@@ -531,6 +552,7 @@ async function answer(read: Read, request: Request, env: { DB: Database }): Prom
 /**
  * The app's server code: `export default serve({ data, tools, api })`. It answers the kit's
  * useData under /api/data/, the app's tools for a member's AI, and any address of the app's own.
+ * An address under /api/open/ is answered for people outside Slice, and only for them.
  */
 export function serve(config: Config) {
   let read: Read | Error;
