@@ -9,7 +9,6 @@ import { needsOffice, placeForKey, placeKey, placeName, roleOffered, samePlace }
 import type { Place, Placement } from "./board";
 import { POSITIONS, PROJECT_ROLES } from "./contracts";
 import type { ProjectRole, View } from "./contracts";
-import { nextSemester } from "./semester";
 
 export function PlaceDialog({
   firm,
@@ -41,7 +40,6 @@ export function PlaceDialog({
           ?.team.find((member) => member.memberId === person.id)
       : undefined;
   const moves = !!from && !!target && from.kind === target.kind && !samePlace(from, target);
-  const following = nextSemester(semester);
   return (
     <AppDialog title={`Place ${person.name}`} onClose={onClose}>
       <form
@@ -61,8 +59,6 @@ export function PlaceDialog({
             to: target,
             office: String(form.get("office") ?? ""),
             role: (form.get("role") as ProjectRole | null) ?? undefined,
-            alsoNext: form.has("following"),
-            keep: form.has("keep"),
           });
         }}
       >
@@ -118,26 +114,10 @@ export function PlaceDialog({
             </select>
           </label>
         )}
-        {target?.kind === "position" && (
-          <label className="check-label">
-            <input type="checkbox" name="following" />
-            <span>Also for {following}</span>
-          </label>
-        )}
-        {from && moves && (
-          <label className="check-label">
-            <input type="checkbox" name="keep" />
-            <span>
-              {from.kind === "position"
-                ? `Keep them under ${placeName(firm, from)} too`
-                : `Keep them on the ${placeName(firm, from)} team too`}
-            </span>
-          </label>
-        )}
         <p className="field-note">
           For {semester}.
           {from && moves
-            ? ` Unless you keep it, this moves them from ${placeName(firm, from)}.`
+            ? ` This moves them from ${placeName(firm, from)}.`
             : " They keep anything else they hold."}{" "}
           A position gives no access; access comes from the person&apos;s level and each app&apos;s
           settings.

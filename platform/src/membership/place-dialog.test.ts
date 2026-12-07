@@ -49,8 +49,7 @@ describe("the pop-up that places a person", () => {
     expect(html).not.toContain("Contoso Clinic");
     expect(html).not.toContain('name="office"');
     expect(html).not.toContain('name="role"');
-    expect(html).not.toContain('name="following"');
-    expect(html).not.toContain('name="keep"');
+    expect(html).not.toContain('type="checkbox"');
     expect(html).toContain("They keep anything else they hold.");
   });
 
@@ -58,35 +57,34 @@ describe("the pop-up that places a person", () => {
     const html = render(null, { kind: "position", id: "board" });
     expect(html).toContain('<option value="position:board" selected="">Executive Board</option>');
     expect(html).toContain('name="office"');
-    expect(html).toContain("Also for Spring 2027");
-    // Straight from the list of people there is nowhere to move from.
-    expect(html).not.toContain('name="keep"');
+    // The position is for the semester shown, and there is nothing else to choose.
+    expect(html).toContain("For Fall 2026.");
+    expect(html).not.toContain('type="checkbox"');
   });
 
   it("has no office for the other positions", () => {
     const html = render(null, { kind: "position", id: "pm" });
     expect(html).not.toContain('name="office"');
-    expect(html).toContain("Also for Spring 2027");
+    expect(html).not.toContain('type="checkbox"');
   });
 
-  it("moves someone picked up from a position unless they are to keep it", () => {
+  it("says that someone picked up from a position moves, and offers no way to keep it", () => {
     const html = render({ kind: "position", id: "consultant" }, { kind: "position", id: "pm" });
-    expect(html).toContain("Keep them under Consultant too");
-    expect(html).toContain("Unless you keep it, this moves them from Consultant.");
-    // Onto a team they keep the position either way, so there is nothing to ask.
+    expect(html).toContain("This moves them from Consultant.");
+    expect(html).not.toContain('type="checkbox"');
+    // Onto a team they keep the position: a team is not a position.
     const team = render({ kind: "position", id: "consultant" }, { kind: "project", id: "p-tail" });
-    expect(team).not.toContain('name="keep"');
     expect(team).toContain("They keep anything else they hold.");
   });
 
   it("offers a team's newcomer as its manager when it has none, else what they were", () => {
     const fresh = render(null, { kind: "project", id: "p-tail" });
     expect(fresh).toContain('<option value="pm" selected="">Project manager</option>');
-    expect(fresh).not.toContain("Also for");
     const moved = render({ kind: "project", id: "p-north" }, { kind: "project", id: "p-tail" });
     expect(moved).toContain(
       '<option value="junior-pm" selected="">Junior project manager</option>',
     );
-    expect(moved).toContain("Keep them on the Northwind Bakery team too");
+    expect(moved).toContain("This moves them from Northwind Bakery.");
+    expect(moved).not.toContain('type="checkbox"');
   });
 });

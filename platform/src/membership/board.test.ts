@@ -167,19 +167,7 @@ describe("putting a person on a position", () => {
     );
   });
 
-  it("keeps the old position too when asked to, and keeps a team either way", () => {
-    const kept = done(
-      place(firm, fall, {
-        memberId: "ana",
-        name: "Ana Ruiz",
-        from: position("consultant"),
-        to: position("pm"),
-        keep: true,
-      }),
-    );
-    expect(kept.commands).toHaveLength(1);
-    expect(kept.said).toBe("Ana Ruiz added to Project Manager.");
-    // A team is not a position: picked up from a team, a person still keeps the team.
+  it("keeps a team when given a position: a team is not a position", () => {
     const fromTeam = done(
       place(firm, fall, {
         memberId: "ana",
@@ -189,53 +177,22 @@ describe("putting a person on a position", () => {
       }),
     );
     expect(fromTeam.commands).toHaveLength(1);
+    expect(fromTeam.said).toBe("Ana Ruiz added to Project Manager.");
   });
 
-  it("gives the semester after too, and undoing puts back the office held there before", () => {
+  it("gives a position for the semester shown and no other", () => {
     const change = done(
-      place(firm, fall, {
-        memberId: "ana",
-        name: "Ana Ruiz",
-        from: null,
-        to: position("council"),
-        office: "Treasurer",
-        alsoNext: true,
-      }),
-    );
-    expect(change.commands).toEqual([
-      {
-        type: "position.assign",
-        memberId: "ana",
-        position: "council",
-        office: "Treasurer",
-        semesters: [fall, spring],
-      },
-    ]);
-    expect(change.undo).toEqual([
-      {
-        type: "position.assign",
-        memberId: "ana",
-        position: "council",
-        office: "Recruitment Chair",
-        semesters: [spring],
-      },
-      { type: "position.remove", memberId: "ana", position: "council", semester: fall },
-    ]);
-    expect(change.said).toBe(
-      "Ana Ruiz added to Executive Council as Treasurer, for Fall 2026 and Spring 2027.",
-    );
-    // Someone who did not hold it next semester loses it there again on undo.
-    const fresh = done(
       place(firm, fall, {
         memberId: "new",
         name: "Dana Kim",
         from: null,
         to: position("pm"),
-        alsoNext: true,
       }),
     );
-    expect(fresh.undo).toEqual([
-      { type: "position.remove", memberId: "new", position: "pm", semester: spring },
+    expect(change.commands).toEqual([
+      { type: "position.assign", memberId: "new", position: "pm", office: "", semesters: [fall] },
+    ]);
+    expect(change.undo).toEqual([
       { type: "position.remove", memberId: "new", position: "pm", semester: fall },
     ]);
   });
@@ -343,15 +300,14 @@ describe("putting a person on a team", () => {
     );
   });
 
-  it("takes the role that was chosen, and adds without moving when asked to keep", () => {
+  it("takes the role that was chosen", () => {
     const change = done(
       place(firm, fall, {
         memberId: "ana",
         name: "Ana Ruiz",
-        from: project("p-north"),
+        from: null,
         to: project("p-tail"),
         role: "consultant",
-        keep: true,
       }),
     );
     expect(change.commands).toHaveLength(1);

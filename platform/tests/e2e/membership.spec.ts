@@ -317,6 +317,9 @@ test("onboarding, approval, persistent profile, permission changes, revocation a
     await popup.getByLabel("Office").fill("Recruitment Chair");
     await accessible(owner);
     await owner.screenshot({ path: test.info().outputPath("account-roster-place-desktop.png") });
+    await owner.setViewportSize({ width: 390, height: 844 });
+    await owner.screenshot({ path: test.info().outputPath("account-roster-place-mobile.png") });
+    await owner.setViewportSize({ width: 1280, height: 720 });
     await popup.getByRole("button", { name: "Place", exact: true }).click();
     await expect(said).toContainText(
       "Synthetic Member added to Executive Council as Recruitment Chair.",

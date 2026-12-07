@@ -5,7 +5,7 @@
 // from React so every rule can be tested without a browser.
 import { OFFICE_POSITIONS, POSITIONS, PROJECT_ROLES } from "./contracts";
 import type { Command, PositionId, ProjectRole, ProjectView, View } from "./contracts";
-import { nextSemester, semesterOrder } from "./semester";
+import { semesterOrder } from "./semester";
 
 type Firm = View["firm"];
 
@@ -122,10 +122,6 @@ export type Placement = {
   office?: string;
   /** What they are on the team; when left out, what they were on the team they came from. */
   role?: ProjectRole;
-  /** Also give the position for the semester after this one. */
-  alsoNext?: boolean;
-  /** Stay where they were as well, instead of moving. */
-  keep?: boolean;
 };
 
 /**
@@ -138,12 +134,11 @@ export function place(firm: Firm, semester: string, drop: Placement): Outcome {
   const { memberId, name, to } = drop;
   if (samePlace(drop.from, to)) return no("");
   const toName = placeName(firm, to);
-  const moving = drop.from && !drop.keep && drop.from.kind === to.kind ? drop.from : null;
+  const moving = drop.from && drop.from.kind === to.kind ? drop.from : null;
 
   if (to.kind === "position") {
     if (holds(firm, semester, memberId, to.id))
       return no(`${name} is already under ${toName} for ${semester}.`);
-    const next = nextSemester(semester);
     const office = needsOffice(to) ? (drop.office ?? "").trim() : "";
     const commands: Command[] = [
       {
@@ -151,26 +146,10 @@ export function place(firm: Firm, semester: string, drop: Placement): Outcome {
         memberId,
         position: to.id,
         office,
-        semesters: drop.alsoNext ? [semester, next] : [semester],
+        semesters: [semester],
       },
     ];
     const undo: Command[] = [];
-    if (drop.alsoNext) {
-      // Assigning a position someone already holds replaces its office, so undoing gives the
-      // office back; where they did not hold it, undoing takes it away again.
-      const before = holds(firm, next, memberId, to.id);
-      undo.push(
-        before
-          ? {
-              type: "position.assign",
-              memberId,
-              position: to.id,
-              office: before.office,
-              semesters: [next],
-            }
-          : { type: "position.remove", memberId, position: to.id, semester: next },
-      );
-    }
     undo.push({ type: "position.remove", memberId, position: to.id, semester });
     const left =
       moving?.kind === "position" ? holds(firm, semester, memberId, moving.id) : undefined;
@@ -191,9 +170,7 @@ export function place(firm: Firm, semester: string, drop: Placement): Outcome {
       ok: true,
       commands,
       undo,
-      said: `${name} ${where}${office ? ` as ${office}` : ""}${
-        drop.alsoNext ? `, for ${semester} and ${next}` : ""
-      }.`,
+      said: `${name} ${where}${office ? ` as ${office}` : ""}.`,
     };
   }
 
