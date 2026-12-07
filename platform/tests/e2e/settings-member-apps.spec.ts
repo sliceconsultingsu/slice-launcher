@@ -1613,3 +1613,120 @@ test("the people who run an app see how each screen is used and what the app cou
     await Promise.all([owner, riley, noor].map(({ context }) => context.close()));
   }
 });
+
+test("a Slice admin opens an app's pages to people outside Slice, and the people who run it are told", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const riley = await signIn(browser, "riley@example.test");
+  const closed = "Only members can open this app. Nobody outside Slice can.";
+  const opened =
+    "People outside Slice can open this app's pages under /open/ without signing in. Whatever they send there is kept by this app.";
+  const open = "Open this app's /open/ pages to anyone";
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, riley.context, "Riley Example");
+    expect(
+      (
+        await riley.context.request.post("/__e2e/member-app", {
+          headers: { origin: origin() },
+          data: {
+            id: "info-night",
+            name: "Info night sign-up",
+            description: "A sign-up sheet for the fall info night.",
+            guide: "# Info night sign-up\n\nShow the QR code, and read who signed up.",
+            files: [
+              { path: "index.html", text: "<!doctype html><title>Who signed up</title>" },
+              { path: "open/index.html", text: "<!doctype html><title>Sign up</title>" },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+
+    // Riley runs the app. She is told it is for members only, and that the choice is not hers.
+    await riley.page.goto("/about/info-night");
+    // The part of "Manage this app" that is about open pages; its neighbours say some of the
+    // same things about what else only a Slice admin decides.
+    const panel = (on: Page) =>
+      on
+        .getByRole("region", { name: "Manage this app" })
+        .locator(".member-panel")
+        .filter({ has: on.getByRole("heading", { name: "Open pages" }) });
+    const hers = panel(riley.page);
+    await expect(hers.getByRole("heading", { name: "Open pages" })).toBeVisible();
+    await expect(hers.getByText(closed)).toBeVisible();
+    await expect(hers.getByText("Only a Slice admin can change this.")).toBeVisible();
+    await expect(hers.getByRole("button", { name: open })).toHaveCount(0);
+    // Nor can she send the change herself.
+    const current = await (await riley.context.request.get("/api/membership")).json();
+    const refused = await riley.context.request.post("/api/membership", {
+      headers: { origin: origin() },
+      data: {
+        revision: current.revision,
+        command: { type: "memberapp.open", id: "info-night", allow: true },
+      },
+    });
+    expect(refused.status()).toBe(403);
+
+    // A Slice admin manages every app, and is the one shown the choice.
+    const { page } = owner;
+    await page.goto("/about/info-night");
+    const manage = panel(page);
+    await expect(manage.getByText(closed)).toBeVisible();
+    await accessible(page);
+    await manage.getByRole("button", { name: open }).click();
+    await expect(manage.getByText(opened)).toBeVisible();
+    // The harness, like Slice OS as it is released, has open pages off for everyone.
+    await expect(
+      manage.getByText("Open pages are switched off for all of Slice OS just now."),
+    ).toBeVisible();
+    const close = manage.getByRole("button", { name: "Close this app to people outside Slice" });
+    await expect(close).toBeVisible();
+    await accessible(page);
+    await manage
+      .getByRole("heading", { name: "Open pages" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: test.info().outputPath("open-pages-admin-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await accessible(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await manage
+      .getByRole("heading", { name: "Open pages" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: test.info().outputPath("open-pages-admin-mobile.png") });
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Riley is told on her next visit, in words and in the app's facts.
+    await riley.page.reload();
+    await expect(hers.getByText(opened)).toBeVisible();
+    await expect(hers.getByText("Only a Slice admin can change this.")).toBeVisible();
+    await hers
+      .getByRole("heading", { name: "Open pages" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+    await riley.page.screenshot({ path: test.info().outputPath("open-pages-owner-desktop.png") });
+    await riley.page.setViewportSize({ width: 390, height: 844 });
+    await accessible(riley.page);
+    await hers
+      .getByRole("heading", { name: "Open pages" })
+      .evaluate((heading) => heading.scrollIntoView({ block: "center" }));
+    await riley.page.screenshot({ path: test.info().outputPath("open-pages-owner-mobile.png") });
+
+    // The app's facts, where the people who run it manage it, say so too.
+    await riley.page.setViewportSize({ width: 1280, height: 720 });
+    await riley.page.goto("/build/info-night?open=manage");
+    const facts = riley.page
+      .getByRole("dialog", { name: "Manage Info night sign-up" })
+      .getByRole("region", { name: "Behind the scenes" });
+    await expect(facts.getByText("Open to anyone")).toBeVisible();
+
+    // And the admin closes it again.
+    await close.click();
+    await expect(manage.getByText(closed)).toBeVisible();
+    await expect(manage.getByRole("button", { name: open })).toBeVisible();
+  } finally {
+    await Promise.all([owner, riley].map(({ context }) => context.close()));
+  }
+});
