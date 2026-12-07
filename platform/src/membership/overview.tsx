@@ -259,8 +259,9 @@ export function Overview({
           )}
           <p className="field-note">
             The last {USAGE_DAYS} days. You see all of it. The owners and editors of an app, and
-            Slice&apos;s admins, see your use of that app, counted from {ANALYTICS_FROM}. Time is
-            counted while an app is open in front of you and you are using it.
+            Slice&apos;s admins, see your use of that app, counted from {ANALYTICS_FROM}, and how
+            often each of its screens was shown to everyone together. Time is counted while an app
+            is open in front of you and you are using it.
           </p>
         </section>
         <section className="account-card" aria-labelledby="overview-activity">

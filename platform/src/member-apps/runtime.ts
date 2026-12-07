@@ -5,7 +5,7 @@ import { Repository } from "../membership/repository";
 import { cloudflareApps, type AppCloud } from "./cloud";
 import { kvFiles, type AppFiles } from "./files";
 import { createFrontDoor } from "./front-door";
-import { recordOpen, recordSeen } from "../usage/usage";
+import { recordCount, recordOpen, recordSeen } from "../usage/usage";
 import type { PassDeps } from "./pass-route";
 import { MemberApps } from "./service";
 import { startUpload } from "./uploads";
@@ -166,6 +166,8 @@ export function memberAppRequest(
     usage: {
       open: (memberId, id) => recordOpen(source.MEMBERSHIP_DB, memberId, id),
       seen: (memberId, id) => recordSeen(source.MEMBERSHIP_DB, memberId, id),
+      count: (memberId, id, kind, name) =>
+        recordCount(source.MEMBERSHIP_DB, memberId, id, kind, name),
     },
     // Every call an app's server code makes to anywhere else goes to the outbound Worker bound
     // to the namespace, which refuses.

@@ -341,7 +341,7 @@ describe("a person's own use of apps on the overview", () => {
     expect(html).toContain("Used once, under a minute");
     // Each app's owners and editors are shown its use from the day that began, and no earlier.
     expect(html).toContain(
-      "You see all of it. The owners and editors of an app, and Slice&#x27;s admins, see your use of that app, counted from December 8, 2026.",
+      "You see all of it. The owners and editors of an app, and Slice&#x27;s admins, see your use of that app, counted from December 8, 2026, and how often each of its screens was shown to everyone together.",
     );
     expect(html).not.toContain("Only you can see this.");
     expect(html).toContain("<dt>Time in apps, last 30 days</dt><dd>1 hr 30 min</dd>");

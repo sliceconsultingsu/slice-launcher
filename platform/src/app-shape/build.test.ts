@@ -304,6 +304,44 @@ describe("refusing an app that is not in the shape, in words that say what to do
   });
 });
 
+describe("what an app counts for the people who run it", () => {
+  const withEvents = (events: unknown) =>
+    files().map((file) =>
+      file.path === "app.json"
+        ? { path: file.path, text: JSON.stringify({ ...JSON.parse(file.text!), events }) }
+        : file,
+    );
+
+  it("reads the names and labels from app.json, and none when it lists none", () => {
+    expect(buildApp(files(), most).events).toEqual([]);
+    expect(
+      buildApp(withEvents([{ name: "task_closed", label: " Tasks closed " }]), most).events,
+    ).toEqual([{ name: "task_closed", label: "Tasks closed" }]);
+  });
+
+  it("refuses a name that is not one, a name listed twice, too many, and a count with no label", () => {
+    expect(said(withEvents([{ name: "Task closed", label: "Tasks closed" }]))).toBe(
+      'app.json, "events": "Task closed" cannot be a name. Use lower-case letters, digits and underscores, starting with a letter, such as "task_closed".',
+    );
+    expect(
+      said(
+        withEvents([
+          { name: "task_closed", label: "Tasks closed" },
+          { name: "task_closed", label: "Closed" },
+        ]),
+      ),
+    ).toBe('app.json, "events": "task_closed" is listed twice.');
+    expect(
+      said(
+        withEvents(
+          Array.from({ length: 13 }, (_, at) => ({ name: `count_${at}`, label: `Count ${at}` })),
+        ),
+      ),
+    ).toContain('app.json, "events"');
+    expect(said(withEvents([{ name: "task_closed" }]))).toContain('app.json, "events.0.label"');
+  });
+});
+
 describe("an app that saves data on Slice OS", () => {
   const on = { ...most, server: true };
   const list = () => listStarter("Shared list", "A list everyone on the team adds to.");

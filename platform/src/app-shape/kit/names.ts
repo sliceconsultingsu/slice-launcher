@@ -24,6 +24,10 @@ export const ICONS = [
 ] as const;
 export type IconName = (typeof ICONS)[number];
 
+/** The most things an app counts for itself, and how each is named. */
+export const MOST_EVENTS = 12;
+export const EVENT_NAME = /^[a-z][a-z0-9_]{0,39}$/;
+
 /** The most sections a bar holds: what fits along the bottom of a phone. */
 export const MOST_SECTIONS = 5;
 

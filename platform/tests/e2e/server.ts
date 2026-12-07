@@ -150,7 +150,13 @@ const server = createServer(async (req, res) => {
           // slice-e2e-only: stands in for the signed-in person using an app at its own address,
           // which the harness does not serve. Counted on the first day an app's owners and
           // editors are shown use, or today once that day has passed.
-          const { appId, opens, seconds } = JSON.parse(body?.toString() ?? "{}");
+          const { appId, opens, seconds, counts } = JSON.parse(body?.toString() ?? "{}") as {
+            appId: string;
+            opens: number;
+            seconds: number;
+            /** What was counted inside the app: screens shown and what the app counts itself. */
+            counts?: { kind: "screen" | "event"; name: string; times: number }[];
+          };
           const me = (await repo.load()).members.find((m) => m.subject === identity.subject);
           const today = new Date().toISOString().slice(0, 10);
           const day = today > APP_ANALYTICS_FROM ? today : APP_ANALYTICS_FROM;
@@ -162,6 +168,13 @@ const server = createServer(async (req, res) => {
               )
               .bind(me.id, appId, day, opens, seconds, new Date().toISOString())
               .run();
+            for (const count of counts ?? [])
+              await fixture.db
+                .prepare(
+                  "INSERT INTO app_counts(member_id, app_id, day, kind, name, times) VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(me.id, appId, day, count.kind, count.name, count.times)
+                .run();
             response = Response.json({ day });
           }
         } else if (files)

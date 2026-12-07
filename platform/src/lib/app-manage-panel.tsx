@@ -21,6 +21,33 @@ export const dayName = (day: string) =>
   `${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""} ${Number(day.slice(8, 10))}`.trim();
 const times = (count: number) => (count === 1 ? "1 use" : `${count} uses`);
 const persons = (count: number) => (count === 1 ? "1 person" : `${count} people`);
+const shows = (count: number) => (count === 1 ? "1 time" : `${count} times`);
+
+/** A list of totals: each screen, or each thing the app counts, with how often and how many people. */
+function Totals({
+  heading,
+  rows,
+}: {
+  heading: string;
+  rows: { name: string; label: string; times: number; people: number }[];
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <h4>{heading}</h4>
+      <ul className="overview-list">
+        {rows.map((row) => (
+          <li key={row.name}>
+            <span>{row.label}</span>
+            <span className="field-note">
+              {shows(row.times)}, {persons(row.people)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 /** The four numbers at the top: who used the app, how often, for how long, and when last. */
 export function useNumbers(use: Use): { label: string; value: string }[] {
@@ -88,12 +115,16 @@ function Analytics({ use }: { use: Use }) {
               </li>
             ))}
           </ul>
+          <Totals heading="By screen" rows={use.screens ?? []} />
+          <Totals heading="What people did" rows={use.events ?? []} />
         </>
       )}
       <p className="field-note">
         The last {use.days} days, counted from {dayName(use.from)}. Time is counted while the app is
-        open in front of a person and they are using it. Only this app&apos;s owners and editors,
-        and Slice&apos;s admins, are shown this. Each person sees their own use on their Overview.
+        open in front of a person and they are using it. Screens, and what the app counts for
+        itself, are totals: they say how many people, not who. Only this app&apos;s owners and
+        editors, and Slice&apos;s admins, are shown this. Each person sees their own use on their
+        Overview.
       </p>
     </section>
   );
@@ -173,6 +204,14 @@ export function behindRows(told: AppView, info: MemberAppInfo): { label: string;
       label: "Tools for a member's AI",
       value: tools === 0 ? "None" : tools === 1 ? "1 tool" : `${tools} tools`,
     },
+    ...(info.server === undefined
+      ? []
+      : [
+          {
+            label: "Data kept on Slice OS",
+            value: info.server ? "Yes, in a database of the app's own" : "None",
+          },
+        ]),
     ...(info.history
       ? [
           {

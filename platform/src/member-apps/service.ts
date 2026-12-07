@@ -385,6 +385,8 @@ export class MemberApps {
       // Set by a save by hand whose version is not all one person's work (see `edit`).
       ...(tools && options.toolsBy ? { toolsBy: options.toolsBy } : {}),
       ...(options.edit ? { edit: options.edit } : {}),
+      ...(bundle.events?.length ? { events: bundle.events } : {}),
+      ...(bundle.sections ? { sections: bundle.sections } : {}),
       ...(bundle.source
         ? {
             shape: SHAPE,

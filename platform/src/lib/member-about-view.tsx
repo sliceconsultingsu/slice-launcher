@@ -51,7 +51,12 @@ export type MemberAppInfo = {
     from: string;
     people: { id: string; name: string; opens: number; seconds: number; lastDay: string }[];
     byDay: { day: string; people: number; opens: number; seconds: number }[];
+    /** Totals inside the app, and how many people: never who. Missing from an older answer. */
+    screens?: { name: string; label: string; times: number; people: number }[];
+    events?: { name: string; label: string; times: number; people: number }[];
   };
+  /** Whether the app keeps data on Slice OS, in a database of its own. */
+  server?: boolean;
 };
 export type MemberAboutLoad =
   | { kind: "loading" }

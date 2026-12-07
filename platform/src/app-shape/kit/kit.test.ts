@@ -1,6 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { screenShown, track } from "./count";
 import { ask, listAddress, withEntry, withoutEntry, type Entry } from "./data";
 import { Frame, linksFor, screenAt, sectionsFor } from "./frame";
 import {
@@ -406,6 +407,54 @@ describe("a person's profile, read from Slice OS", () => {
       '<p class="kit-profile-wait" role="status">Loading the profile…</p>',
     );
     expect(html(createElement(Profile, { id: null }))).toContain("Loading the profile…");
+  });
+});
+
+describe("what is counted inside an app, for the people who run it", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const settled = () => new Promise((done) => setTimeout(done, 0));
+
+  it("tells Slice OS which screen was shown and what the app counts, without waiting", async () => {
+    const asked: [string, RequestInit][] = [];
+    vi.stubGlobal("fetch", async (address: string, how: RequestInit) => {
+      asked.push([address, how]);
+      return new Response(null, { status: 204 });
+    });
+    screenShown("team-tasks");
+    expect(track("task_closed")).toBeUndefined();
+    await settled();
+    expect(asked).toEqual([
+      ["/__slice/count?screen=team-tasks", { method: "POST", keepalive: true }],
+      ["/__slice/count?event=task_closed", { method: "POST", keepalive: true }],
+    ]);
+  });
+
+  it("says a name the app does not list where the person building it will see it", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ error: 'This app counts nothing named "x".' }, { status: 400 }),
+    );
+    track("x");
+    await settled();
+    expect(warned).toHaveBeenCalledWith('This app counts nothing named "x".');
+    warned.mockRestore();
+  });
+
+  it("never fails the app: not when Slice OS cannot be reached, and not where there is no fetch", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("offline");
+    });
+    track("task_closed");
+    vi.stubGlobal("fetch", () => {
+      throw new TypeError("no fetch here");
+    });
+    track("task_closed");
+    vi.stubGlobal("fetch", async () => new Response("not json", { status: 500 }));
+    track("task_closed");
+    await settled();
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
   });
 });
 

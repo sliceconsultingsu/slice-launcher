@@ -102,6 +102,37 @@ describe("an app's analytics, for the people who run it", () => {
     );
   });
 
+  it("lists each screen and each thing the app counts, as totals and never by person", () => {
+    const html = shown({
+      ...info,
+      use: {
+        ...use,
+        screens: [
+          { name: "home", label: "Home", times: 9, people: 2 },
+          { name: "team-tasks", label: "Team tasks", times: 1, people: 1 },
+        ],
+        events: [{ name: "task_closed", label: "Tasks closed", times: 3, people: 2 }],
+      },
+    });
+    expect(html).toContain(
+      '<h4>By screen</h4><ul class="overview-list"><li><span>Home</span><span class="field-note">9 times, 2 people</span></li>',
+    );
+    expect(html).toContain(
+      '<span>Team tasks</span><span class="field-note">1 time, 1 person</span>',
+    );
+    expect(html).toContain(
+      '<h4>What people did</h4><ul class="overview-list"><li><span>Tasks closed</span><span class="field-note">3 times, 2 people</span></li>',
+    );
+    expect(html).toContain(
+      "Screens, and what the app counts for itself, are totals: they say how many people, not who.",
+    );
+    // An app with no screens of its own to count, or that counts nothing, has neither list.
+    const without = shown();
+    expect(without).not.toContain("By screen");
+    expect(without).not.toContain("What people did");
+    expect(shown({ ...info, use: { ...use, screens: [], events: [] } })).not.toContain("By screen");
+  });
+
   it("says so when nobody has used the app yet", () => {
     const html = shown({ ...info, use: { ...use, people: [], byDay: [] } });
     expect(html).toContain("Nobody has used this app since Dec 8.");
@@ -170,6 +201,16 @@ describe("what is going on behind an app", () => {
       { label: "People's details from Slice's history", value: "Told what people offered" },
       { label: "Outside model", value: "Not allowed" },
     ]);
+  });
+
+  it("says whether the app keeps data on Slice OS, where the server said", () => {
+    const row = (server: boolean | undefined) =>
+      behindRows(told(), { ...info, server } as MemberAppInfo).find(
+        (item) => item.label === "Data kept on Slice OS",
+      )?.value;
+    expect(row(true)).toBe("Yes, in a database of the app's own");
+    expect(row(false)).toBe("None");
+    expect(row(undefined)).toBeUndefined();
   });
 
   it("says so when nothing is live, and names an AI's version as one", () => {

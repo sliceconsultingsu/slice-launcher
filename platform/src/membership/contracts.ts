@@ -354,6 +354,18 @@ export interface VersionRecord {
    */
   shape?: 1;
   source?: { path: string; type: string; size: number }[];
+  /**
+   * What this version of an app in the shape counts for itself, from its app.json: a name its
+   * screens report with track(), and what the people who run the app are shown it as. Only a
+   * name listed here is counted. Missing in versions that count nothing.
+   */
+  events?: { name: string; label: string }[];
+  /**
+   * The sections of this version's bar, for an app in the shape: which screen each opens and
+   * what it is called, so the people who run the app are shown a screen under the name its
+   * members know it by. Missing in versions from before screens were counted.
+   */
+  sections?: { screen: string; label: string }[];
   /** The tools this version offers to a member's AI. Missing in versions with none. */
   tools?: AppToolDeclaration[];
   /** The fingerprint of `tools`, or null with none. */

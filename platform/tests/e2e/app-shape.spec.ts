@@ -31,6 +31,7 @@ type Worker = { fetch(request: Request, env: { DB: unknown }): Promise<Response>
  * Serves an app in the shape to the page. With `saved`, it is the list starter and its server
  * code answers /api/, told who is asking the way the launcher tells it: `saved.who()` is the
  * person signed in, and `saved.worker` is the app's server code, run on a database of its own.
+ * What the app told Slice OS to count is answered as the launcher answers it, and handed back.
  */
 async function serve(page: Page, saved?: { who: () => Person; worker: (code: string) => Worker }) {
   const both = JSON.parse(
@@ -38,12 +39,30 @@ async function serve(page: Page, saved?: { who: () => Person; worker: (code: str
   ) as Shaped;
   const app = saved ? { ...both, ...both.list } : both;
   const worker = saved?.worker(both.list.server);
+  const counted: string[] = [];
   const files = new Map(app.files.map((file) => [`/${file.path}`, file]));
   const screens = new Set(app.screens.map((name) => (name === "home" ? "/" : `/${name}`)));
   const headers = { "Content-Security-Policy": app.policy, "X-Content-Type-Options": "nosniff" };
   await page.route(`${ORIGIN}/**`, async (route) => {
     const { pathname } = new URL(route.request().url());
     const me = saved?.who() ?? { id: "m1", name: "Riley Example", manager: true };
+    // What is counted inside the app: a screen it has, or a name its app.json lists.
+    if (pathname === "/__slice/count" && route.request().method() === "POST") {
+      const asked = new URL(route.request().url()).searchParams;
+      const screen = asked.get("screen");
+      const known =
+        screen !== null
+          ? app.screens.includes(screen)
+          : Boolean(saved) && asked.get("event") === "item_added";
+      if (known) counted.push(asked.toString());
+      return known
+        ? route.fulfill({ status: 204, headers })
+        : route.fulfill({
+            status: 400,
+            headers,
+            json: { error: "This app counts no such thing." },
+          });
+    }
     if (pathname === "/__slice/me")
       return route.fulfill({
         headers,
@@ -152,6 +171,7 @@ async function serve(page: Page, saved?: { who: () => Person; worker: (code: str
       body: `<!doctype html><html lang="en"><head><title>Slice OS</title><style>html,body{margin:0;height:100%}header{height:48px;font:14px sans-serif;padding:14px}iframe{border:0;width:100%;height:calc(100% - 48px);display:block}</style></head><body><header>Kickoff checklist</header><iframe title="Kickoff checklist" src="${ORIGIN}/"></iframe></body></html>`,
     }),
   );
+  return { counted };
 }
 // A database of the app's own, made the first time its server code is asked for anything.
 let kept: ReturnType<typeof database> | undefined;
@@ -177,7 +197,7 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
     if (message.type() === "error") problems.push(message.text());
   });
   page.on("pageerror", (error) => problems.push(error.message));
-  await serve(page);
+  const { counted } = await serve(page);
 
   // The first screen, built from screens/home.tsx, in Slice's look, greeting who is signed in.
   await page.goto(`${ORIGIN}/`);
@@ -230,6 +250,10 @@ test("an app in the shape runs in a browser on the kit, with a screen at each ad
   await expect(page).toHaveURL(`${ORIGIN}/about`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("About this app");
   await expect(bar.getByRole("link", { name: "About" })).toHaveAttribute("aria-current", "page");
+  // Each screen shown is counted for the people who run the app, once as the person arrives:
+  // the first screen when the app was opened and again after the reload, then this one. The
+  // app's code did nothing to make that happen.
+  await expect.poll(() => counted).toEqual(["screen=home", "screen=home", "screen=about"]);
   await expect(bar.getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
   expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true);
   await page.goBack();
@@ -322,7 +346,7 @@ test("an app in the shape keeps a list on Slice OS, under the rules its server.t
   let here: Person = sam;
   const running: { worker?: Worker } = {};
   const code: string[] = [];
-  await serve(page, {
+  const { counted } = await serve(page, {
     who: () => here,
     worker: (built) => {
       code.push(built);
@@ -352,6 +376,11 @@ test("an app in the shape keeps a list on Slice OS, under the rules its server.t
   await page.getByRole("button", { name: "Add" }).click();
   await expect(page.getByRole("alert")).toHaveText('Fill in "title".');
   await expect(page.locator(".items li")).toHaveCount(1);
+  // The app counts items added, under the name its app.json lists: one was, and the refused
+  // one was not.
+  await expect
+    .poll(() => counted.filter((what) => what.startsWith("event=")))
+    .toEqual(["event=item_added"]);
 
   // Jo sees the same list, because it is kept on Slice OS and not in Sam's browser. Jo is told
   // Sam's entry is not Jo's to change, so the screen offers nothing on it.
