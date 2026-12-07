@@ -11,8 +11,12 @@ import type {
 } from "react";
 
 import { Anchor } from "./anchor";
+import { whoIsHere, type Me } from "./me";
+import { onOpenPage, underOpen } from "./where";
 
 export { start } from "./start";
+export { startOpen } from "./open";
+export type { Me } from "./me";
 export { Profile, usePerson } from "./profile";
 export type { Job, PersonProfile } from "./profile";
 export { track } from "./count";
@@ -323,6 +327,11 @@ export function Dialog({
 const MOVED = "slice:moved";
 /** Shows another of the app's screens, by its address, without loading the page again. */
 export function go(address: string) {
+  // The open page holds the open screens only, so anywhere else in the app is another page.
+  if (onOpenPage() && !underOpen(address)) {
+    window.location.assign(address);
+    return;
+  }
   window.history.pushState(null, "", address);
   window.dispatchEvent(new Event(MOVED));
 }
@@ -339,7 +348,8 @@ export function useScreen(): string {
   return useSyncExternalStore(
     watch,
     () => window.location.pathname,
-    () => "/",
+    // Where there is no browser there is no address yet.
+    () => (typeof window === "undefined" ? "/" : window.location.pathname),
   );
 }
 
@@ -352,24 +362,10 @@ export function Link({ to, children }: { to: string; children?: ReactNode }) {
   );
 }
 
-/** Who is using the app, as Slice OS knows them. It never includes an email address. */
-export type Me = {
-  id: string;
-  name: string;
-  /** True for the app's owners and editors. */
-  manager: boolean;
-  powers: string[];
-  /** The app itself, as Slice OS knows it. */
-  app?: { id: string; name: string };
-  /** Slice OS's own address, where the app's page and settings are. */
-  slice?: string;
-};
-let asked: Promise<Me | null> | undefined;
-const whoIsHere = () =>
-  (asked ??= fetch("/__slice/me")
-    .then((response) => (response.ok ? (response.json() as Promise<Me>) : null))
-    .catch(() => null));
-/** The signed-in person, or null until Slice OS has answered (and if it cannot). */
+/**
+ * The signed-in person, or null until Slice OS has answered (and if it cannot). On a screen open
+ * to people outside Slice it stays null: nobody is identified there.
+ */
 export function useMe(): Me | null {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {

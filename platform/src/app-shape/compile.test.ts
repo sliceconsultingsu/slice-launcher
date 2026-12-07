@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { checkImports, compileServer, compileSource, importsOf } from "./compile";
-import { resolve, screenAddress, screenName, ShapeError } from "./rules";
+import {
+  openScreenAddress,
+  openScreenName,
+  resolve,
+  screenAddress,
+  screenName,
+  ShapeError,
+} from "./rules";
 
 const screen = `import { useState } from "react";
 import { Page, Button } from "@slice/kit";
@@ -111,7 +118,68 @@ describe("what a file may import", () => {
   });
 });
 
+describe("what a file under open/ may import", () => {
+  // Everything under open/ is served to people outside Slice, so it may not pull in a file that
+  // is not.
+  const files = new Set([
+    "open/form.tsx",
+    "open/parts/fields.ts",
+    "parts/list.tsx",
+    "screens/home.tsx",
+  ]);
+  const check = (text: string, path = "open/form.tsx") =>
+    said(() => checkImports(path, compileSource(path, text), files));
+
+  it("passes React, the kit and other files under open/", () => {
+    expect(
+      check(
+        'import { useState } from "react";\nimport { Page } from "@slice/kit";\nimport { fields } from "./parts/fields.ts";\nexport default function Form() {\n  const [at] = useState(0);\n  return <Page title={fields[at]} />;\n}',
+      ),
+    ).toBe("no refusal");
+    expect(check('export const later = () => import("./parts/fields.ts");')).toBe("no refusal");
+    expect(
+      check('import { fields } from "../form.tsx";\nexport const f = fields;', "open/parts/a.ts"),
+    ).toBe("no refusal");
+  });
+
+  it("refuses a file that is not under open/, and says why", () => {
+    expect(check('import { List } from "../parts/list.tsx";\nexport const l = List;')).toBe(
+      'open/form.tsx, line 1: "parts/list.tsx" is not under open/. A file under open/ is served to people outside Slice, so it can import react, @slice/kit and other files under open/, and nothing else.',
+    );
+    expect(
+      check('const one = 1;\nexport const later = () => import("../screens/home.tsx");'),
+    ).toContain('open/form.tsx, line 2: "screens/home.tsx" is not under open/.');
+  });
+
+  it("lets a member's screen use what is under open/, so a preview and the page share a part", () => {
+    expect(
+      check(
+        'import { fields } from "../open/parts/fields.ts";\nexport const f = fields;',
+        "screens/home.tsx",
+      ),
+    ).toBe("no refusal");
+  });
+});
+
 describe("the shape's own rules", () => {
+  it("names an open screen from its file and gives it an address", () => {
+    expect(openScreenName("open/form.tsx")).toBe("form");
+    expect(openScreenName("open/home.jsx")).toBe("home");
+    expect(openScreenName("open/sign-up.tsx")).toBe("sign-up");
+    // Not open screens: nested files, capital letters, files that are not markup, and other
+    // folders, one of which only starts the same way.
+    for (const path of [
+      "open/parts/list.tsx",
+      "open/Form.tsx",
+      "open/fields.ts",
+      "screens/form.tsx",
+      "opening/form.tsx",
+    ])
+      expect(openScreenName(path), path).toBeNull();
+    expect(openScreenAddress("home")).toBe("/open");
+    expect(openScreenAddress("form")).toBe("/open/form");
+  });
+
   it("finds the file a relative import means", () => {
     expect(resolve("screens/home.tsx", "./parts/list.tsx")).toBe("screens/parts/list.tsx");
     expect(resolve("screens/home.tsx", "../parts/sum.ts")).toBe("parts/sum.ts");

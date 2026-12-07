@@ -9,8 +9,18 @@ import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../m
 import type { StoredFile } from "../member-apps/files";
 import { checkImports, compileServer, compileSource } from "./compile";
 import { EVENT_NAME, ICONS, MOST_EVENTS, MOST_SECTIONS, type BarSection } from "./kit/names";
-import { ENTRY, entryFor, pageFor } from "./page";
-import { JAVASCRIPT, SERVER_FILE, SHAPE, ShapeError, ending, isCode, screenName } from "./rules";
+import { ENTRY, OPEN_ENTRY, OPEN_PAGE, entryFor, openEntryFor, openPageFor, pageFor } from "./page";
+import {
+  JAVASCRIPT,
+  OPEN,
+  SERVER_FILE,
+  SHAPE,
+  ShapeError,
+  ending,
+  isCode,
+  openScreenName,
+  screenName,
+} from "./rules";
 
 /** What a file of an app's source that is not code is served as, by its ending. */
 const KEPT: Readonly<Record<string, string>> = {
@@ -72,6 +82,12 @@ export interface Built {
   source: StoredFile[];
   /** The app's screens by name, the first screen first. */
   screens: string[];
+  /**
+   * The screens under open/, by name, "home" first: what people outside Slice are shown once a
+   * Slice admin has opened the app (docs/member-apps.md, "Pages open to people outside Slice").
+   * Empty for an app with none, which gets no open page.
+   */
+  openScreens: string[];
   /** The sections of the app's bar, as its app.json lists them or the first screen alone. */
   sections: BarSection[];
   /**
@@ -114,7 +130,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
       );
     if (seen.has(path.toLowerCase())) refuse(`"${path}" is listed twice.`);
     seen.add(path.toLowerCase());
-    if (path.toLowerCase() === "index.html" || path.toLowerCase() === ENTRY)
+    if ([`index.html`, ENTRY, OPEN_PAGE, OPEN_ENTRY].includes(path.toLowerCase()))
       refuse(`"${path}" is written by Slice OS for every app. Leave it out.`);
     if (/^api(\/|$)/i.test(path))
       refuse(`"${path}": addresses under api/ are kept for an app's server code.`);
@@ -132,7 +148,8 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
       refuse(
         `"${path}" is not a file an app in the shape can have. It can have app.json, guide.md, code (ts, tsx, js, jsx), app.css, json, and pictures and fonts (${BINARY.join(", ")}, svg).`,
       );
-    if (kind === "css" && path !== "app.css")
+    // One stylesheet for the app, and one more for its open screens, which load nothing else.
+    if (kind === "css" && path !== "app.css" && path !== `${OPEN}app.css`)
       refuse(`"${path}": an app has one stylesheet of its own, named app.css.`);
     if ((file.text === undefined) === (file.base64 === undefined))
       refuse(`"${path}": give each file either text or base64, not both.`);
@@ -196,15 +213,15 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
       `app.json, "tools": tools are answered by the app's server code. Add ${SERVER_FILE} with each tool under "tools", or leave them out of app.json.`,
     );
   const server = written === null ? null : compileServer(SERVER_FILE, written);
+  // The first screen first, then by name.
+  const first = (a: { name: string }, b: { name: string }) =>
+    Number(b.name === "home") - Number(a.name === "home") || a.name.localeCompare(b.name);
   const screens = source
     .flatMap((file) => {
       const name = screenName(file.path);
       return name ? [{ name, path: file.path }] : [];
     })
-    .sort(
-      (a, b) =>
-        Number(b.name === "home") - Number(a.name === "home") || a.name.localeCompare(b.name),
-    );
+    .sort(first);
   for (const file of source)
     if (file.path.startsWith("screens/") && isCode(file.path) && screenName(file.path) === null)
       refuse(
@@ -216,6 +233,30 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     names.add(screen.name);
   }
   if (!names.has("home")) refuse("An app needs a first screen: screens/home.tsx.");
+  // The screens people outside Slice are shown: one file each, directly in open/. Whatever else
+  // is under open/ is a part, a picture or data for them.
+  const openScreens = source
+    .flatMap((file) => {
+      const name = openScreenName(file.path);
+      return name ? [{ name, path: file.path }] : [];
+    })
+    .sort(first);
+  for (const file of source)
+    if (/^open\/[^/]+\.(?:tsx|jsx)$/i.test(file.path) && openScreenName(file.path) === null)
+      refuse(
+        `"${file.path}" is not an open screen. An open screen is one file directly in ${OPEN}, named in lower-case letters, digits and hyphens and ending in .tsx or .jsx, such as ${OPEN}sign-up.tsx. Put pieces open screens share in a folder under ${OPEN}, such as ${OPEN}parts/.`,
+      );
+  const openNames = new Set<string>();
+  for (const screen of openScreens) {
+    if (openNames.has(screen.name)) refuse(`There are two open screens named "${screen.name}".`);
+    openNames.add(screen.name);
+  }
+  // "/open" is where an app's open pages are, so no screen of the member side can be there too.
+  const taken = screens.find((screen) => screen.name === "open");
+  if (taken && source.some((file) => file.path.startsWith(OPEN)))
+    refuse(
+      `"${taken.path}": an app with files under ${OPEN} cannot have a screen named "open", because /open is where its open pages are. Give the screen another name.`,
+    );
   // An app that lists no sections has one, its first screen, so it is still drawn in the frame.
   const sections: BarSection[] = parsed.data.sections ?? [
     { screen: "home", label: "Home", icon: "home" },
@@ -260,6 +301,20 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
       }),
     ),
   });
+  // The open screens get a page and an entry of their own, so the member side's entry, and with
+  // it every member screen's code, is never loaded by someone who is not signed in.
+  if (openScreens.length) {
+    built.push({
+      path: OPEN_PAGE,
+      type: "text/html; charset=utf-8",
+      body: encode(openPageFor({ name: parsed.data.name, styled: paths.has(`${OPEN}app.css`) })),
+    });
+    built.push({
+      path: OPEN_ENTRY,
+      type: JAVASCRIPT,
+      body: encode(openEntryFor(openScreens, { name: parsed.data.name })),
+    });
+  }
   return {
     name: parsed.data.name,
     description: parsed.data.description,
@@ -268,6 +323,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     built,
     source,
     screens: screens.map((screen) => screen.name),
+    openScreens: openScreens.map((screen) => screen.name),
     sections,
     server,
     tools,

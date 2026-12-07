@@ -645,3 +645,12 @@ textarea {
   background: var(--chip);
   font-size: 13px;
 }
+
+/* The page open to people outside Slice: the screen, and one line under it saying whose it is. */
+.slice-open-foot {
+  margin: 0;
+  padding: 0 var(--gutter) 32px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}

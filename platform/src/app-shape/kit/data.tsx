@@ -3,6 +3,13 @@
 // applies those rules (src/app-shape/server). A screen reads a list and changes it through
 // this, and never decides for itself what a person may do: it is told, entry by entry.
 import { useCallback, useEffect, useState } from "react";
+import { onOpenPage } from "./where";
+
+/**
+ * An app's lists are for its members. A screen open to people outside Slice is told so without
+ * Slice OS being asked, and sends what it collects to its own routes under /api/open/.
+ */
+const MEMBERS_ONLY = "This list is for members.";
 
 /** One entry of a list: the fields the app gave it, and what Slice OS adds to every entry. */
 export type Entry<T = Record<string, unknown>> = T & {
@@ -46,6 +53,7 @@ export async function ask<R>(
   body?: unknown,
   fetcher: typeof fetch = fetch,
 ): Promise<R> {
+  if (onOpenPage()) throw new Error(MEMBERS_ONLY);
   let response: Response;
   try {
     response = await fetcher(path, {
@@ -77,10 +85,10 @@ type Found<T> = {
 };
 const nothing = <T,>(at: string): Found<T> => ({
   at,
-  rows: null,
+  rows: onOpenPage() ? [] : null,
   more: false,
   canAdd: false,
-  error: null,
+  error: onOpenPage() ? MEMBERS_ONLY : null,
 });
 
 /** The entries after one was added, changed or removed, without reading the list again. */

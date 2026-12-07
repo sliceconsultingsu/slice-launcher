@@ -5,6 +5,7 @@
 // people who run it are shown the member directory.
 import { useEffect, useState } from "react";
 import { Empty, Person, Row, Rows, Section } from "./index";
+import { onOpenPage } from "./where";
 
 /** One job, internship or other piece of work a person listed. */
 export type Job = {
@@ -43,7 +44,9 @@ export type PersonProfile = {
 };
 
 const asked = new Map<string, Promise<PersonProfile | null>>();
-const ask = (id: string) => {
+/** One person, asked for once. On an open page nobody is asked about, and the answer is null. */
+export const askPerson = (id: string): Promise<PersonProfile | null> => {
+  if (onOpenPage()) return Promise.resolve(null);
   let answer = asked.get(id);
   if (!answer) {
     answer = fetch(`/__slice/people/${encodeURIComponent(id)}`)
@@ -60,20 +63,22 @@ const ask = (id: string) => {
 
 /**
  * One person's profile from Slice OS, by their member ID: undefined until Slice OS has answered
- * (or while there is no ID yet), and null when this app is not told about them.
+ * (or while there is no ID yet), and null when this app is not told about them, which on a
+ * screen open to people outside Slice is everyone.
  */
 export function usePerson(id: string | null | undefined): PersonProfile | null | undefined {
   const [found, setFound] = useState<{ id: string; person: PersonProfile | null } | null>(null);
   useEffect(() => {
     if (!id) return;
     let showing = true;
-    void ask(id).then((person) => {
+    void askPerson(id).then((person) => {
       if (showing) setFound({ id, person });
     });
     return () => {
       showing = false;
     };
   }, [id]);
+  if (id && onOpenPage()) return null;
   return id && found?.id === id ? found.person : undefined;
 }
 

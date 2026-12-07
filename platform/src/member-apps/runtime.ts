@@ -250,6 +250,7 @@ export function memberAppsService(request: Request, source: MemberAppsEnv): Memb
     version: (appId, version) => remembered(repository, appId, version),
     origin: launcherOrigin(request, source),
     cloud: appCloud(source),
+    openPages: openPagesEnabled(source),
     startUpload: (identity, appId, preview) =>
       startUpload(source.MEMBERSHIP_DB, identity, appId, preview),
   });

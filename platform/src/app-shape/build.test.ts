@@ -426,3 +426,124 @@ describe("an app that saves data on Slice OS", () => {
     ).toContain('the app has no file "server.ts"');
   });
 });
+
+describe("an app with screens open to people outside Slice", () => {
+  const openScreen = (title: string) =>
+    `import { Page } from "@slice/kit";\nexport default function Screen() {\n  return <Page title="${title}" />;\n}\n`;
+  /** The starter with files added under open/ (or anywhere else). */
+  const withOpen = (added: Record<string, string>) => [
+    ...files(),
+    ...Object.entries(added).map(([path, text]) => ({ path, text })),
+  ];
+  const two = { "open/form.tsx": openScreen("Sign up"), "open/thanks.tsx": openScreen("Thanks") };
+
+  it("builds them into a page and an entry of their own", () => {
+    const app = buildApp(withOpen(two), most);
+    expect(app.openScreens).toEqual(["form", "thanks"]);
+    expect(app.built.map((file) => [file.path, file.type.split(";")[0]]).slice(-4)).toEqual([
+      ["index.html", "text/html"],
+      ["app.entry.js", "text/javascript"],
+      ["open/index.html", "text/html"],
+      ["open/app.entry.js", "text/javascript"],
+    ]);
+    const page = text(app.built, "open/index.html")!;
+    expect(page).toContain("<title>Kickoff checklist</title>");
+    expect(page).toContain('<link rel="stylesheet" href="/__slice/kit/1/kit.css" />');
+    expect(page).toContain('<script type="module" src="/open/app.entry.js"></script>');
+    expect(page).toContain('<meta name="robots" content="noindex, nofollow" />');
+    expect(page).toContain('"@slice/kit":"/__slice/kit/1/kit.js"');
+    // Nothing of the member side is loaded by it, and nothing from another address.
+    expect(page).not.toContain('src="/app.entry.js"');
+    expect(page).not.toContain("app.css");
+    expect(page).not.toMatch(/https?:\/\//);
+    // The entry hands the open screens, and only those, to the kit's plain frame.
+    expect(text(app.built, "open/app.entry.js")).toBe(
+      'import { startOpen } from "@slice/kit";\nimport * as screen0 from "/open/form.tsx";\nimport * as screen1 from "/open/thanks.tsx";\n\nstartOpen({\n  "form": screen0,\n  "thanks": screen1,\n}, {"name":"Kickoff checklist"});\n',
+    );
+    expect(text(app.built, "open/form.tsx")).toContain('from "react/jsx-runtime"');
+  });
+
+  it("puts the first open screen first, and links the open screens' own stylesheet", () => {
+    const app = buildApp(
+      withOpen({
+        ...two,
+        "open/home.jsx": openScreen("Welcome"),
+        "open/app.css": "h1 { color: teal; }",
+        "open/parts/fields.ts": "export const fields = ['name'];",
+        "app.css": "h1 { color: navy; }",
+      }),
+      most,
+    );
+    expect(app.openScreens).toEqual(["home", "form", "thanks"]);
+    const page = text(app.built, "open/index.html")!;
+    expect(page).toContain('<link rel="stylesheet" href="/open/app.css" />');
+    // The member side's look is the member side's.
+    expect(page).not.toContain('href="/app.css"');
+    expect(text(app.built, "index.html")).not.toContain("/open/app.css");
+    expect(text(app.built, "open/app.entry.js")).toContain(
+      'import * as screen0 from "/open/home.jsx";',
+    );
+    // A part under open/ is built and served like any other file of code, and is no screen.
+    expect(text(app.built, "open/parts/fields.ts")).toContain("export const fields");
+  });
+
+  it("leaves the member side exactly as it is without them", () => {
+    const plain = buildApp(files(), most);
+    const app = buildApp(withOpen(two), most);
+    for (const path of ["index.html", "app.entry.js", "screens/home.tsx"])
+      expect(text(app.built, path), path).toBe(text(plain.built, path));
+    expect(app.screens).toEqual(plain.screens);
+    expect(text(app.built, "app.entry.js")).not.toContain("open/");
+  });
+
+  it("builds neither file for an app with no open screen", () => {
+    const plain = buildApp(files(), most);
+    expect(plain.openScreens).toEqual([]);
+    expect(plain.built.some((file) => file.path.startsWith("open/"))).toBe(false);
+    // A part or a picture under open/ is not a screen, so there is still no page for it.
+    const parts = buildApp(withOpen({ "open/parts/fields.ts": "export const fields = [];" }), most);
+    expect(parts.openScreens).toEqual([]);
+    expect(parts.built.map((file) => file.path)).not.toContain("open/index.html");
+  });
+
+  it("refuses the two files Slice OS writes, a file that is not an open screen, and a name twice", () => {
+    for (const path of ["open/index.html", "open/app.entry.js", "open/App.Entry.js"])
+      expect(said(withOpen({ ...two, [path]: "mine" })), path).toBe(
+        `"${path}" is written by Slice OS for every app. Leave it out.`,
+      );
+    expect(said(withOpen({ "open/Form.tsx": openScreen("Sign up") }))).toBe(
+      '"open/Form.tsx" is not an open screen. An open screen is one file directly in open/, named in lower-case letters, digits and hyphens and ending in .tsx or .jsx, such as open/sign-up.tsx. Put pieces open screens share in a folder under open/, such as open/parts/.',
+    );
+    expect(
+      said(withOpen({ "open/form.tsx": openScreen("A"), "open/form.jsx": openScreen("B") })),
+    ).toBe('There are two open screens named "form".');
+  });
+
+  it("allows one more stylesheet, for the open screens, and no other", () => {
+    expect(said(withOpen({ ...two, "open/app.css": "h1 { color: teal; }" }))).toBe("built");
+    for (const path of ["open/form.css", "open/parts/app.css", "screens/app.css"])
+      expect(said(withOpen({ ...two, [path]: "h1 { color: teal; }" })), path).toContain(
+        "one stylesheet of its own, named app.css",
+      );
+  });
+
+  it("refuses a member's screen named open beside open pages, since both would be at /open", () => {
+    const named = { "screens/open.tsx": openScreen("Open items") };
+    // On its own it is a screen like any other, as it always was.
+    expect(said(withOpen(named))).toBe("built");
+    expect(said(withOpen({ ...named, ...two }))).toBe(
+      '"screens/open.tsx": an app with files under open/ cannot have a screen named "open", because /open is where its open pages are. Give the screen another name.',
+    );
+  });
+
+  it("keeps an open screen to what an outsider may be served", () => {
+    expect(
+      said(
+        withOpen({
+          "open/form.tsx":
+            'import Home from "../screens/home.tsx";\nexport default function Form() {\n  return <Home />;\n}\n',
+        }),
+      ),
+    ).toContain('open/form.tsx, line 1: "screens/home.tsx" is not under open/.');
+  });
+});

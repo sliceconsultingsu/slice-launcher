@@ -503,6 +503,141 @@ describe("an app's server code, run against a real database", () => {
     });
   });
 
+  describe("at an address open to people outside Slice", () => {
+    const ran = vi.fn();
+    const forms: Config = {
+      data: { replies: { fields: { name: "text" }, see: "managers", add: "managers" } },
+      tools: {
+        x: () => {
+          ran("tool");
+          return { ran: true };
+        },
+      },
+      api: {
+        "POST /api/open/replies": async ({ data, body, me, outside }) => ({
+          row: await data.replies.add(body),
+          me,
+          outside,
+        }),
+        "GET /api/open/forms/:id": ({ params, me, outside }) => ({ id: params.id, me, outside }),
+        "GET /api/summary": async ({ data, outside }) => {
+          ran("summary");
+          return { replies: (await data.replies.list()).rows.length, outside };
+        },
+      },
+    };
+    const served = serve(forms);
+    const nobody = { id: "outside", name: "", manager: false, powers: [] };
+    /** A request as Slice OS passes one on from someone it has not identified. */
+    const outsider = async (
+      path: string,
+      init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) => {
+      const response = await served.fetch(
+        new Request(`https://forms.slice.example${path}`, {
+          method: init.method ?? "GET",
+          headers: {
+            "X-Slice-Outside": "true",
+            "Content-Type": "application/json",
+            ...init.headers,
+          },
+          body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        }),
+        { DB: fixture.db as unknown as Database },
+      );
+      return {
+        status: response.status,
+        body: (await response.json().catch(() => null)) as Record<string, unknown>,
+      };
+    };
+    const kept = async () =>
+      ((await call(lead, "/api/data/replies", {}, served)).body.rows as Row[]).map((row) => [
+        row.name,
+        (row.by as { id: string }).id,
+      ]);
+
+    it("runs the app's own route as nobody, and lets it keep what was sent", async () => {
+      const sent = await outsider("/api/open/replies", {
+        method: "POST",
+        body: { name: "Sam Example" },
+      });
+      // The list is for the people who run the app. The route still may add to it: it acts as
+      // the app, which decided to take this.
+      expect(sent).toEqual({
+        status: 200,
+        body: {
+          row: expect.objectContaining({ name: "Sam Example", by: { id: "outside", name: "" } }),
+          me: nobody,
+          outside: true,
+        },
+      });
+      expect(await outsider("/api/open/forms/7")).toEqual({
+        status: 200,
+        body: { id: "7", me: nobody, outside: true },
+      });
+      expect(await kept()).toEqual([["Sam Example", "outside"]]);
+      // What the list checks, it still checks.
+      expect((await outsider("/api/open/replies", { method: "POST", body: {} })).status).toBe(400);
+      expect((await outsider("/api/open/nowhere")).status).toBe(404);
+    });
+
+    it("answers an outsider nowhere else: not the app's lists, its tools or its other addresses", async () => {
+      const members = { status: 403, body: { error: "This address is for members." } };
+      expect(await outsider("/api/summary")).toEqual(members);
+      expect(await outsider("/api/data/replies")).toEqual(members);
+      expect(
+        await outsider("/api/data/replies", { method: "POST", body: { name: "Not kept" } }),
+      ).toEqual(members);
+      expect(await outsider("/__slice/tools/x", { method: "POST", body: {} })).toEqual(members);
+      expect(await outsider("/api/open")).toEqual(members);
+      expect(await outsider("/api/openly")).toEqual(members);
+      // Whatever else the request claims, it is an outsider's.
+      expect(
+        await outsider("/api/summary", {
+          headers: { "X-Slice-Member-Id": "lea", "X-Slice-Manager": "true" },
+        }),
+      ).toEqual(members);
+      expect(ran).not.toHaveBeenCalled();
+      expect(await kept()).toEqual([["Sam Example", "outside"]]);
+    });
+
+    it("answers a member there only as an outsider, which Slice OS says and the member cannot", async () => {
+      // Slice OS marks every request under /api/open/ as outside, so one that names a member
+      // did not come through it as an open request.
+      const refused = {
+        status: 403,
+        body: { error: "This address is answered for people outside Slice." },
+      };
+      expect(await call(ana, "/api/open/forms/7", {}, served)).toEqual(refused);
+      expect(
+        await call(lead, "/api/open/replies", { method: "POST", body: { name: "Lea" } }, served),
+      ).toEqual(refused);
+      expect(await kept()).toEqual([["Sam Example", "outside"]]);
+    });
+
+    it("answers a member everywhere else as it always did", async () => {
+      expect(await call(lead, "/api/summary", {}, served)).toEqual({
+        status: 200,
+        body: { replies: 1, outside: false },
+      });
+      expect(ran).toHaveBeenCalledWith("summary");
+      // What an outsider sent is kept under the list's own rules.
+      expect((await call(ana, "/api/data/replies", {}, served)).status).toBe(403);
+      expect(
+        (await call(lead, "/__slice/tools/x", { method: "POST", body: {} }, served)).body,
+      ).toEqual({ ran: true });
+    });
+
+    it("answers nobody who is neither a member nor marked as outside", async () => {
+      const unsigned = { status: 401, body: { error: "Nobody is signed in." } };
+      expect(await call(null, "/api/open/forms/7", {}, served)).toEqual(unsigned);
+      expect(await call(null, "/api/summary", {}, served)).toEqual(unsigned);
+      expect(
+        await outsider("/api/open/forms/7", { headers: { "X-Slice-Outside": "yes" } }),
+      ).toEqual(unsigned);
+    });
+  });
+
   it("says what is wrong with server.ts to whoever tries the app", async () => {
     const broken = serve({ data: { Tasks: { fields: { a: "text" } } } });
     const answer = await call(ana, "/api/data/tasks", {}, broken);

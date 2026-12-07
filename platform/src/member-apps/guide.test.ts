@@ -3,7 +3,8 @@ import { MOST as ROWS } from "../app-shape/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { database } from "../../tests/database";
 import { MAX_TOOLS } from "./app-tools";
-import { builderGuide } from "./guide";
+import { builderGuide, openGuide } from "./guide";
+import { OPEN_LIMITS } from "./open";
 import { LARGE, limits, MAX_BUNDLE_BYTES, MAX_FILES, MAX_GUIDE, readBundle } from "./publish";
 import { APP_LIMIT } from "./rules";
 
@@ -144,7 +145,9 @@ describe("the app shape, as an AI is told it", () => {
   it("names everything the kit exports, so an AI uses what is there", async () => {
     const kit = await import("../app-shape/kit/index");
     for (const name of Object.keys(kit))
-      if (name !== "start") expect(screens.guide, name).toMatch(new RegExp(`\\b${name}\\b`));
+      // An app calls neither: Slice OS's own entries start it.
+      if (name !== "start" && name !== "startOpen")
+        expect(screens.guide, name).toMatch(new RegExp(`\\b${name}\\b`));
   });
 
   it("hands over a starter in the shape that Slice OS builds as it stands", () => {
@@ -158,6 +161,92 @@ describe("the app shape, as an AI is told it", () => {
       expect(file.text).not.toMatch(/https?:\/\//);
   });
 });
+
+describe("screens for people outside Slice, as an AI is told them", () => {
+  const told = openGuide({ enabled: true, server: true });
+
+  it("points to them from the guide only where they can be built, and stays within one tool result", () => {
+    const pointed = builderGuide({ server: true, open: true });
+    expect(pointed.guide).toContain("## Screens for people outside Slice");
+    expect(pointed.guide).toContain('{ "about": "open" }');
+    expect(pointed.guide.indexOf("## Screens for people outside Slice")).toBeLessThan(
+      pointed.guide.indexOf("## An app from before the shape"),
+    );
+    expect(JSON.stringify(pointed).length).toBeLessThan(40_000);
+    for (const silent of [withServer, screens, builderGuide({ server: false, open: true })])
+      expect(silent.guide).not.toContain("people outside Slice");
+    expect(told.length).toBeLessThan(12_000);
+  });
+
+  it("says where open screens and their addresses go, and never has an app start them itself", () => {
+    for (const fact of [
+      "open/sign-up.tsx",
+      "/open/sign-up",
+      "open/home.tsx",
+      "/api/open/",
+      '"POST /api/open/sign-ups"',
+      'fetch("/api/open/sign-ups"',
+      "X-Slice-Outside",
+      '{ id: "outside"',
+      "This list is for members.",
+      "open/app.css",
+    ])
+      expect(told, fact).toContain(fact);
+    expect(told).not.toContain("startOpen");
+    expect(pointedNowhere(told)).toBe(true);
+  });
+
+  it("states the limits from the code's own", () => {
+    for (const fact of [
+      `${OPEN_LIMITS.bodyBytes / 1024} KB`,
+      `${OPEN_LIMITS.changesAMinute} changes a minute`,
+      `${OPEN_LIMITS.readsAMinute} reads a minute`,
+      `${OPEN_LIMITS.changesADay.toLocaleString("en-US")} changes a day`,
+      "429",
+    ])
+      expect(told, fact).toContain(fact);
+  });
+
+  it("carries what an open page should say, and that a Slice admin has to open the app", () => {
+    for (const instruction of [
+      "who is collecting what and why",
+      "no more than the purpose needs",
+      "Never ask for a password",
+      "Keep what the person typed",
+      "an ID that cannot be guessed",
+      "a Slice admin has to open the app",
+    ])
+      expect(told, instruction).toContain(instruction);
+  });
+
+  it("gives an example that Slice OS builds as it stands, with an open screen and its route", () => {
+    const files = [
+      ...told.matchAll(/^(open\/[a-z-]+\.tsx|server\.ts):\n\n```\n([\s\S]*?)\n```/gm),
+    ].map((found) => ({ path: found[1], text: found[2] }));
+    expect(files.map((file) => file.path)).toEqual(["open/sign-up.tsx", "server.ts"]);
+    const built = buildApp([...screens.shapeStarter, ...files], {
+      ...limits(false),
+      server: true,
+    });
+    expect(built.openScreens).toEqual(["sign-up"]);
+    expect(built.built.map((file) => file.path)).toContain("open/index.html");
+  });
+
+  it("says so, and how nothing is open, where open pages are switched off or there is no server code", () => {
+    for (const off of [
+      openGuide({ enabled: false, server: true }),
+      openGuide({ enabled: true, server: false }),
+    ]) {
+      expect(off).toContain("cannot have screens for people outside Slice yet");
+      expect(off).not.toContain("open/sign-up.tsx");
+      expect(off.length).toBeLessThan(600);
+    }
+  });
+});
+
+/** True when the text sends an AI to nothing the app cannot load. */
+const pointedNowhere = (text: string) =>
+  !/https?:\/\//.test(text.replaceAll("https://<app id>.", ""));
 
 describe("the starter app", () => {
   it("is something the launcher accepts as it stands", () => {
@@ -277,5 +366,71 @@ describe("the list starter, built by Slice OS and run against a real database", 
 
   it("answers 404 for an address it does not know", async () => {
     expect((await call(ana, "/api/other")).status).toBe(404);
+  });
+});
+
+describe("the guide's open sign-up example, built by Slice OS and run against a real database", () => {
+  let fixture: Awaited<ReturnType<typeof database>>;
+  let worker: { fetch(request: Request, env: { DB: unknown }): Promise<Response> };
+  const told = openGuide({ enabled: true, server: true });
+  const server = /^server\.ts:\n\n```\n([\s\S]*?)\n```/m.exec(told)![1];
+  const built = buildApp([...screens.shapeStarter, { path: "server.ts", text: server }], {
+    ...limits(false),
+    server: true,
+  });
+  beforeAll(async () => {
+    fixture = await database();
+    worker = (
+      await import(
+        /* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(built.server!).toString("base64")}`
+      )
+    ).default;
+  }, 30_000);
+  afterAll(async () => {
+    await fixture?.runtime.dispose();
+  });
+  const send = (path: string, headers: Record<string, string>, body?: unknown) =>
+    worker.fetch(
+      new Request(`https://info-night.slice.example${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      { DB: fixture.db },
+    );
+  const outside = { "X-Slice-Outside": "true" };
+  const member = (manager: boolean) => ({
+    "X-Slice-Member-Id": manager ? "lea" : "max",
+    "X-Slice-Member-Name": manager ? "Lea%20Example" : "Max%20Example",
+    "X-Slice-Manager": String(manager),
+  });
+
+  it("keeps what someone outside Slice sends, for the people who run the app and nobody else", async () => {
+    const sent = await send("/api/open/sign-ups", outside, {
+      name: "Sam Example",
+      email: "sam@example.test",
+    });
+    expect([sent.status, await sent.json()]).toEqual([200, { ok: true }]);
+    const read = await send("/api/data/sign_ups", member(true));
+    expect(((await read.json()) as { rows: unknown[] }).rows).toEqual([
+      expect.objectContaining({
+        name: "Sam Example",
+        email: "sam@example.test",
+        by: { id: "outside", name: "" },
+      }),
+    ]);
+    expect((await send("/api/data/sign_ups", member(false))).status).toBe(403);
+    expect((await send("/api/data/sign_ups", outside)).status).toBe(403);
+  });
+
+  it("refuses what is not a sign-up, in words the page shows", async () => {
+    const noEmail = await send("/api/open/sign-ups", outside, { name: "Sam Example" });
+    expect([noEmail.status, await noEmail.json()]).toEqual([
+      400,
+      { error: "Write an email address." },
+    ]);
+    const noName = await send("/api/open/sign-ups", outside, { email: "sam@example.test" });
+    expect(noName.status).toBe(400);
+    expect(((await noName.json()) as { error: string }).error).toContain("name");
   });
 });

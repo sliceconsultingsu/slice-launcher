@@ -18,7 +18,8 @@ import { askedAt } from "../history/history";
 import type { HistoryAnswer, HistoryAsk, HistoryReader } from "../history/history";
 import { appReader, HISTORY_PATH, PICTURE_PATH, pictureFor, REFUSED } from "../history/for-apps";
 import type { Asking } from "../history/for-apps";
-import { KIT, KIT_FILES, KIT_FONTS, screenName } from "../app-shape/rules";
+import { OPEN_PAGE } from "../app-shape/page";
+import { KIT, KIT_FILES, KIT_FONTS, openScreenName, screenName } from "../app-shape/rules";
 import { PEOPLE_PATH, personForApp } from "../people/for-apps";
 
 export type FrontDoorDeps = {
@@ -301,6 +302,15 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       const name = url.pathname.replace(/^\/|\/$/g, "");
       if (live.files.some((file) => screenName(file.path) === name)) {
         path = "index.html";
+        listed = live.files.find((file) => file.path === path);
+      }
+    }
+    // Its open screens have addresses the same way: "/open/form" is the open page, with the
+    // screen from open/form.tsx shown on it.
+    if (open && !listed && live?.shape && (opening(request) || inFrame)) {
+      const name = /^\/open\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+      if (name && live.files.some((file) => openScreenName(file.path) === name)) {
+        path = OPEN_PAGE;
         listed = live.files.find((file) => file.path === path);
       }
     }

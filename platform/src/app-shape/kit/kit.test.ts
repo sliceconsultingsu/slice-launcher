@@ -22,6 +22,7 @@ import {
   TextArea,
 } from "./index";
 import { ICONS } from "./names";
+import { OPEN_FOOT, OpenApp, openScreenFor } from "./open";
 import { jobDates, Profile, ProfileCards, type PersonProfile } from "./profile";
 import { App, screenFor } from "./start";
 
@@ -532,5 +533,158 @@ describe("what an app keeps on Slice OS, for its screens", () => {
       "First, changed",
     ]);
     expect(withoutEntry(rows, 2).map((row) => row.id)).toEqual([1]);
+  });
+});
+
+describe("a screen open to people outside Slice", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const SignUp = () => createElement(Page, { title: "Sign up" });
+  const Thanks = () => createElement(Page, { title: "Thank you" });
+  const screens = { home: { default: Thanks }, form: { default: SignUp }, broken: {} };
+  const at = (pathname: string) => vi.stubGlobal("window", { location: { pathname } });
+
+  it("is found under /open/ by its name, the first one at /open, and nowhere else", () => {
+    expect(openScreenFor("/open", screens)).toBe(Thanks);
+    expect(openScreenFor("/open/", screens)).toBe(Thanks);
+    expect(openScreenFor("/open/form", screens)).toBe(SignUp);
+    expect(openScreenFor("/open/form/", screens)).toBe(SignUp);
+    expect(openScreenFor("/open/nowhere", screens)).toBeNull();
+    // An open screen has no address among the member screens, and a member screen none here.
+    expect(openScreenFor("/form", screens)).toBeNull();
+    expect(openScreenFor("/", screens)).toBeNull();
+    expect(openScreenFor("/open/broken", screens)).toBeNull();
+    expect(openScreenFor("/open/constructor", screens)).toBeNull();
+    expect(openScreenFor("/open/form/1", screens)).toBeNull();
+    expect(openScreenFor("/openform", screens)).toBeNull();
+  });
+
+  it("is drawn with a line at its foot and nothing that leads into Slice OS", () => {
+    at("/open/form");
+    const page = html(createElement(OpenApp, { screens, about: { name: "Info night" } }));
+    expect(page).toBe(
+      `<div class="slice-open"><main class="kit-page"><h1>Sign up</h1></main><p class="slice-open-foot">${OPEN_FOOT}</p></div>`,
+    );
+    expect(OPEN_FOOT).toBe(
+      "A page made by a member of Slice Consulting. Nobody at Slice will ask for your password here.",
+    );
+    for (const absent of ["About this app", "Open in Slice OS", "Manage", "kit-frame", "<nav"])
+      expect(page).not.toContain(absent);
+  });
+
+  it("says so where there is no open screen, without a link into the app", () => {
+    at("/open/nowhere");
+    const page = html(createElement(OpenApp, { screens, about: { name: "Info night" } }));
+    expect(page).toContain("<h1>There is no page here.</h1>");
+    expect(page).not.toContain("<a");
+    expect(page).toContain(OPEN_FOOT);
+  });
+
+  /** The kit as an open page has it: loaded afresh, and started by startOpen(). */
+  async function outside() {
+    vi.resetModules();
+    const where = await import("./where");
+    where.markOpen();
+    return {
+      react: await import("react"),
+      server: await import("react-dom/server"),
+      kit: await import("./index"),
+      me: await import("./me"),
+      count: await import("./count"),
+      data: await import("./data"),
+      profile: await import("./profile"),
+    };
+  }
+
+  it("answers as nobody without asking Slice OS anything", async () => {
+    const asked = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", asked);
+    at("/open/form");
+    const { react, server, kit, me, count, data, profile } = await outside();
+    expect(await me.whoIsHere()).toBeNull();
+    expect(await profile.askPerson("riley")).toBeNull();
+    await expect(data.ask(data.listAddress("tasks"))).rejects.toThrow("This list is for members.");
+    await expect(data.ask(data.listAddress("tasks"), "POST", { title: "x" })).rejects.toThrow(
+      "This list is for members.",
+    );
+    expect(count.track("signed_up")).toBeUndefined();
+    count.screenShown("form");
+    // What a screen is handed at once, before anything could have answered.
+    const Probe = () => {
+      const list = kit.useData("tasks");
+      return JSON.stringify({
+        me: kit.useMe(),
+        person: kit.usePerson("riley"),
+        nobody: kit.usePerson(null) ?? "waiting",
+        rows: list.rows,
+        error: list.error,
+        canAdd: list.canAdd,
+      });
+    };
+    const said = server.renderToStaticMarkup(react.createElement(Probe)).replaceAll("&quot;", '"');
+    expect(JSON.parse(said)).toEqual({
+      me: null,
+      person: null,
+      nobody: "waiting",
+      rows: [],
+      error: "This list is for members.",
+      canAdd: false,
+    });
+    await new Promise((done) => setTimeout(done, 0));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("asks Slice OS as it always did on a member's screen, whatever the screen is named", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (address: string) => {
+      asked.push(address);
+      return Response.json({ id: "riley", name: "Riley Example", rows: [], more: false });
+    });
+    // An app with no open screens may have a member screen named "open", at /open.
+    at("/open");
+    vi.resetModules();
+    const me = await import("./me");
+    const profile = await import("./profile");
+    const data = await import("./data");
+    const count = await import("./count");
+    expect(await me.whoIsHere()).toMatchObject({ id: "riley" });
+    expect(await profile.askPerson("riley")).toMatchObject({ name: "Riley Example" });
+    expect(await data.ask(data.listAddress("tasks"))).toMatchObject({ rows: [] });
+    count.track("task_closed");
+    expect(asked).toEqual([
+      "/__slice/me",
+      "/__slice/people/riley",
+      "/api/data/tasks",
+      "/__slice/count?event=task_closed",
+    ]);
+  });
+
+  it("moves between open screens in place, and loads the page for anywhere else in the app", async () => {
+    const pushed: string[] = [];
+    const loaded: string[] = [];
+    const told: string[] = [];
+    const browser = {
+      location: { pathname: "/open/form", assign: (address: string) => loaded.push(address) },
+      history: { pushState: (_: unknown, __: string, address: string) => pushed.push(address) },
+      dispatchEvent: (event: Event) => told.push(event.type),
+    };
+    vi.stubGlobal("window", browser);
+    const { kit } = await outside();
+    kit.go("/open");
+    kit.go("/open/thanks?from=form");
+    expect(pushed).toEqual(["/open", "/open/thanks?from=form"]);
+    expect(told).toEqual(["slice:moved", "slice:moved"]);
+    // The open page holds the open screens only: a member's screen is another page.
+    kit.go("/");
+    kit.go("/tasks");
+    kit.go("/openly");
+    expect(loaded).toEqual(["/", "/tasks", "/openly"]);
+    expect(pushed).toHaveLength(2);
+
+    // A member's page is as it was: every address inside the app is shown in place.
+    vi.resetModules();
+    const members = await import("./index");
+    members.go("/open");
+    expect(pushed).toEqual(["/open", "/open/thanks?from=form", "/open"]);
+    expect(loaded).toHaveLength(3);
   });
 });
