@@ -16,6 +16,7 @@ Start with the [main README](../README.md) and [contribution walkthrough](../CON
 | [MCP](mcp.md)                             | How do apps expose tools to approved AI clients?                              |
 | [Slice's history](history.md)             | Where are past members, offices, clients and teams kept, and who reads them?  |
 | [The outside model](models.md)            | Which apps may ask an outside model, what is sent, and how it is switched on? |
+| [The detector](detector.md)               | Which apps may ask how likely a text is to be AI-written, and where it goes?  |
 | [Data boundaries](data-boundary.md)       | What must stay private?                                                       |
 | [Testing](testing.md)                     | What do local and browser tests prove?                                        |
 | [Deployment](deployment.md)               | How does a release or rollback work?                                          |
