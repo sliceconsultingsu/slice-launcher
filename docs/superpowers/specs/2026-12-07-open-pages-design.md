@@ -1,6 +1,6 @@
 # Open pages: a chosen app can answer people outside Slice
 
-Status: **proposed on December 7, 2026, and not built.** Ivan agreed that day to the outline: a Slice admin chooses the app, only addresses under `/open/` and `/api/open/` open up, nobody is identified there, the pages get a plain frame, and there are limits. Everything marked _(proposed)_ below is a recommendation that waits for his approval of this document. Two numbers differ from the outline he saw, and the last section says which.
+Status: **Ivan approved this design as written on December 7, 2026. Nothing is built.** He first agreed to the outline: a Slice admin chooses the app, only addresses under `/open/` and `/api/open/` open up, nobody is identified there, the pages get a plain frame, and there are limits. Everything marked _(proposed)_ below was a recommendation he approved with the rest, including the two numbers that differ from the outline and the four additions the last section lists. The plan is [open pages](../plans/2026-12-07-open-pages.md).
 
 ## Why
 
