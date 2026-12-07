@@ -62,9 +62,9 @@
     "APP_MODEL": "gpt-6.2-astra",
     // The member apps whose server code may ask Slice's detector (docs/detector.md), by ID, with
     // commas between. An app that is not listed is refused, and so is every app while this is
-    // empty. An ID belongs to whoever makes an app with it first, so list only an app that
-    // already exists.
-    "DETECTOR_APPS": "ai-text-check",
+    // empty, as it is now. An ID belongs to whoever makes an app with it first, so list an app
+    // only once it exists and after checking who runs it.
+    "DETECTOR_APPS": "",
     // Built-in apps that are switched off here, with commas between: not served, listed or
     // offered to an AI. The example app is the one Slice OS's own checks use; nobody needs it
     // on the live site.

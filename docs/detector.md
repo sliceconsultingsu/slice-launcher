@@ -4,7 +4,7 @@ Slice OS is connected to a detector of its own: a service that reads a text and 
 
 The detector is the classifier from [Proofmark](https://github.com/ichen27/proofmark), an evaluation of AI-text detectors, running in a container on Slice's Cloudflare account as the Worker `slice-detector`. That Worker has no address of its own. Its code, its measurements and how it is deployed are in that repository under [`deploy/cloudflare/`](https://github.com/ichen27/proofmark/tree/main/deploy/cloudflare).
 
-**Status (December 7, 2026):** the service is deployed and timed. This path through Slice OS is tested with a stand-in for the service and has not carried a real text yet. No app uses it; the one listed app, AI Text Check, is not built.
+**Status (December 7, 2026):** the service is deployed and timed. This path through Slice OS is tested with a stand-in for the service and has not carried a real text yet. No app is listed, so no app can use it; the app it is for, AI Text Check, is not built.
 
 ## What has to be true before a text is passed on
 
@@ -115,7 +115,7 @@ Done by the maintainer, in this order:
 1. Deploy `slice-detector`, as its own page describes. Done on December 7, 2026. **Slice OS cannot be released with the `DETECTOR` binding until that Worker exists on the account.**
 2. Release Slice OS with this code.
 3. Deploy the outbound Worker: `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. Until then an app's call to `/detector` is refused like any other.
-4. List the app in `DETECTOR_APPS`. `ai-text-check` is listed. **That app does not exist yet. Make it, so the ID is taken, before step 2**: released first, any member who made an app with that ID would get the detector.
+4. Make the app, then list its ID in `DETECTOR_APPS` and release again. The list is empty until then. **List an ID only after the app exists and you have checked who runs it**: an ID belongs to whoever makes an app with it first, so an ID listed before its app existed would hand the detector to any member who made that app.
 
 To switch it off for one app, take it off the list and release. To switch it off for everyone, empty the list.
 
