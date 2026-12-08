@@ -4498,3 +4498,41 @@ a.member-row:hover {
   font-size: 16px;
   font-weight: 600;
 }
+/* Looking at a file (src/files/preview.tsx): the pop-up takes most of the window. */
+.app-dialog:has(.files-preview) {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+}
+.files-preview img,
+.files-preview video {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0 auto;
+  border-radius: 12px;
+  background: var(--selected);
+}
+.files-preview audio {
+  width: 100%;
+}
+.files-preview-text {
+  max-height: 70vh;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--selected);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.files-preview .files-table {
+  max-height: 70vh;
+  overflow: auto;
+  box-shadow: none;
+  padding: 0;
+}
+.files-preview-actions {
+  margin: 16px 0 0;
+}
