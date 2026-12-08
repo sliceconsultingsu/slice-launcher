@@ -4,6 +4,8 @@ import { env } from "cloudflare:workers";
 import { Repository } from "../membership/repository";
 import type { FilesDeps } from "./api";
 import { r2Bytes } from "./bytes";
+import { OpenRecords } from "./open-records";
+import { FileOpens } from "./opens";
 import { FileRecords } from "./records";
 import { Files } from "./service";
 
@@ -38,14 +40,20 @@ export function openWithEnabled(source: FilesEnv = env as unknown as FilesEnv) {
  */
 export function filesDeps(source: FilesBindings = env as unknown as FilesBindings): FilesDeps {
   const limiter = source.FILE_LIMITER;
+  const files = filesEnabled(source)
+    ? new Files({
+        records: new FileRecords(source.MEMBERSHIP_DB),
+        bytes: r2Bytes(source.FILES as R2Bucket),
+      })
+    : undefined;
   return {
     load: () => new Repository(source.MEMBERSHIP_DB).load(),
-    files: filesEnabled(source)
-      ? new Files({
-          records: new FileRecords(source.MEMBERSHIP_DB),
-          bytes: r2Bytes(source.FILES as R2Bucket),
-        })
-      : undefined,
+    files,
+    // Open with has its own switch, and nothing of it is there while that is off.
+    opens:
+      files && openWithEnabled(source)
+        ? new FileOpens({ files, records: new OpenRecords(source.MEMBERSHIP_DB) })
+        : undefined,
     allow: limiter
       ? async (subject) => (await limiter.limit({ key: `files:${subject}` })).success
       : undefined,

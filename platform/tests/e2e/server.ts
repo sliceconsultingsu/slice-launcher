@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 import { createLocalJWKSet, exportJWK } from "jose";
 import { filesPath, filesRequest as fileStoreRequest } from "../../src/files/api";
 import { memoryBytes } from "../../src/files/bytes";
+import { OpenRecords } from "../../src/files/open-records";
+import { FileOpens } from "../../src/files/opens";
 import { FileRecords } from "../../src/files/records";
 import { Files } from "../../src/files/service";
 import { verifyIdentity } from "../../src/membership/auth";
@@ -54,6 +56,10 @@ const skills = new Skills({
 // switches it off through /__e2e/files.
 const fileStore = new Files({ records: new FileRecords(fixture.db), bytes: memoryBytes() });
 let filesOn = true;
+// Open with (docs/files.md) in the harness: off, as it is where Slice OS runs, until a test
+// switches it on through /__e2e/files.
+const fileOpens = new FileOpens({ files: fileStore, records: new OpenRecords(fixture.db) });
+let openWithOn = false;
 const isFiles = (url = "") => url === "/api/files" || /^\/api\/files[/?]/.test(url);
 // People's pictures in the harness: the real endpoints over an in-memory store.
 const photos = memoryPhotos();
@@ -127,11 +133,18 @@ const server = createServer(async (req, res) => {
           response = await fileStoreRequest(request, filesPath(request), identity, {
             load: () => repo.load(),
             files: filesOn ? fileStore : undefined,
+            opens: filesOn && openWithOn ? fileOpens : undefined,
           });
         else if (req.url === "/__e2e/files") {
-          // slice-e2e-only: switches Files on or off, as FILES_ENABLED does.
-          filesOn = (JSON.parse(body?.toString() ?? "{}") as { on?: unknown }).on === true;
-          response = Response.json({ on: filesOn });
+          // slice-e2e-only: switches Files on or off, as FILES_ENABLED does, and Open with, as
+          // FILES_OPEN_WITH does. Open with stays as it was when the request does not name it.
+          const asked = JSON.parse(body?.toString() ?? "{}") as {
+            on?: unknown;
+            openWith?: unknown;
+          };
+          filesOn = asked.on === true;
+          if (asked.openWith !== undefined) openWithOn = asked.openWith === true;
+          response = Response.json({ on: filesOn, openWith: openWithOn });
         } else if (photo)
           response = photo[1]
             ? await photoFile(photo[1], { photos })

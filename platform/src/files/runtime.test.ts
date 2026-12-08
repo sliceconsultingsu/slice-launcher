@@ -47,6 +47,19 @@ describe("what the Files addresses are given in production", () => {
     expect(filesDeps({ ...bound, FILES_ENABLED: "true" }).files).toBeDefined();
   });
 
+  it("gives them Open with only while its own switch is on too", () => {
+    expect(filesDeps({ ...bound, FILES_ENABLED: "true" }).opens).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "false" }).opens,
+    ).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" }).opens,
+    ).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "true" }).opens,
+    ).toBeDefined();
+  });
+
   it("paces each person on their own, and does not pace where no limit is bound", async () => {
     const keys: string[] = [];
     const limiter = {
