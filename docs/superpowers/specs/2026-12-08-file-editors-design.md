@@ -1,6 +1,6 @@
 # Lightweight editors for the files kept in Files
 
-Status: **Proposed on December 8, 2026. Ivan has not approved it and nothing is built.** [Files](../../files.md) has been on for every member since December 8, 2026. He then asked for "the apps to edit those files", and when shown the heavier route of [the larger design](2026-12-07-files-design.md) (Storytold's editors, which need a new kind of app) he answered: "I just need a lightweight editor and viewer for each." This document is that. Everything marked _(proposed)_ is a recommendation he has not read line by line, and the questions at the end are his.
+Status: **Ivan approved it as written on December 8, 2026 ("Approve, plan it"), and nothing is built.** The first stage, Open with, is planned in [its plan](../plans/2026-12-08-open-with.md). [Files](../../files.md) has been on for every member since December 8, 2026. He then asked for "the apps to edit those files", and when shown the heavier route of [the larger design](2026-12-07-files-design.md) (Storytold's editors, which need a new kind of app) he answered: "I just need a lightweight editor and viewer for each." This document is that. Everything marked _(proposed)_ was a recommendation when he approved it, and the questions still open at the end are his.
 
 ## What he asked for, and what "lightweight" costs
 
@@ -28,9 +28,9 @@ The cheaper alternative is to build the editors into the Files page itself. It n
 - **It acts as that person.** Their role on the file applies: a viewer's app can read and cannot save. A Slice admin's reach into other members' files is never passed to an app.
 - **It cannot list, share, rename, delete or restore anything,** and it cannot read earlier versions.
 - **Only the app's page is given it.** An app's server code and the tools it offers a member's AI get no files in this design.
-- **It lasts 30 days from the last time the person used that file in that app,** and the file's details in Files show which apps hold it, with a way to take one away.
+- **It lasts 30 days from the last time the person used that file in that app,** and the **Open with** list of a file shows which apps hold it, with a way to take one away.
 
-**How an app says what it opens.** One line in its `app.json`, by ending: `"opens": ["csv", "tsv", "xlsx"]`. An app's owners and editors are offered it in **Open with** at once. Everyone else is offered it only after a Slice admin approves that app for Files, the same rule as for [an app's AI tools](../../member-apps.md#tools-for-a-members-ai), because an app's code is reviewed by nobody and this is the first time one touches a member's files. Changing the list needs approval again.
+**How an app says what it opens.** One line in its `app.json`, by ending: `"opens": ["csv", "tsv", "xlsx"]`. An app's owners and editors are offered it in **Open with** at once. Everyone else is offered it only after a Slice admin agrees to that app opening those kinds of file, the way a Slice admin already decides, app by app, which apps may ask the outside model, be told people's details, or have pages open to people outside Slice. The reason is the same: an app's code is reviewed by nobody, and this is the first time one touches a member's files. An ending the app adds later needs the admin's say of its own. (An earlier draft compared this to approving an app's AI tools; that step was removed on December 2, 2026, so it is not the model.)
 
 **How it works.**
 
@@ -102,8 +102,7 @@ The apps live in one repository, one folder each, with the parts they share (rea
 
 ## Ivan's to decide
 
-- **Member apps with "Open with", or editors built into the Files page.** Recommended: member apps.
-- **Whether a Slice admin must approve an app before other members are offered it in Open with.** Recommended: yes.
+- _Decided on December 8, 2026:_ member apps with "Open with", not editors built into the Files page; and a Slice admin agrees to an app before other members are offered it in Open with.
 - **The order,** and whether Video is worth building if its trial shows it can only play and save frames.
 - **A Slice slide style,** before Slides is planned.
 - **For the apps:** Slice OS only or Limelight Labs OS too; whether their repository is public or private; descriptive names (Documents, Sheets, Slides, Pictures, Vector, Video) or brand names; whether to announce them. `docs` is a reserved ID on Slice OS, so Documents needs another.
