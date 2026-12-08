@@ -13,6 +13,7 @@ import { registerSkillTools } from "../skills/tools";
 import { registerHistoryTool } from "../history/tool";
 import { registerProfileTools } from "../membership/profile-tool";
 import { authorizeApp, authorizeMember } from "./access";
+import { SERVER_INSTRUCTIONS } from "./mcp-instructions";
 import type { AppDescriptor, AppTool } from "./contracts";
 import type { PlatformDependencies } from "./dispatch";
 
@@ -87,6 +88,8 @@ export function createMcpAdapter(dependencies: PlatformDependencies) {
         { name: "slice-platform", version: "1.0.0" },
         {
           jsonSchemaValidator: new CfWorkerJsonSchemaValidator(),
+          // Read by the AI app when it connects: where to start for anything about Slice.
+          instructions: SERVER_INSTRUCTIONS,
         },
       );
       // Always available to active members, even with an empty application catalog.

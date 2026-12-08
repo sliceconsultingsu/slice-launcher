@@ -172,6 +172,10 @@ it("an SDK client initializes, discovers only permitted tools, and calls with in
   });
   try {
     await client.connect(transport);
+    // Every AI is told on connecting where to start for anything about Slice.
+    const told = client.getInstructions() ?? "";
+    expect(told).toContain('slice_skill_read with the ID "slice-os"');
+    expect(told).toContain("https://sliceos.app/skills/slice-os");
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
       "slice_apps",
       "notes__search",
