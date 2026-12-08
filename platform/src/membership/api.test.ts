@@ -676,6 +676,15 @@ it("saves an app's settings through the membership API, refusing a stale save", 
   expect((await repo.load()).apps[0].managers).toEqual([joined.me.id]);
 });
 
+it("says Files is on only when it is told so", async () => {
+  const { owner, call } = await ownerAndPending();
+  const told = async (deps: Parameters<typeof membershipRequest>[3]) =>
+    ((await (await call(owner, undefined, "", deps)).json()) as View).files;
+  expect(await told({})).toBe(false);
+  expect(await told({ files: false })).toBe(false);
+  expect(await told({ files: true })).toBe(true);
+});
+
 it("lets a person start a member app from the Build page, under the same limits as their AI", async () => {
   const { repo, owner, person, call } = await ownerAndPending();
   const on = { appHost: "slice.example" };

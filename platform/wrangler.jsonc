@@ -53,6 +53,11 @@
     // "true", no app answers anyone who is not signed in, whatever a Slice admin set for it.
     // Before switching it on, follow docs/deployment.md, "Switching open pages on".
     "OPEN_PAGES_ENABLED": "false",
+    // Files (docs/files.md; docs/superpowers/specs/2026-12-07-files-design.md) is on only while
+    // this is exactly "true" and the FILES bucket is bound. Off: nobody is shown the link and no
+    // address under /api/files answers. Before switching it on, follow docs/deployment.md,
+    // "Switching Files on".
+    "FILES_ENABLED": "false",
     // Built-in apps that have moved to a member app, as "old:new" pairs with commas between
     // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
     // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.
@@ -100,6 +105,10 @@
       "id": "95d7078b2a19466d966d443cae4ce250",
     },
   ],
+  // The bytes of every file a member keeps in Files (docs/files.md). The bucket "slice-files"
+  // must exist on this account before a release that names it, or that release fails. Only this
+  // Worker reaches it; never share it with another app.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "slice-files" }],
   // Slice's detector (docs/detector.md): the Worker slice-detector, which runs a classifier in a
   // container on this account and has no address of its own. Only this binding reaches it, and
   // only for an app listed in DETECTOR_APPS. That Worker must exist before this one is released
@@ -149,6 +158,13 @@
       "name": "DETECTOR_LIMITER",
       "namespace_id": "1007",
       "simple": { "limit": 30, "period": 60 },
+    },
+    // Per person: changes to their files (FILE_LIMITER), 600 a minute. One piece of an upload
+    // is one change.
+    {
+      "name": "FILE_LIMITER",
+      "namespace_id": "1008",
+      "simple": { "limit": 600, "period": 60 },
     },
   ],
   "observability": {

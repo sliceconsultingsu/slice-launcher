@@ -36,6 +36,7 @@ function view(overrides: Partial<View> = {}): View {
   return {
     revision: 4,
     appHost: null,
+    files: false,
     organization: "Slice Consulting",
     firm: { semester: "Fall 2026", positions: [], projects: [] },
     me: {

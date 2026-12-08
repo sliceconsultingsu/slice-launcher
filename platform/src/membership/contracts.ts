@@ -593,6 +593,8 @@ export interface View {
   apps: AppView[];
   /** The host member apps live under ("<id>.<appHost>"), or null while they are switched off. */
   appHost: string | null;
+  /** Whether Files is switched on (docs/files.md). */
+  files: boolean;
   firm: FirmView;
   /** How many people making an app public would reach; only for someone who manages an app. */
   counts?: { active: number; invited: number };
