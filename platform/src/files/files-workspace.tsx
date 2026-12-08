@@ -3,10 +3,12 @@
 // asks /api/files again when a choice changes. src/files/files-view.tsx draws it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Layout, Listing, Scope } from "./files-model";
+import { FileMenu, RenameField, deleteQuestion, leftFor, type FileAction } from "./file-menu";
 import { FilesView, SendingView, UploadButton } from "./files-view";
 import type { FileKind } from "./rules";
 import type { FileView } from "./service";
 import { keepAsCopy, refusedBeforeSending, send, smallPicture, type Sending } from "./upload";
+import { VersionsDialogView, type Version } from "./versions-dialog";
 
 type Line = Sending & { key: number };
 /** How long a line for a saved file stays before it goes. */
@@ -34,6 +36,11 @@ export function FilesWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [sending, setSending] = useState<Line[]>([]);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [versionsOf, setVersionsOf] = useState<FileView | null>(null);
+  const [versions, setVersions] = useState<Version[] | null>(null);
+  const newer = useRef<HTMLInputElement>(null);
+  const replacing = useRef<{ id: string; version: number } | null>(null);
   // Only the newest question's answer is shown, whatever order the answers arrive in.
   const latest = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
@@ -171,6 +178,59 @@ export function FilesWorkspace() {
     };
   }, [upload]);
 
+  /** Asks for one change to a file; true when it was made. A refusal is shown in its words. */
+  const patch = async (id: string, change: Record<string, unknown>) => {
+    setBusy(true);
+    try {
+      const answer = await fetch(`/api/files/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+      if (!answer.ok) {
+        setError(await refusal(answer));
+        return false;
+      }
+      await load();
+      return true;
+    } catch {
+      setError(UNREACHABLE);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showVersions = async (file: FileView) => {
+    setVersionsOf(file);
+    setVersions(null);
+    const answer = await fetch(`/api/files/${encodeURIComponent(file.id)}`, {
+      cache: "no-store",
+    }).catch(() => null);
+    if (!answer?.ok) {
+      setVersionsOf(null);
+      setError(answer ? await refusal(answer) : UNREACHABLE);
+      return;
+    }
+    const told = (await answer.json()) as { file: FileView & { versions: Version[] } };
+    setVersionsOf(told.file);
+    setVersions(told.file.versions);
+  };
+
+  const act = (action: FileAction, file: FileView) => {
+    setError(null);
+    if (action === "open")
+      window.open(`/api/files/${file.id}/content`, "_blank", "noopener,noreferrer");
+    else if (action === "rename") setRenaming(file.id);
+    else if (action === "versions") void showVersions(file);
+    else if (action === "new-version") {
+      replacing.current = { id: file.id, version: file.version };
+      newer.current?.click();
+    } else if (action === "delete") {
+      if (window.confirm(deleteQuestion(file.name))) void patch(file.id, { deleted: true });
+    } else if (action === "restore") void patch(file.id, { deleted: false });
+  };
+
   const keyOf = (item: Sending) => (item as Line).key;
   return (
     <>
@@ -184,6 +244,31 @@ export function FilesWorkspace() {
           event.target.value = "";
         }}
       />
+      <input
+        ref={newer}
+        type="file"
+        hidden
+        onChange={(event) => {
+          const [file] = event.target.files ?? [];
+          if (file && replacing.current) upload([file], replacing.current);
+          replacing.current = null;
+          event.target.value = "";
+        }}
+      />
+      {versionsOf && (
+        <VersionsDialogView
+          file={versionsOf}
+          versions={versions}
+          busy={busy}
+          now={now}
+          onClose={() => setVersionsOf(null)}
+          onBringBack={(version) =>
+            void patch(versionsOf.id, { version }).then(
+              (done) => done && void showVersions(versionsOf),
+            )
+          }
+        />
+      )}
       <FilesView
         listing={listing}
         scope={scope}
@@ -205,6 +290,22 @@ export function FilesWorkspace() {
         }}
         onMore={() => listing?.next && void load(listing.next)}
         actions={<UploadButton onPick={() => picker.current?.click()} />}
+        menu={(file) => <FileMenu file={file} onAction={act} />}
+        note={(file) =>
+          file.deletedAt ? <p className="files-tile-meta">{leftFor(file.deletedAt, now)}</p> : null
+        }
+        rename={(file) =>
+          renaming === file.id ? (
+            <RenameField
+              name={file.name}
+              busy={busy}
+              onCancel={() => setRenaming(null)}
+              onSave={(name) =>
+                void patch(file.id, { name }).then((done) => done && setRenaming(null))
+              }
+            />
+          ) : null
+        }
         sending={
           <SendingView
             sending={sending}

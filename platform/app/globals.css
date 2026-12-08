@@ -4412,3 +4412,63 @@ a.member-row:hover {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* A file's three dots (src/files/file-menu.tsx), shown like an app card's. */
+.files-tile-menu .card-menu,
+.files-table .card-menu {
+  margin: 0;
+}
+.files-tile-menu .card-menu-button {
+  background: var(--surface);
+}
+.files-tile:hover .card-menu-button,
+.files-tile:focus-within .card-menu-button,
+.files-table tr:hover .card-menu-button,
+.files-table tr:focus-within .card-menu-button {
+  opacity: 1;
+}
+.files-table .card-menu {
+  display: inline-block;
+}
+.files-table .card-menu-list {
+  z-index: 2;
+  text-align: left;
+}
+.card-menu-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.card-menu-list a:hover {
+  background: var(--selected);
+}
+.files-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+.files-rename input {
+  width: 100%;
+}
+.files-rename-actions {
+  display: flex;
+  gap: 8px;
+}
+.files-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.files-version-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}

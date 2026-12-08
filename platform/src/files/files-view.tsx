@@ -46,6 +46,8 @@ export type FilesViewProps = {
   menu?: (file: FileView) => ReactNode;
   /** A line under a file's size on its tile, such as how long a deleted file has. */
   note?: (file: FileView) => ReactNode;
+  /** The field that renames a file, drawn in place of its name; null for every other file. */
+  rename?: (file: FileView) => ReactNode | null;
   /** Drawn at the foot of the page, under how much the person uses. */
   foot?: ReactNode;
 };
@@ -65,9 +67,11 @@ function Tile({ file, now, props }: { file: FileView; now: Date; props: FilesVie
         )}
       </div>
       <div className="files-tile-body">
-        <p className="files-tile-name" title={file.name}>
-          {file.name}
-        </p>
+        {props.rename?.(file) ?? (
+          <p className="files-tile-name" title={file.name}>
+            {file.name}
+          </p>
+        )}
         <p className="files-tile-meta">
           {showBytes(file.bytes)} · {when(file.changedAt, now)}
         </p>
@@ -101,10 +105,12 @@ function Rows({ files, now, props }: { files: FileView[]; now: Date; props: File
           {files.map((file) => (
             <tr key={file.id}>
               <th scope="row">
-                <span className="files-row-name">
-                  <KindIcon kind={file.kind} size={18} />
-                  <span title={file.name}>{file.name}</span>
-                </span>
+                {props.rename?.(file) ?? (
+                  <span className="files-row-name">
+                    <KindIcon kind={file.kind} size={18} />
+                    <span title={file.name}>{file.name}</span>
+                  </span>
+                )}
                 {props.note?.(file)}
               </th>
               <td data-label="Kind">{KIND_NAME[file.kind]}</td>

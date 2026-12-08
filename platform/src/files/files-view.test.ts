@@ -228,3 +228,15 @@ describe("uploading from the page", () => {
     expect(sending([])).toBe("");
   });
 });
+
+describe("renaming on the page", () => {
+  it("puts the field in place of the name, on a tile and in a row", () => {
+    const rename = (item: FileView) =>
+      item.id === "notes" ? createElement("form", { className: "files-rename" }) : null;
+    const tiles = render({ rename });
+    expect(tiles).toContain('<form class="files-rename"></form>');
+    expect(tiles).not.toContain('title="notes.txt">notes.txt</p>');
+    expect(tiles).toContain("photo.txt");
+    expect(render({ rename, layout: "list" })).toContain('<form class="files-rename"></form>');
+  });
+});
