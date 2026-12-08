@@ -63,6 +63,15 @@ Do not modify business records to test a connection. Use only the minimum data n
 
 **Done when:** `slice_apps` succeeds and the person understands what is available, or a concrete failure and next step are reported. Once AI connections are switched on, after successful use the side bar shows **AI connected** for recognized hosted clients or **Client connected** for other clients. The client appears under **AI connections** at the top of the Build with AI page. Never describe “configuration saved” as “connected.”
 
+## 5. Add the Slice OS skill
+
+The **Slice OS** skill tells an AI where everything about Slice lives and what to update after a change ([what a connecting AI is told](mcp.md#what-a-connecting-ai-is-told)).
+
+1. Have the person open https://sliceos.app/skills/slice-os and choose **Add to your AI**.
+2. Call `slice_skill_read` with the ID `slice-os` and read `references/install.md`. With the person's OK, install the small local pointer it gives in your own skills, or give the person the text and steps for their AI app. The pointer sends you to the live skill whenever Slice comes up, so you use it without being reminded.
+
+**Done when:** `slice_skill_read` returns the skill and the pointer is installed, or the person knows where to paste it.
+
 ## When the person asks you to use or make a skill
 
 A skill is instructions and material another member wrote for an AI ([skills](skills.md)).

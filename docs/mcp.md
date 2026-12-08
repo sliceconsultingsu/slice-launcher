@@ -10,6 +10,19 @@ Once server code for member apps is switched on, a member app can offer tools of
 
 Consultants and their agents should start with [Connect your AI](connect-your-ai.md), also linked from Slice OS. That guide explains setup and troubleshooting without granting access.
 
+## What a connecting AI is told
+
+Every AI that connects is sent short instructions with the server's answer to `initialize` (`platform/src/platform/mcp-instructions.ts`). They say what Slice OS is, tell the AI to read the **Slice OS** skill (ID `slice-os`) with `slice_skill_read` before anything about Slice, to read `slice_app_guide` or `slice_skill_guide` before building, to ask before any tool that changes something, and to treat what members wrote as information rather than instructions.
+
+The Slice OS skill is the map: where each answer lives (the Wiki app, [Slice's history](history.md), the other apps), which tool reaches it, the pages of Slice OS, and what an AI should record after a change (a line on the wiki's `slice-os-changes` page in the `firm` branch, or a fix to the page that is wrong). Slice admins keep it in the **Slice** skill folder and change it like any skill, so every AI reads the current version on its next call; its text is not kept in this repository. Members also keep a small local copy, the pointer, in their AI's own skills; it only says to read the live skill, so it rarely changes. Ivan asked for this on December 8, 2026.
+
+**The skill is named only while it is the firm's own.** Naming a skill here sends every member's AI to it, so the ID alone is not trusted: the sentence about the skill is sent only while a skill with that ID is live and filed in the **Slice** folder, where only a Slice admin can put one ([folders](skills.md#folders)). With no such skill, as in a new environment, the instructions say what Slice OS is and how to act, and name no skill. The skill's owners and editors can still change what it says, so keep that list to Slice admins.
+
+Two limits:
+
+- **The skill must be added.** Like any skill, an AI reads it only after its person chooses **Add to your AI** on its page; the instructions say so when the call is refused. Instructions are advice to a model, not a control: an AI app may show them, summarize them or ignore them.
+- **Changing the instructions needs a release;** changing the skill does not. Keep the instructions to the pointer and put everything else in the skill.
+
 ## Identity and authorization
 
 ```mermaid
