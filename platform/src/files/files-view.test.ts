@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FilesView, type FilesViewProps } from "./files-view";
+import { FilesView, SendingView, UploadButton, type FilesViewProps } from "./files-view";
+import type { Sending } from "./upload";
 import type { Listing } from "./files-model";
 import type { FileView } from "./service";
 
@@ -168,5 +169,62 @@ describe("the Files page", () => {
       '<p class="notice error-notice" role="alert">Files could not be reached. Please try again.</p>',
     );
     expect(html).toContain("notes.txt");
+  });
+});
+
+describe("uploading from the page", () => {
+  const sending = (items: Sending[]) =>
+    renderToStaticMarkup(
+      createElement(SendingView, {
+        sending: items,
+        onCopy: () => {},
+        onNewer: () => {},
+        onDismiss: () => {},
+      }),
+    );
+
+  it("has an Upload button", () => {
+    expect(render({ actions: createElement(UploadButton, { onPick: () => {} }) })).toMatch(
+      /<button type="button" class="primary-button">Upload<\/button>/,
+    );
+  });
+
+  it("shows each file being sent, with how much has gone", () => {
+    const html = sending([
+      { name: "clip.mp4", bytes: Math.round(4.2 * 1024 ** 2), sent: 812 * 1024, state: "sending" },
+      { name: "notes.txt", bytes: 10, sent: 0, state: "sending" },
+    ]);
+    expect(html).toContain('<ul class="files-sending" aria-label="Uploads">');
+    expect(html).toContain("clip.mp4");
+    expect(html).toContain("812 KB of 4.2 MB");
+    expect(html).toContain('<progress max="4404019" value="831488" aria-hidden="true"></progress>');
+    expect(html).toContain("notes.txt");
+  });
+
+  it("shows the server's sentence for one that failed", () => {
+    const html = sending([
+      {
+        name: "big.mov",
+        bytes: 10,
+        sent: 0,
+        state: "failed",
+        error: "That would take you over your 5 GB. Delete something first, and empty Deleted.",
+      },
+    ]);
+    expect(html).toContain("That would take you over your 5 GB.");
+    expect(html).toContain(">Dismiss</button>");
+  });
+
+  it("offers a copy or the newer version when someone saved first", () => {
+    const html = sending([
+      { name: "deck.pptx", bytes: 10, sent: 10, state: "saved-over", upload: "up1" },
+    ]);
+    expect(html).toContain("Someone saved a newer version while you were working.");
+    expect(html).toContain(">Keep mine as a copy</button>");
+    expect(html).toContain(">Open the newer one</button>");
+  });
+
+  it("draws nothing when nothing is being sent", () => {
+    expect(sending([])).toBe("");
   });
 });

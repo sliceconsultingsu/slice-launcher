@@ -5,6 +5,7 @@ import { KindIcon } from "./kind-icon";
 import { chips, usedLine, when, type Layout, type Listing, type Scope } from "./files-model";
 import { KINDS, showBytes, type FileKind } from "./rules";
 import type { FileView } from "./service";
+import type { Sending } from "./upload";
 
 export const SWITCHED_OFF = "Files are switched off.";
 
@@ -217,5 +218,74 @@ export function FilesView(props: FilesViewProps) {
       {listing && <p className="files-used">{usedLine(listing.used, listing.allowance)}</p>}
       {props.foot}
     </section>
+  );
+}
+
+/** The page's main action: choosing files from the computer to upload. */
+export function UploadButton({ onPick }: { onPick: () => void }) {
+  return (
+    <button type="button" className="primary-button" onClick={onPick}>
+      Upload
+    </button>
+  );
+}
+
+/** One line for each file being sent, or just sent, and what happened to it. */
+export function SendingView({
+  sending,
+  onCopy,
+  onNewer,
+  onDismiss,
+}: {
+  sending: Sending[];
+  onCopy: (item: Sending) => void;
+  onNewer: (item: Sending) => void;
+  onDismiss: (item: Sending) => void;
+}) {
+  if (sending.length === 0) return null;
+  return (
+    <ul className="files-sending" aria-label="Uploads">
+      {sending.map((item, at) => (
+        <li key={`${at}-${item.name}`} className="files-sending-item">
+          <span className="files-sending-name" title={item.name}>
+            {item.name}
+          </span>
+          {item.state === "sending" && (
+            <>
+              <progress max={item.bytes} value={item.sent} aria-hidden="true" />
+              <span className="files-sending-note">
+                {showBytes(item.sent)} of {showBytes(item.bytes)}
+              </span>
+            </>
+          )}
+          {item.state === "done" && <span className="files-sending-note">Saved</span>}
+          {item.state === "failed" && (
+            <>
+              <span className="files-sending-note" role="alert">
+                {item.error}
+              </span>
+              <button type="button" className="text-button" onClick={() => onDismiss(item)}>
+                Dismiss
+              </button>
+            </>
+          )}
+          {item.state === "saved-over" && (
+            <>
+              <span className="files-sending-note" role="alert">
+                Someone saved a newer version while you were working.
+              </span>
+              <span className="files-sending-actions">
+                <button type="button" className="secondary-button" onClick={() => onCopy(item)}>
+                  Keep mine as a copy
+                </button>
+                <button type="button" className="secondary-button" onClick={() => onNewer(item)}>
+                  Open the newer one
+                </button>
+              </span>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
