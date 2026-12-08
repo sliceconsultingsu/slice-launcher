@@ -311,6 +311,14 @@ export interface MemberApp {
    */
   openPages?: { by: string; at: string } | null;
   /**
+   * The endings a Slice admin agreed this app may be offered for in Files to the people it is
+   * shared with (docs/files.md, "Opening a file with an app"), with who and when. An app's code
+   * is reviewed by nobody and is handed a member's file, so a Slice admin decides, app by app.
+   * It is the list the admin was shown: an ending the app adds later is not in it. Missing or
+   * null: only the people who run the app are offered it.
+   */
+  filesAllowed?: { opens: string[]; by: string; at: string } | null;
+  /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
    */
@@ -921,6 +929,13 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("memberapp.model"), id, allow: z.boolean() }),
   // A Slice admin's say on whether people outside Slice can open an app's pages under /open/.
   z.strictObject({ type: z.literal("memberapp.open"), id, allow: z.boolean() }),
+  // A Slice admin's say on whether an app is offered in Files to the people it is shared with.
+  // `opens` is the list of endings the admin was shown; null takes the say back.
+  z.strictObject({
+    type: z.literal("memberapp.files"),
+    id,
+    opens: z.array(z.string().regex(FILE_ENDING)).max(MOST_FILE_ENDINGS).nullable(),
+  }),
   // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
   // skill for someone else.
   z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),

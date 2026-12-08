@@ -309,6 +309,30 @@ describe("what the app's page in the launcher shows", () => {
       });
   });
 
+  it("tells everyone on an app which files it opens and which of those a Slice admin agreed to", async () => {
+    const { repository, save } = await setup();
+    // An app that opens nothing says nothing about files (see the whole answers above).
+    expect(await appInfo(who("max"), repository, "notes")).not.toHaveProperty("files");
+    await save("ana-sub", {
+      type: "memberapp.publish",
+      id: "notes",
+      name: "Notes",
+      description: "Shared notes.",
+      powers: [],
+      opens: ["csv", "xlsx"],
+    });
+    for (const name of ["max", "ana"])
+      expect((await appInfo(who(name), repository, "notes")).files).toEqual({
+        opens: ["csv", "xlsx"],
+        allowed: [],
+      });
+    await save("owner-sub", { type: "memberapp.files", id: "notes", opens: ["csv", "xlsx"] });
+    expect((await appInfo(who("max"), repository, "notes")).files).toEqual({
+      opens: ["csv", "xlsx"],
+      allowed: ["csv", "xlsx"],
+    });
+  });
+
   it("says nothing about open pages for a skill, which has no pages", async () => {
     const { repository, save } = await setup();
     await save("ana-sub", {

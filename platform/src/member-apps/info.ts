@@ -68,6 +68,13 @@ export interface AppInfo {
    */
   open?: { allowed: boolean; on: boolean };
   /**
+   * The kinds of file a person can hand this app from Files (docs/files.md, "Opening a file with
+   * an app"), by ending, and which of them a Slice admin agreed to, for everyone who sees the
+   * app's page. Until an ending is agreed to, only the people who run the app are offered it.
+   * Left out for a skill and for an app that opens nothing.
+   */
+  files?: { opens: string[]; allowed: string[] };
+  /**
    * Who the app is shared with, for its owners and editors. An owner changes it in the app's
    * settings; an editor is shown it and cannot.
    */
@@ -156,7 +163,16 @@ export async function appInfo(
     app.kind === "skill"
       ? {}
       : { open: { allowed: Boolean(app.openPages), on: deps.openPages === true } };
-  if (!runs) return { guide, ...tools, ...open };
+  const opens = app.kind === "skill" || app.live === null ? [] : (app.opens ?? []);
+  const files: Pick<AppInfo, "files"> = opens.length
+    ? {
+        files: {
+          opens,
+          allowed: (app.filesAllowed?.opens ?? []).filter((ending) => opens.includes(ending)),
+        },
+      }
+    : {};
+  if (!runs) return { guide, ...tools, ...open, ...files };
   const name = (memberId: string) =>
     state.members.find((item) => item.id === memberId)?.name || "A former member";
   const settings = settingsFor(state, appId);
@@ -181,6 +197,7 @@ export async function appInfo(
     guide,
     ...tools,
     ...open,
+    ...files,
     sharing: { visibility: settings.visibility, people },
     ...(used
       ? {

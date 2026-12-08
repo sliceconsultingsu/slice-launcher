@@ -178,6 +178,9 @@ describe("a person's overview", () => {
     expect(actionLine({ action: "memberapp.live", targetId: "gone" }, shown)).toBe(
       "Changed what is live for an app",
     );
+    expect(actionLine({ action: "memberapp.files", targetId: "notes" }, shown)).toBe(
+      "Changed whether Team notes is offered in Files",
+    );
     expect(actionLine({ action: "profile.update", targetId: "me" }, shown)).toBe(
       "Updated your profile",
     );
