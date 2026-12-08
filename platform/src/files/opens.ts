@@ -251,17 +251,23 @@ export class FileOpens {
        * Finishes a save. When someone saved a newer version first, Files refuses and keeps the
        * upload, and so does this: asked again with `copy`, the work becomes a file of the
        * person's own. A file this makes is recorded as the app's work and handed to it.
+       *
+       * A newer version is saved only into a file the app still holds. A save can be begun,
+       * and the file taken back before it is finished: that save is refused and its upload
+       * kept, so the person can hand the file over again or keep the work as a copy.
        */
       done: async (upload: string, options: { copy?: boolean }): Promise<AppFile> => {
         check();
         await mine(upload);
-        const saved = await files.done(me, state, upload, {
-          copy: options.copy === true,
-          madeBy: app.id,
-        });
-        // The file is saved whatever happens next. If handing it over fails, the person hands
-        // it over from Files; if the note stays, a later clearing-up removes it.
-        await handOver(saved.id).catch(() => undefined);
+        const copy = options.copy === true;
+        const over = copy ? null : await files.replacing(me, upload);
+        if (over !== null) await holding(over);
+        const saved = await files.done(me, state, upload, { copy, madeBy: app.id });
+        // The file is saved whatever happens next. A file this made is handed to the app: if
+        // that fails, the person hands it over from Files. A file saved over is one the app
+        // already holds, and is never handed over here, so taking it back is not undone by a
+        // save that was finishing at the same moment.
+        if (over === null) await handOver(saved.id).catch(() => undefined);
         await records.ended(upload).catch(() => undefined);
         return told(saved);
       },

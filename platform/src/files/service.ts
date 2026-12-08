@@ -218,6 +218,15 @@ export class Files {
   }
 
   /**
+   * The file this person's upload would put a newer version of, or null when it is of a new
+   * file. For what finishes a save on someone's behalf and has its own say over the file
+   * (src/files/opens.ts).
+   */
+  async replacing(me: Member, upload: string): Promise<string | null> {
+    return (await this.ownUpload(me, upload)).fileId;
+  }
+
+  /**
    * Removes what an upload holds in the bucket, whether or not its pieces were joined. Bytes a
    * saved file reads are left alone: an upload's record can outlast a save that succeeded.
    */

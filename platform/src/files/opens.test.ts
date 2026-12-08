@@ -551,6 +551,43 @@ describe("saving from an app's page", () => {
     expect(await read(await page(state, "ben").content(copy.id, null))).toBe("ben's\n");
   });
 
+  it("does not save over a file the person took back while the save was under way", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    const budget = await put(state, "ana", "budget.csv");
+    await opens.hand(ana, state, budget.id, APP);
+    const saving = await save(page(state, "ana"), "budget.csv", "later\n", {
+      id: budget.id,
+      version: 1,
+    });
+    await opens.take(ana, budget.id, APP);
+    expect(await refusal(() => saving.done())).toEqual(NOT_HANDED);
+    // Nothing was saved, and the app was not handed the file again by its own save.
+    expect(await records.file(budget.id)).toMatchObject({ version: 1 });
+    expect(await refusal(() => page(state, "ana").about(budget.id))).toEqual(NOT_HANDED);
+    // The work is not lost: handed the file again, the same save goes through.
+    await opens.hand(ana, state, budget.id, APP);
+    expect(await saving.done()).toMatchObject({ id: budget.id, version: 2 });
+  });
+
+  it("keeps the work as a copy of the person's own, even after the file was taken back", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    const budget = await put(state, "ana", "budget.csv");
+    await opens.hand(ana, state, budget.id, APP);
+    const saving = await save(page(state, "ana"), "budget.csv", "later\n", {
+      id: budget.id,
+      version: 1,
+    });
+    await opens.take(ana, budget.id, APP);
+    const copy = await saving.done(true);
+    expect(copy).toMatchObject({ name: "budget (copy).csv", version: 1, role: "owner" });
+    // The copy is the app's work and handed to it; the file taken back stays taken back.
+    expect(await page(state, "ana").about(copy.id)).toMatchObject({ id: copy.id });
+    expect(await refusal(() => page(state, "ana").about(budget.id))).toEqual(NOT_HANDED);
+    expect(await records.file(budget.id)).toMatchObject({ version: 1 });
+  });
+
   it("makes a new file that is the person's own, made by the app and handed to it", async () => {
     const state = agree(slice());
     const ana = who(state, "ana");
