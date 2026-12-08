@@ -175,6 +175,9 @@ export function disposition(name: string, inline: boolean): string {
   return `${inline ? "inline" : "attachment"}; filename="${plain}"; filename*=UTF-8''${full}`;
 }
 
+/** Where an app's own page asks about a file it was handed, at the app's address (./for-apps.ts). */
+export const FILES_PATH = "/__slice/files";
+
 /**
  * The headers of every answer that carries a file's bytes. They are made here, beside the type,
  * so that no answer can carry one without the others: the type comes from the name and never

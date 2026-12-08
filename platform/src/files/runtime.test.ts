@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesDeps, filesEnabled, openWithEnabled } from "./runtime";
+import { appFilesDeps, filesDeps, filesEnabled, openWithEnabled } from "./runtime";
 
 describe("the switch for Files", () => {
   const bucket = {};
@@ -58,6 +58,26 @@ describe("what the Files addresses are given in production", () => {
     expect(
       filesDeps({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "true" }).opens,
     ).toBeDefined();
+  });
+
+  it("gives an app's address nothing while Open with is off, and the person's own pace while it is on", async () => {
+    expect(appFilesDeps({ ...bound, FILES_ENABLED: "true" })).toBeNull();
+    expect(appFilesDeps({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" })).toBeNull();
+    const asked: string[] = [];
+    const on = appFilesDeps({
+      ...bound,
+      FILES_ENABLED: "true",
+      FILES_OPEN_WITH: "true",
+      FILE_LIMITER: {
+        limit: async ({ key }) => {
+          asked.push(key);
+          return { success: false };
+        },
+      },
+    })!;
+    expect(on.opens).toBeDefined();
+    expect(await on.allow!("ana-sub")).toBe(false);
+    expect(asked).toEqual(["files:ana-sub"]);
   });
 
   it("paces each person on their own, and does not pace where no limit is bound", async () => {

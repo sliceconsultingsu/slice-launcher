@@ -52,7 +52,7 @@ export function filesPath(request: Request): string[] {
 }
 
 /** A request's details, sent as JSON. An empty body is no details. */
-async function details(request: Request): Promise<Record<string, unknown>> {
+export async function details(request: Request): Promise<Record<string, unknown>> {
   const body = await readUpTo(request, DETAILS_BYTES);
   if (!body) throw new MembershipError(413, "That request is too large.");
   if (!body.byteLength) return {};
@@ -68,7 +68,7 @@ async function details(request: Request): Promise<Record<string, unknown>> {
 }
 
 /** A file's bytes as an answer. The headers are the service's, and are never added to here. */
-const sent = (answer: {
+export const sent = (answer: {
   status?: number;
   body: ReadableStream<Uint8Array> | null;
   headers: Record<string, string>;
@@ -211,7 +211,7 @@ function addressed(path: readonly string[], openWith: boolean): Record<string, A
 }
 
 /** What went wrong, as an answer. Nothing the database or the bucket said reaches the person. */
-function refused(error: unknown): Response {
+export function refused(error: unknown): Response {
   if (error instanceof SavedOver)
     return json({ error: error.message, current: error.current, upload: error.upload }, 409);
   if (error instanceof MembershipError) return json({ error: error.message }, error.status);

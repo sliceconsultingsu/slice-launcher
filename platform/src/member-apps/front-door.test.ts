@@ -7,7 +7,13 @@ import { Repository } from "../membership/repository";
 import { semesterOf } from "../membership/semester";
 import { createSession, endSession } from "../membership/session";
 import { APP_COOKIE, issuePass, redeemPass, STATE_COOKIE } from "./app-sessions";
-import { APP_POLICY, createFrontDoor } from "./front-door";
+import { APP_POLICY, asFile, createFrontDoor } from "./front-door";
+import { memoryBytes } from "../files/bytes";
+import { appFilesRequest } from "../files/for-apps";
+import { OpenRecords } from "../files/open-records";
+import { FileOpens } from "../files/opens";
+import { FileRecords } from "../files/records";
+import { Files } from "../files/service";
 import { answerHistory } from "../history/history";
 import { historyForServer } from "../history/for-apps";
 import { memoryPhotos } from "../membership/photo";
@@ -2987,6 +2993,262 @@ describe("an app a Slice admin has opened to people outside Slice", () => {
       // The member side is as it was.
       const home = await door(request("notes", "/", { cookie }), "notes");
       expect(await home.text()).toContain('src="/app.entry.js"');
+    });
+  });
+});
+
+describe("a file a person handed to the app (docs/files.md, Open with)", () => {
+  // What a browser sends when the app's own page fetches something from its own address.
+  const fetched = {
+    Origin: "https://notes.slice.example",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Dest": "empty",
+    Accept: "*/*",
+  };
+  /** "notes" in the shape, with an app.json that says which files it opens. */
+  const opening = (opens: string[]) => ({
+    files: starter("Notes", "Shared notes.").map((file) =>
+      file.path === "app.json"
+        ? { ...file, text: JSON.stringify({ ...JSON.parse(file.text ?? "{}"), opens }) }
+        : file,
+    ),
+  });
+  type Asked = { method: string; path: string[]; member: string; app: string; opens: string[] };
+  /**
+   * The same people and apps, with "notes" saying it opens `opens`, and a door that passes what
+   * is asked under /__slice/files to `answer`, noting each time it does.
+   */
+  async function handing(
+    opens: string[] = ["csv"],
+    answer: () => Response = () => Response.json({ file: "told" }),
+  ) {
+    const made = await setup();
+    if (opens.length) await made.apps.publish(who("ana"), "notes", opening(opens));
+    const asked: Asked[] = [];
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      handed: async (sent, path, asking) => {
+        asked.push({
+          method: sent.method,
+          path: [...path],
+          member: asking.me.id,
+          app: asking.app.id,
+          opens: [...asking.opens],
+        });
+        return answer();
+      },
+    });
+    return { ...made, door, asked };
+  }
+
+  it("is not there at all while Open with is switched off", async () => {
+    const made = await setup();
+    await made.apps.publish(who("ana"), "notes", opening(["csv"]));
+    const { cookie } = await made.enter("ana");
+    for (const path of ["/__slice/files", "/__slice/files/f1", "/__slice/files/f1/content"]) {
+      const response = await made.door(
+        request("notes", path, { cookie, headers: fetched }),
+        "notes",
+      );
+      expect(response.status).toBe(404);
+      expect(await response.text()).toBe("Not found");
+    }
+  });
+
+  it("is asked for by a member who may open the app, with what their version opens", async () => {
+    const { door, enter, asked, apps } = await handing();
+    const max = await enter("max");
+    const told = await door(
+      request("notes", "/__slice/files/f1/content", { cookie: max.cookie, headers: fetched }),
+      "notes",
+    );
+    expect(told.status).toBe(200);
+    expect(await told.json()).toEqual({ file: "told" });
+    // An answer that is not a file's bytes is under the app's own rules, like everything else.
+    expect(told.headers.get("Content-Security-Policy")).toBe(APP_POLICY);
+    // The people who run the app are shown its preview, and it is that version's list they get.
+    await apps.publish(who("ana"), "notes", opening(["csv", "md"]), {
+      preview: true,
+    });
+    const ana = await enter("ana");
+    await door(
+      request("notes", "/__slice/files/uploads", {
+        cookie: ana.cookie,
+        method: "POST",
+        headers: fetched,
+        body: "{}",
+      }),
+      "notes",
+    );
+    await door(
+      request("notes", "/__slice/files", { cookie: max.cookie, headers: fetched }),
+      "notes",
+    );
+    expect(asked).toEqual([
+      {
+        method: "GET",
+        path: ["f1", "content"],
+        member: "max-member",
+        app: "notes",
+        opens: ["csv"],
+      },
+      {
+        method: "POST",
+        path: ["uploads"],
+        member: "ana-member",
+        app: "notes",
+        opens: ["csv", "md"],
+      },
+      { method: "GET", path: [], member: "max-member", app: "notes", opens: ["csv"] },
+    ]);
+  });
+
+  it("is never asked for by anyone else, or of a version that opens nothing", async () => {
+    const { door, enter, asked, repository } = await handing();
+    const at = "/__slice/files/f1";
+    // Nobody signed in, and a member the app is not shared with.
+    expect((await door(request("notes", at, { headers: fetched }), "notes")).status).toBe(401);
+    const sam = await enter("sam", "ledger");
+    expect(
+      (await door(request("notes", at, { cookie: sam.cookie, headers: fetched }), "notes")).status,
+    ).toBe(401);
+    // Sam's own app opens nothing, so it has no such address.
+    const own = { ...fetched, Origin: "https://ledger.slice.example" };
+    const none = await door(request("ledger", at, { cookie: sam.cookie, headers: own }), "ledger");
+    expect(none.status).toBe(404);
+    // A member who was on the app and is no longer active. Only the status changes here, so
+    // their session at the app is still there to be refused.
+    const max = await enter("max");
+    const suspended = structuredClone(
+      (await repository.load()).members.find((member) => member.id === "max-member")!,
+    );
+    suspended.status = "suspended";
+    await fixture.db
+      .prepare("UPDATE members SET document = ? WHERE id = 'max-member'")
+      .bind(JSON.stringify(suspended))
+      .run();
+    expect(
+      (await door(request("notes", at, { cookie: max.cookie, headers: fetched }), "notes")).status,
+    ).toBe(403);
+    // Another app's page, another site's page, a frame, and a change from somewhere else.
+    const ana = await enter("ana");
+    const from = (headers: Record<string, string>, method = "GET") =>
+      door(
+        request("notes", `${at}/content`, {
+          cookie: ana.cookie,
+          method,
+          headers: { ...fetched, ...headers },
+          body: method === "GET" ? undefined : "{}",
+        }),
+        "notes",
+      );
+    expect((await from({ "Sec-Fetch-Site": "same-site" })).status).toBe(403);
+    expect((await from({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect(
+      (
+        await from({
+          "Sec-Fetch-Site": "same-site",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Dest": "iframe",
+        })
+      ).status,
+    ).toBe(403);
+    expect((await from({ Origin: "https://ledger.slice.example" }, "POST")).status).toBe(403);
+    expect((await from({ Origin: launcher }, "PUT")).status).toBe(403);
+    expect(asked).toEqual([]);
+  });
+
+  it("keeps a file's own headers on its bytes, and still sets no cookie", async () => {
+    const bytes = () =>
+      asFile(
+        new Response("<script>parent.x()</script>", {
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="report.html"',
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, no-cache",
+            "Set-Cookie": "taken=1",
+          },
+        }),
+      );
+    const { door, enter } = await handing(["html"], bytes);
+    const { cookie } = await enter("ana");
+    const response = await door(
+      request("notes", "/__slice/files/f1/content", { cookie, headers: fetched }),
+      "notes",
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'");
+    expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="report.html"');
+    expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+  });
+
+  it("sends a made-up page from Files as a download in a sandbox, never as a page of the app", async () => {
+    const made = await setup();
+    await made.apps.publish(who("ana"), "notes", opening(["html"]));
+    const stored = new Files({ records: new FileRecords(fixture.db), bytes: memoryBytes() });
+    const opens = new FileOpens({ files: stored, records: new OpenRecords(fixture.db) });
+    const door = createFrontDoor({
+      db: fixture.db,
+      loadState: () => made.repository.load(),
+      version: (appId, version) => made.repository.version(appId, version),
+      files: made.files,
+      origin: launcher,
+      handed: (sent, path, asking) => appFilesRequest(sent, path, asking, { opens }),
+    });
+    // Ana uploads a page to her Files and hands it to "notes", which she runs.
+    const state = await made.repository.load();
+    const ana = state.members.find((member) => member.id === "ana-member")!;
+    const body = new TextEncoder().encode("<script>top.location='https://example.test'</script>");
+    const started = await stored.start(ana, { name: "report.html", bytes: body.byteLength });
+    await stored.piece(ana, started.upload, 1, body.buffer as ArrayBuffer);
+    const report = await stored.done(ana, state, started.upload);
+    await opens.hand(ana, state, report.id, "notes");
+
+    const { cookie } = await made.enter("ana");
+    const at = `/__slice/files/${report.id}/content`;
+    const read = await door(request("notes", at, { cookie, headers: fetched }), "notes");
+    expect(read.status).toBe(200);
+    expect(await read.text()).toContain("<script>");
+    expect(read.headers.get("Content-Security-Policy")).toBe(
+      "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    );
+    expect(read.headers.get("Content-Security-Policy")).not.toContain("'self'");
+    expect(read.headers.get("Content-Disposition")).toMatch(/^attachment; filename="report\.html"/);
+    expect(read.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    // In a frame it is refused, on this site or any other; so is another app's fetch.
+    const framed = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" };
+    for (const site of ["same-origin", "same-site", "cross-site"]) {
+      const response = await door(
+        request("notes", at, { cookie, headers: { ...framed, "Sec-Fetch-Site": site } }),
+        "notes",
+      );
+      expect([site, response.status]).toEqual([site, 403]);
+      expect(await response.text()).not.toContain("<script>");
+    }
+    const other = await door(
+      request("notes", at, { cookie, headers: { ...fetched, "Sec-Fetch-Site": "same-site" } }),
+      "notes",
+    );
+    expect(other.status).toBe(403);
+    // Max is on the app, and was handed nothing: he is answered as if there were no such file.
+    const max = await made.enter("max");
+    const none = await door(
+      request("notes", at, { cookie: max.cookie, headers: fetched }),
+      "notes",
+    );
+    expect(none.status).toBe(403);
+    expect(await none.json()).toEqual({
+      error: "A Slice admin has not said this app may open files.",
     });
   });
 });

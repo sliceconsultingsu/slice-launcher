@@ -3,6 +3,7 @@
 import { env } from "cloudflare:workers";
 import { Repository } from "../membership/repository";
 import type { FilesDeps } from "./api";
+import type { AppFilesDeps } from "./for-apps";
 import { r2Bytes } from "./bytes";
 import { OpenRecords } from "./open-records";
 import { FileOpens } from "./opens";
@@ -16,7 +17,7 @@ type FilesEnv = {
   /** The bucket that holds every file's bytes. Bound when Files is switched on. */
   FILES?: unknown;
 };
-type FilesBindings = FilesEnv & {
+export type FilesBindings = FilesEnv & {
   MEMBERSHIP_DB: D1Database;
   /** Per person: how many changes to their files they may make in a minute. */
   FILE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -58,4 +59,16 @@ export function filesDeps(source: FilesBindings = env as unknown as FilesBinding
       ? async (subject) => (await limiter.limit({ key: `files:${subject}` })).success
       : undefined,
   };
+}
+
+/**
+ * What the addresses under /__slice/files at a member app's address are given (./for-apps.ts),
+ * or null while Open with is switched off: no app then has such an address. The pace is the
+ * person's own, the one the Files page counts against.
+ */
+export function appFilesDeps(
+  source: FilesBindings = env as unknown as FilesBindings,
+): AppFilesDeps | null {
+  const { opens, allow } = filesDeps(source);
+  return opens ? { opens, allow } : null;
 }

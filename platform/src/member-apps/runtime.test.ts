@@ -7,6 +7,7 @@ import {
   memberAppsService,
   openLimits,
   openPagesEnabled,
+  handedFiles,
 } from "./runtime";
 
 const kv = { put: async () => {}, getWithMetadata: async () => ({ value: null, metadata: null }) };
@@ -125,5 +126,21 @@ describe("whether pages can be open to people outside Slice", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await openLimits(on).today("notes")).toBe("failed");
     logged.mockRestore();
+  });
+});
+
+describe("whether an app's page can ask about a file it was handed", () => {
+  const bound = { MEMBERSHIP_DB: {} as D1Database, FILES: {} };
+
+  it("has nowhere to ask while Open with or Files is switched off", () => {
+    expect(handedFiles({ ...bound })).toEqual({});
+    expect(handedFiles({ ...bound, FILES_ENABLED: "true" })).toEqual({});
+    expect(handedFiles({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "false" })).toEqual({});
+    expect(handedFiles({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" })).toEqual({});
+  });
+
+  it("is answered by Files' own addresses for apps while both are on", () => {
+    const { handed } = handedFiles({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "true" });
+    expect(handed).toBeTypeOf("function");
   });
 });
