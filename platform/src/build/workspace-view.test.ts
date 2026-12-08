@@ -5,7 +5,7 @@ import type { AppView, View } from "../membership/contracts";
 import type { BuildLoad } from "./model";
 import { BLANK_PURPOSE } from "./new-app";
 import type { Texts, WorkspaceFiles } from "./workspace-model";
-import { WorkspaceContent } from "./workspace-view";
+import { WorkspaceContent, frameAddress } from "./workspace-view";
 
 const manage = {
   powers: [],
@@ -505,5 +505,37 @@ describe("an app's workspace for everyone else", () => {
     expect(failed).toContain("<h1>This app could not be loaded</h1>");
     expect(failed).toContain('role="alert">Check your connection, then try again.</p>');
     expect(failed).toContain("Try again");
+  });
+});
+
+describe("the address an app is shown at in its frame", () => {
+  const address = "https://sheets-example.slice.test";
+  const id = "Abcdefghij0123456789_-";
+
+  it("carries the file the person chose to open with the app", () => {
+    expect(frameAddress(address, `?file=${id}`)).toBe(`${address}/?file=${id}`);
+    expect(frameAddress(`${address}/`, `?file=${id}`)).toBe(`${address}/?file=${id}`);
+  });
+
+  it("carries nothing else the page's own address holds", () => {
+    expect(frameAddress(address, `?open=manage&file=${id}&next=https://example.test`)).toBe(
+      `${address}/?file=${id}`,
+    );
+    for (const search of ["", "?", "?open=manage", "?next=/tasks", `?File=${id}`])
+      expect(frameAddress(address, search)).toBe(address);
+  });
+
+  it("carries nothing that is not a file's ID", () => {
+    for (const value of [
+      "",
+      "short",
+      `${id}x`,
+      id.slice(1),
+      `${id.slice(0, 21)}.`,
+      `${id.slice(0, 21)}%2F`,
+      "../../../../../etc/passwd",
+      "https://example.test/aaaa",
+    ])
+      expect(frameAddress(address, `?file=${value}`)).toBe(address);
   });
 });

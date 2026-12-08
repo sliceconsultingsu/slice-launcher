@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Layout, Listing, Scope } from "./files-model";
 import { FileMenu, RenameField, deleteQuestion, leftFor, type FileAction } from "./file-menu";
 import { FilesView, SendingView, UploadButton } from "./files-view";
+import { OpenWithView } from "./open-with-dialog";
+import type { Offered } from "./opens";
 import { PreviewView, readPreview } from "./preview";
 import { FILE_LIMITS } from "./rules";
 import { rows } from "./table-text";
@@ -60,6 +62,12 @@ export function FilesWorkspace() {
     error: string | null;
   } | null>(null);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  // The apps a file can be opened with, while the person is choosing one.
+  const [openingWith, setOpeningWith] = useState<{
+    file: FileView;
+    apps: Offered[] | null;
+    error: string | null;
+  } | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [storage, setStorage] = useState<Stored[] | null | "closed">("closed");
   // A Slice admin looking at one member's files, from Storage by person.
@@ -310,6 +318,57 @@ export function FilesWorkspace() {
     }
   };
 
+  /** Asks which apps can open a file, and which of them hold it already. */
+  const showOpenWith = async (file: FileView) => {
+    setOpeningWith((open) =>
+      open?.file.id === file.id ? open : { file, apps: null, error: null },
+    );
+    const answer = await fetch(`/api/files/${encodeURIComponent(file.id)}/apps`, {
+      cache: "no-store",
+    }).catch(() => null);
+    if (!answer?.ok) {
+      setOpeningWith(null);
+      setError(answer ? await refusal(answer) : UNREACHABLE);
+      return;
+    }
+    const { apps } = (await answer.json()) as { apps: Offered[] };
+    setOpeningWith((open) => (open && open.file.id === file.id ? { ...open, apps } : open));
+  };
+
+  /**
+   * Hands the file to an app and goes to it, or takes it back and asks for the list again. A
+   * refusal is said in the pop-up, in the server's words.
+   */
+  const handOver = async (app: string, give: boolean) => {
+    if (!openingWith) return;
+    const { file } = openingWith;
+    setBusy(true);
+    try {
+      const answer = await fetch(
+        `/api/files/${encodeURIComponent(file.id)}/apps/${encodeURIComponent(app)}`,
+        { method: give ? "PUT" : "DELETE" },
+      );
+      if (!answer.ok) {
+        const error = await refusal(answer);
+        setOpeningWith((open) => open && { ...open, error });
+        return;
+      }
+      if (!give) {
+        setOpeningWith((open) => open && { ...open, error: null });
+        await showOpenWith(file);
+        return;
+      }
+      // The app's page on Slice OS, which shows the app with this file in it.
+      const { open } = (await answer.json()) as { open?: unknown };
+      if (typeof open === "string" && open.startsWith("/build/")) window.location.assign(open);
+      else setOpeningWith((shown) => shown && { ...shown, error: UNREACHABLE });
+    } catch {
+      setOpeningWith((open) => open && { ...open, error: UNREACHABLE });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const showStorage = async () => {
     if (storage !== "closed") {
       setStorage("closed");
@@ -351,6 +410,7 @@ export function FilesWorkspace() {
   const act = (action: FileAction, file: FileView) => {
     setError(null);
     if (action === "open") void open(file);
+    else if (action === "open-with") void showOpenWith(file);
     else if (action === "rename") setRenaming(file.id);
     else if (action === "versions") void showVersions(file);
     else if (action === "share") void showSharing(file);
@@ -398,6 +458,17 @@ export function FilesWorkspace() {
               (done) => done && void showVersions(versionsOf),
             )
           }
+        />
+      )}
+      {openingWith && (
+        <OpenWithView
+          file={openingWith.file}
+          apps={openingWith.apps}
+          busy={busy}
+          error={openingWith.error}
+          onOpen={(app) => void handOver(app, true)}
+          onTake={(app) => void handOver(app, false)}
+          onClose={() => setOpeningWith(null)}
         />
       )}
       {preview && (
@@ -459,7 +530,9 @@ export function FilesWorkspace() {
             : undefined
         }
         actions={<UploadButton onPick={() => picker.current?.click()} />}
-        menu={(file) => <FileMenu file={file} onAction={act} />}
+        menu={(file) => (
+          <FileMenu file={file} openWith={viewing ? [] : listing?.openWith} onAction={act} />
+        )}
         foot={
           listing?.admin && (
             <div className="files-admin">

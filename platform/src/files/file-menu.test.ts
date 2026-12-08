@@ -57,6 +57,71 @@ describe("what a person can do with a file", () => {
   });
 });
 
+describe("opening a file with an app", () => {
+  const budget = (over: Partial<FileView> = {}) =>
+    file({ name: "budget.csv", draw: "table", ...over });
+
+  it("is offered straight after Open, when the person has an app for the file's ending", () => {
+    expect(actionsFor(budget(), ["csv", "md"])).toEqual([
+      "open",
+      "open-with",
+      "download",
+      "rename",
+      "share",
+      "versions",
+      "new-version",
+      "delete",
+    ]);
+    // The ending is read whatever its letters' case.
+    expect(actionsFor(budget({ name: "BUDGET.CSV" }), ["csv"])).toContain("open-with");
+  });
+
+  it("comes first for a file the page cannot draw", () => {
+    expect(actionsFor(file({ name: "plan.docx", draw: null }), ["docx"]).slice(0, 2)).toEqual([
+      "open-with",
+      "download",
+    ]);
+  });
+
+  it("is offered to a viewer too", () => {
+    expect(actionsFor(budget({ role: "viewer" }), ["csv"])).toEqual([
+      "open",
+      "open-with",
+      "download",
+    ]);
+  });
+
+  it("is never offered for another ending, a name with none, or a deleted file", () => {
+    expect(actionsFor(budget(), ["md"])).not.toContain("open-with");
+    expect(actionsFor(budget({ name: "csv" }), ["csv"])).not.toContain("open-with");
+    expect(actionsFor(budget({ deletedAt: "2026-12-01T00:00:00.000Z" }), ["csv"])).toEqual([
+      "restore",
+    ]);
+  });
+
+  it("is never offered where the page was told of no apps", () => {
+    expect(actionsFor(budget())).not.toContain("open-with");
+    expect(actionsFor(budget(), [])).not.toContain("open-with");
+  });
+
+  it("is a line of the menu, in plain words", () => {
+    const html = renderToStaticMarkup(
+      createElement(FileMenuView, {
+        file: budget(),
+        openWith: ["csv"],
+        open: true,
+        onToggle: () => {},
+        onAction: () => {},
+      }),
+    );
+    expect(html).toContain(
+      '<button type="button">Open with<span class="sr-only"> budget.csv</span>',
+    );
+    expect(html.indexOf(">Open<")).toBeLessThan(html.indexOf(">Open with<"));
+    expect(html.indexOf(">Open with<")).toBeLessThan(html.indexOf(">Download<"));
+  });
+});
+
 describe("the menu on a file", () => {
   const render = (over: Partial<FileView> = {}) =>
     renderToStaticMarkup(
