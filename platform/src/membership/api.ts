@@ -256,7 +256,10 @@ export async function membershipRequest(
   if (kind === "memberapp.create") {
     if (!view.appHost) throw new MembershipError(400, "Making apps is switched off.");
     const since = new Date(Date.now() - DAY_MS).toISOString();
-    if ((await repository.actionsSince(member.id, "memberapp.create", since)) >= CREATES_PER_DAY)
+    if (
+      !member.owner &&
+      (await repository.actionsSince(member.id, "memberapp.create", since)) >= CREATES_PER_DAY
+    )
       throw new MembershipError(429, "You have created many apps today. Try again tomorrow.");
   }
   // Making a version of a member app live describes the app as that version did.

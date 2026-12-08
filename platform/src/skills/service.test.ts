@@ -201,6 +201,34 @@ describe("making a skill", () => {
   });
 });
 
+describe("the pace of new skills", () => {
+  const making = (n: number) => ({ id: `deck-${n}`, name: `Deck ${n}`, description: "A deck." });
+  const refusal = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (error) {
+      return (error as { status?: number }).status;
+    }
+    return undefined;
+  };
+
+  it("stops a member at 10 new apps and skills in a day, however many they deleted", async () => {
+    const { skills, save } = await setup();
+    // Ana made the skill in setup: nine more, deleting as she goes to stay under five at a time.
+    for (let n = 2; n <= 10; n += 1) {
+      await skills.create(ana, making(n));
+      await save("ana-sub", { type: "memberapp.delete", id: `deck-${n}` });
+    }
+    expect(await refusal(() => skills.create(ana, making(11)))).toBe(429);
+  });
+
+  it("does not hold a Slice admin to 10 new skills in a day", async () => {
+    const { skills } = await setup();
+    for (let n = 1; n <= 12; n += 1)
+      expect(await refusal(() => skills.create(who("owner"), making(n)))).toBeUndefined();
+  });
+});
+
 describe("reading a skill", () => {
   it("is not read by another member's AI until they add it", async () => {
     const { skills, share, add } = await setup();
