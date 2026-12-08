@@ -64,6 +64,11 @@ export type MemberAppsDeps = {
    * (OPEN_PAGES_ENABLED). The builder's guide says how to build them only then.
    */
   openPages?: boolean;
+  /**
+   * True while a person can open a file with a member app (FILES_OPEN_WITH; docs/files.md,
+   * "Open with"). The builder's guide says how to build such an app only then.
+   */
+  openWith?: boolean;
   /** Makes a one-time upload address's token (src/member-apps/uploads.ts). */
   startUpload?: (identity: Identity, appId: string, preview: boolean) => Promise<string>;
   /**
@@ -236,6 +241,11 @@ export class MemberApps {
   /** Whether pages open to people outside Slice are switched on for all of Slice OS. */
   get openEnabled(): boolean {
     return this.deps.openPages === true;
+  }
+
+  /** Whether a person can open a file with a member app, for all of Slice OS. */
+  get openWithEnabled(): boolean {
+    return this.deps.openWith === true;
   }
 
   /** Current membership, for someone who is an active member right now. */

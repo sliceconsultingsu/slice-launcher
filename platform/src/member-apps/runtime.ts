@@ -20,7 +20,7 @@ import { modelForServer } from "../models/for-apps";
 import { kvPhotos } from "../membership/photo";
 import { photoFile } from "../membership/photo-api";
 import { appFilesRequest } from "../files/for-apps";
-import { appFilesDeps, type FilesBindings } from "../files/runtime";
+import { appFilesDeps, openWithEnabled, type FilesBindings } from "../files/runtime";
 
 // Files' own settings and bindings are read here too, for what an app's page may ask about a
 // file it was handed (handedFiles, below).
@@ -277,6 +277,7 @@ export function memberAppsService(request: Request, source: MemberAppsEnv): Memb
     origin: launcherOrigin(request, source),
     cloud: appCloud(source),
     openPages: openPagesEnabled(source),
+    openWith: openWithEnabled(source),
     startUpload: (identity, appId, preview) =>
       startUpload(source.MEMBERSHIP_DB, identity, appId, preview),
   });

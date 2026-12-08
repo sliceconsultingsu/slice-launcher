@@ -11,6 +11,7 @@ import {
   MAX_TOOLS,
   TOOL_MILLISECONDS,
 } from "./app-tools";
+import { FILE_LIMITS } from "../files/rules";
 import { OPEN_LIMITS } from "./open";
 import { LARGE, MAX_BUNDLE_BYTES, MAX_FILE_BYTES, MAX_FILES, MAX_GUIDE } from "./publish";
 import { APP_LIMIT } from "./rules";
@@ -293,6 +294,141 @@ export function openGuide(options: { enabled: boolean; server: boolean }): strin
   return options.enabled && options.server ? OPEN_GUIDE : OPEN_OFF;
 }
 
+// The example's file avoids template literals so it can sit in this file unescaped.
+const FILES_SCREEN = `import { useEffect, useState } from "react";
+import { Button, Empty, Notice, Page, Section, TextArea, useFile } from "@slice/kit";
+
+export default function Home() {
+  const open = useFile();
+  const id = open.file ? open.file.id : null;
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ kind: "note" | "error"; text: string } | null>(null);
+  const [over, setOver] = useState<{ keepCopy(): Promise<unknown>; giveUp(): Promise<void> } | null>(null);
+
+  // Read the file when it is opened, and again only when another file takes its place.
+  useEffect(() => {
+    if (!id) return;
+    open.read().then(
+      (bytes) => setText(new TextDecoder().decode(bytes)),
+      (error) => setSaid({ kind: "error", text: error.message }),
+    );
+  }, [id]);
+
+  async function run(work: () => Promise<string>) {
+    setBusy(true);
+    setSaid(null);
+    try {
+      const done = await work();
+      if (done) setSaid({ kind: "note", text: done });
+    } catch (error) {
+      // What the person wrote stays on the screen, so they can try again.
+      setSaid({ kind: "error", text: (error as Error).message });
+    }
+    setBusy(false);
+  }
+  const body = () => new Blob([text], { type: "text/plain" });
+  const save = () =>
+    run(async () => {
+      const result = await open.save(body());
+      if (result.saved) return "Saved as version " + result.file.version + ".";
+      setOver(result);
+      return "";
+    });
+  const copy = (name: string) =>
+    run(async () => "Saved to your Files as " + (await open.saveCopy(name, body())).name + ".");
+
+  if (open.loading) return <Page title="Notes"><Notice>Opening the file…</Notice></Page>;
+  return (
+    <Page
+      title={open.file ? open.file.name : "Notes"}
+      actions={
+        <>
+          {open.canSave && <Button onClick={save} disabled={busy}>Save</Button>}
+          <Button kind="secondary" onClick={() => copy(open.file ? open.file.name : "Notes.txt")} disabled={busy}>
+            {open.file ? "Save a copy" : "Save to Files"}
+          </Button>
+        </>
+      }
+    >
+      {open.error && <Notice kind="error">{open.error}</Notice>}
+      {said && <Notice kind={said.kind}>{said.text}</Notice>}
+      {over && (
+        <Notice kind="error">
+          Someone saved a newer version while you were working. Your changes are not saved yet.{" "}
+          <Button onClick={() => run(async () => { await over.keepCopy(); setOver(null); return "Kept as a copy in your Files."; })}>
+            Keep mine as a copy
+          </Button>{" "}
+          <Button kind="secondary" onClick={() => run(async () => { await over.giveUp(); setOver(null); return ""; })}>
+            Drop my changes
+          </Button>
+        </Notice>
+      )}
+      {!open.file && !open.error && (
+        <Empty title="No file is open">
+          Open a text file from Files with Open with, or write here and save it to your Files.
+        </Empty>
+      )}
+      <Section>
+        <TextArea label="Text" value={text} onChange={setText} />
+      </Section>
+    </Page>
+  );
+}`;
+
+const FILES_GUIDE = `# Opening a person's files
+
+Members keep files in Files on Slice OS. An app can open one of them and save it back, when a person chooses it. Read this before building an app that views or edits files.
+
+## How a file reaches an app
+
+- Say what the app opens in app.json: "opens": ["txt", "md"], up to ${FILE_LIMITS.openEndings} endings. An ending is what follows the last full stop of a file's name, in small letters and digits.
+- In Files, a file with one of those endings then has "Open with" in its menu, where the person picks the app, and the app opens with that file. An app gets only a file a person chose in Files, or one the app itself made. It cannot list a person's files, search them or open one by name, so do not build a file picker.
+- At first only the app's owners and editors are offered it. Other members are offered it only once a Slice admin agrees, on the app's page on Slice OS. You cannot ask for that: the member must ask a Slice admin. An ending added to "opens" later has to be agreed too.
+- The app acts as the person. It reads what they can read, and saves a newer version only if they own the file or are an editor of it. It keeps the file for ${FILE_LIMITS.openDays} days after it was last used, and the person can take it away in Files at any time.
+- An app opened from its own tile has no file. Show what to do then (open a file from Files, or start a new one here), and make a new file with saveCopy.
+
+## In a screen
+
+useFile() from "@slice/kit" gives { file, loading, error, canSave, read(), save(body), saveCopy(name, body) }. Every screen of the app is given the same file.
+
+- "file" is { id, name, kind, bytes, version, role }, or null: while "loading" is true, when the app was opened without a file, and when the file could not be opened. "error" is then Slice OS's sentence: show it in a Notice.
+- read() gives the file's newest bytes as an ArrayBuffer. Read when the file's id changes, not each time the screen is drawn.
+- save(body) saves a Blob as the next version. Offer it only when "canSave" is true. It answers { saved: true, file }, or { saved: false, keepCopy(), giveUp() } when someone else saved a newer version first: nothing is saved over what the person has not seen. Say so, and offer both. keepCopy() keeps their work as a new file of their own, which becomes the open file; giveUp() drops it.
+- saveCopy(name, body) makes a new file of the person's own, which becomes the open file. Use it for "Save a copy", for a new file, and for someone who can only read the file.
+- save and saveCopy also take onProgress(bytesSent), for a large file. Each fails with an Error whose message is Slice OS's sentence: show it, and keep what the person made on the screen.
+- A file can be up to 1 GB, and a person has 5 GB. An open file is held in the page's memory, so say plainly when one is too large for the app to work on.
+
+## Three rules
+
+1. Every file the app saves is an ordinary file that opens outside Slice: a .csv any spreadsheet opens, a .png any viewer shows. Never save a format of the app's own under an ordinary ending.
+2. Save over a file only when the app understood everything in it. If it could not read or keep some part (a formula, a layer, a track, formatting), say so before the person changes anything, and save with saveCopy, never over the original.
+3. Saving is the person's act. Save when they press Save, never on a timer and never on every change: each save is one of the ${FILE_LIMITS.versions} versions Files keeps of a file, and the oldest is dropped to make room.
+
+## An example
+
+A screen that opens a text file, changes it and saves it, for an app whose app.json says "opens": ["txt", "md"].
+
+screens/home.tsx:
+
+\`\`\`
+${FILES_SCREEN}
+\`\`\`
+`;
+
+const FILES_OFF = `# Opening a person's files
+
+An app cannot open a person's files yet: Open with is not switched on for Slice OS. Tell the member so plainly if what they want is an app that views or edits files kept in Files, and do not use useFile or put "opens" in app.json.
+`;
+
+/**
+ * How to build an app that opens a person's files (docs/files.md, "Open with"), for an AI that
+ * asks slice_app_guide about it. While Open with is switched off it says only that no app can.
+ */
+export function filesGuide(options: { enabled: boolean }): string {
+  return options.enabled ? FILES_GUIDE : FILES_OFF;
+}
+
 const TOOLS_SECTION = `## Tools for a member's AI
 
 An app with worker.js can offer tools: things the AI of the people it is shared with can do in the app, such as finding an entry or adding one. Offer them only if the member wants the app used that way; most apps need none.
@@ -305,7 +441,7 @@ An app with worker.js can offer tools: things the AI of the people it is shared 
 
 `;
 
-function guideText(server: boolean, open: boolean): string {
+function guideText(server: boolean, open: boolean, files: boolean): string {
   const data = server
     ? `An app from before the shape saves and shares data with one file named worker.js: an ES module, \`export default { async fetch(request, env) { ... } }\`, that answers every address under /api/. \`env.DB\` is the app's own database (SQLite, through Cloudflare D1); with Slice's history, below, it is the only thing worker.js can reach. It starts empty and is shared by every version of the app, so create tables with CREATE TABLE IF NOT EXISTS and keep existing data working when you change them. Each request carries who is asking, set by Slice OS: X-Slice-Member-Id, X-Slice-Member-Name (percent-encoded), X-Slice-Manager and X-Slice-Powers. Trust those and nothing else. Decide in worker.js who may read or change what. worker.js cannot call any other service, holds no secrets, gets 50 ms of processing per request and at most 1 MB per request. A new app that saves data is written in the shape, with server.ts.`
     : `An app cannot save anything between visits, share data between people or offer tools to an AI yet: there is no server code and no database. If the member needs a tracker, a sign-up sheet or anything two people both see, say so plainly and offer what is possible now (a calculator, a checklist for one sitting, a reference page, a guide). Do not use localStorage as if it were shared storage.`;
@@ -375,6 +511,11 @@ What "@slice/kit" gives every app, in Slice's look. Use these before writing mar
     server
       ? 'one of the lists the app keeps on Slice OS, shared by everyone who can open the app. See "Saving data in the shape" below.'
       : "one of the lists an app keeps on Slice OS. It is not switched on yet, so do not use it."
+  }
+- useFile(): ${
+    files
+      ? 'a file a person opened with the app from Files, to show and to save. Before using it, call slice_app_guide again with { "about": "files" }.'
+      : "a file a person opens with the app from Files. It is not switched on yet, so do not use it."
   }
 - track(name): counts something a person did, such as track("task_closed"), for the people who run the app. Manage shows them how often it happened and for how many people, never who. List each name in app.json first: "events": [{ "name": "task_closed", "label": "Tasks closed" }], up to ${MOST_EVENTS}; a name that is not listed is not counted. Slice OS already counts each screen shown, so do not track those. Count what tells an owner whether the app is doing its job, not every click.
 
@@ -447,9 +588,14 @@ const ICON_SVG = [
  * The guide and the starter app, for an app with or without server code. With `open`, the guide
  * says where to read about screens for people outside Slice.
  */
-export function builderGuide(options: { server: boolean; open?: boolean }): BuilderGuide {
+export function builderGuide(options: {
+  server: boolean;
+  open?: boolean;
+  /** True while a person can open a file with a member app (FILES_OPEN_WITH). */
+  files?: boolean;
+}): BuilderGuide {
   return {
-    guide: guideText(options.server, options.open === true),
+    guide: guideText(options.server, options.open === true, options.files === true),
     shapeStarter: [
       ...shapeStarter("My app", "What this app is for, in one line.").map((file) => ({
         path: file.path,

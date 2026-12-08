@@ -3,7 +3,8 @@ import { MOST as ROWS } from "../app-shape/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { database } from "../../tests/database";
 import { MAX_TOOLS } from "./app-tools";
-import { builderGuide, openGuide } from "./guide";
+import { FILE_LIMITS } from "../files/rules";
+import { builderGuide, filesGuide, openGuide } from "./guide";
 import { OPEN_LIMITS } from "./open";
 import { LARGE, limits, MAX_BUNDLE_BYTES, MAX_FILES, MAX_GUIDE, readBundle } from "./publish";
 import { APP_LIMIT } from "./rules";
@@ -241,6 +242,103 @@ describe("screens for people outside Slice, as an AI is told them", () => {
       expect(off).not.toContain("open/sign-up.tsx");
       expect(off.length).toBeLessThan(600);
     }
+  });
+});
+
+describe("opening a person's files, as an AI is told it", () => {
+  const told = filesGuide({ enabled: true });
+
+  it("is pointed to from the kit's own list where it is on, and the guide stays within one tool result", () => {
+    const pointed = builderGuide({ server: true, open: true, files: true });
+    expect(pointed.guide).toContain('call slice_app_guide again with { "about": "files" }');
+    expect(JSON.stringify(pointed).length).toBeLessThan(40_000);
+    // Where it is off, the guide names useFile only to say it is not there to use.
+    for (const silent of [screens, withServer, builderGuide({ server: true, open: true })]) {
+      expect(silent.guide).toMatch(/useFile\(\):[^\n]*not switched on yet, so do not use it/);
+      expect(silent.guide).not.toContain('"about": "files"');
+    }
+    expect(told.length).toBeLessThan(12_000);
+  });
+
+  it("says how a file reaches an app, and that an app cannot go looking for one", () => {
+    for (const fact of [
+      "# Opening a person's files",
+      // What "opens" in app.json is.
+      '"opens": ["txt", "md"]',
+      `up to ${FILE_LIMITS.openEndings} endings`,
+      "Open with",
+      // Only a file a person chose, or one the app made; never a list.
+      "only a file a person chose in Files, or one the app itself made",
+      "It cannot list a person's files",
+      "do not build a file picker",
+      // Other members are offered it only once a Slice admin agrees.
+      "only once a Slice admin agrees",
+      "the member must ask a Slice admin",
+      `${FILE_LIMITS.openDays} days`,
+      // Opened from its own tile, an app has no file and makes one.
+      "opened from its own tile has no file",
+    ])
+      expect(told, fact).toContain(fact);
+  });
+
+  it("says what useFile gives a screen", () => {
+    for (const fact of [
+      "useFile()",
+      "{ file, loading, error, canSave, read(), save(body), saveCopy(name, body) }",
+      "{ id, name, kind, bytes, version, role }",
+      "ArrayBuffer",
+      "{ saved: true, file }",
+      "{ saved: false, keepCopy(), giveUp() }",
+      "canSave",
+      "saveCopy(name, body) makes a new file of the person's own",
+      "1 GB",
+      "5 GB",
+    ])
+      expect(told, fact).toContain(fact);
+  });
+
+  it("carries the three rules for an app that saves people's files", () => {
+    for (const rule of [
+      // An ordinary file that opens outside Slice.
+      "an ordinary file that opens outside Slice",
+      // What it did not fully understand is saved as a copy, never over the original.
+      "only when the app understood everything in it",
+      "with saveCopy, never over the original",
+      // Saving is the person's act.
+      "Saving is the person's act",
+      "never on a timer",
+      `one of the ${FILE_LIMITS.versions} versions Files keeps`,
+    ])
+      expect(told, rule).toContain(rule);
+    expect(pointedNowhere(told)).toBe(true);
+  });
+
+  it("gives an example that Slice OS builds as it stands, as an app that opens what it says", () => {
+    const [, screen] = /^screens\/home\.tsx:\n\n```\n([\s\S]*?)\n```/m.exec(told) ?? [];
+    expect(screen).toContain("useFile()");
+    const [, opens] = /"opens": (\[[^\]]*\])/.exec(told) ?? [];
+    const built = buildApp(
+      screens.shapeStarter.map((file) =>
+        file.path === "screens/home.tsx"
+          ? { ...file, text: screen }
+          : file.path === "app.json"
+            ? {
+                ...file,
+                text: JSON.stringify({ ...JSON.parse(file.text), opens: JSON.parse(opens) }),
+              }
+            : file,
+      ),
+      limits(false),
+    );
+    expect(built.opens).toEqual(["txt", "md"]);
+    expect(built.screens).toEqual(["home", "about"]);
+  });
+
+  it("says so, and to build nothing that opens files, where Open with is switched off", () => {
+    const off = filesGuide({ enabled: false });
+    expect(off).toContain("An app cannot open a person's files yet");
+    expect(off).not.toContain("screens/home.tsx");
+    expect(off.length).toBeLessThan(600);
   });
 });
 

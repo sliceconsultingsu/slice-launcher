@@ -139,6 +139,14 @@ describe("whether an app's page can ask about a file it was handed", () => {
     expect(handedFiles({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" })).toEqual({});
   });
 
+  it("tells the builder's guide whether an app can open files", () => {
+    const service = (extra: Record<string, unknown>) =>
+      memberAppsService(request, { ...base, FILES: {}, ...extra })?.openWithEnabled;
+    expect(service({})).toBe(false);
+    expect(service({ FILES_ENABLED: "true" })).toBe(false);
+    expect(service({ FILES_ENABLED: "true", FILES_OPEN_WITH: "true" })).toBe(true);
+  });
+
   it("is answered by Files' own addresses for apps while both are on", () => {
     const { handed } = handedFiles({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "true" });
     expect(handed).toBeTypeOf("function");

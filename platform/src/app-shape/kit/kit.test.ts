@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screenShown, track } from "./count";
 import { ask, listAddress, withEntry, withoutEntry, type Entry } from "./data";
+import { fileAsked, sendFile } from "./file";
 import { Frame, linksFor, screenAt, sectionsFor } from "./frame";
 import {
   Badge,
@@ -686,5 +687,326 @@ describe("a screen open to people outside Slice", () => {
     members.go("/open");
     expect(pushed).toEqual(["/open", "/open/thanks?from=form", "/open"]);
     expect(loaded).toHaveLength(3);
+  });
+});
+
+describe("a person's file, opened with the app", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const ID = "Abcdefghij0123456789_-";
+  const MB = 1024 * 1024;
+  // A made-up file, as Slice OS tells an app's page about it.
+  const budget = { id: ID, name: "budget.csv", kind: "sheet", bytes: 8, version: 1, role: "owner" };
+  type Call = { method: string; path: string; body: unknown };
+  /**
+   * A made-up Slice OS. It notes what it was asked, and answers each address with what `answers`
+   * gives for it, or with the usual answer for that address.
+   */
+  function sliceOs(answers: (call: Call, times: number) => Response | undefined = () => undefined) {
+    const calls: Call[] = [];
+    const ask = (async (path: RequestInfo | URL, init: RequestInit = {}) => {
+      const body =
+        typeof init.body === "string"
+          ? (JSON.parse(init.body) as unknown)
+          : init.body instanceof Blob
+            ? init.body.size
+            : undefined;
+      const call = { method: init.method ?? "GET", path: String(path), body };
+      calls.push(call);
+      const times = calls.filter((c) => c.method === call.method && c.path === call.path).length;
+      const given = answers(call, times);
+      if (given) return given;
+      if (call.path === "/__slice/files/uploads")
+        return Response.json({ upload: "u1", pieces: 2, pieceBytes: 8 * MB }, { status: 201 });
+      if (call.path.endsWith("/done"))
+        return Response.json({ file: { ...budget, version: 2 } }, { status: 201 });
+      if (call.method === "DELETE") return new Response(null, { status: 204 });
+      if (call.method === "PUT") return Response.json({ piece: 1 });
+      if (call.path.endsWith("/content")) return new Response("a,b\n1,2\n");
+      return Response.json({ file: budget });
+    }) as typeof fetch;
+    return { ask, calls };
+  }
+  const told = (calls: Call[]) => calls.map((call) => `${call.method} ${call.path}`);
+
+  it("reads which file from the page's own address, and only a file's ID", () => {
+    expect(fileAsked(`?file=${ID}`)).toBe(ID);
+    expect(fileAsked(`?tab=2&file=${ID}`)).toBe(ID);
+    for (const search of [
+      "",
+      "?file=",
+      "?file=short",
+      `?file=${ID}x`,
+      `?file=${ID.slice(1)}`,
+      `?file=${ID.slice(0, 21)}/`,
+      "?file=../../uploads/u1/done",
+      `?File=${ID}`,
+    ])
+      expect(fileAsked(search)).toBeNull();
+  });
+
+  it("starts, sends each piece of the size it was told, finishes, and says how far it is", async () => {
+    const { ask, calls } = sliceOs();
+    const sent: number[] = [];
+    const body = new Blob([new Uint8Array(9 * MB)]);
+    const saved = await sendFile(body, "budget.csv", { id: ID, version: 1 }, ask, (bytes) =>
+      sent.push(bytes),
+    );
+    expect(saved).toEqual({ file: { ...budget, version: 2 } });
+    expect(calls).toEqual([
+      {
+        method: "POST",
+        path: "/__slice/files/uploads",
+        body: { name: "budget.csv", bytes: 9 * MB, replaces: { id: ID, version: 1 } },
+      },
+      { method: "PUT", path: "/__slice/files/uploads/u1/1", body: 8 * MB },
+      { method: "PUT", path: "/__slice/files/uploads/u1/2", body: 1 * MB },
+      { method: "POST", path: "/__slice/files/uploads/u1/done", body: {} },
+    ]);
+    expect(sent).toEqual([8 * MB, 9 * MB]);
+  });
+
+  it("sends no file to replace for a copy or a new file", async () => {
+    const { ask, calls } = sliceOs();
+    await sendFile(new Blob(["a,b\n"]), "Plan.csv", null, ask);
+    expect(calls[0].body).toEqual({ name: "Plan.csv", bytes: 4 });
+  });
+
+  it("tries a piece three times, then gives the upload up and fails in Slice OS's words", async () => {
+    const { ask, calls } = sliceOs((call) =>
+      call.path.endsWith("/u1/2")
+        ? Response.json({ error: "Files could not be reached. Please try again." }, { status: 500 })
+        : undefined,
+    );
+    const failed = await sendFile(new Blob([new Uint8Array(9 * MB)]), "budget.csv", null, ask).then(
+      () => "saved",
+      (error: Error) => error.message,
+    );
+    expect(failed).toBe("Files could not be reached. Please try again.");
+    expect(told(calls)).toEqual([
+      "POST /__slice/files/uploads",
+      "PUT /__slice/files/uploads/u1/1",
+      "PUT /__slice/files/uploads/u1/2",
+      "PUT /__slice/files/uploads/u1/2",
+      "PUT /__slice/files/uploads/u1/2",
+      "DELETE /__slice/files/uploads/u1",
+    ]);
+  });
+
+  it("tries again a piece that did not arrive, and carries on once it does", async () => {
+    const { ask, calls } = sliceOs((call, times) => {
+      if (call.path.endsWith("/u1/1") && times === 1) throw new TypeError("offline");
+      if (call.path.endsWith("/u1/2") && times === 1)
+        return Response.json({ error: "Too many changes at once." }, { status: 429 });
+      return undefined;
+    });
+    const saved = await sendFile(new Blob([new Uint8Array(9 * MB)]), "budget.csv", null, ask);
+    expect(saved).toEqual({ file: { ...budget, version: 2 } });
+    expect(told(calls).filter((line) => line.startsWith("PUT"))).toHaveLength(4);
+    expect(told(calls)).not.toContain("DELETE /__slice/files/uploads/u1");
+  });
+
+  it("does not ask again for what Slice OS refused, and says why", async () => {
+    const refusing = sliceOs((call) =>
+      call.method === "PUT"
+        ? Response.json({ error: "A piece of an upload can be up to 8 MB." }, { status: 413 })
+        : undefined,
+    );
+    const failed = await sendFile(new Blob(["a,b\n"]), "Plan.csv", null, refusing.ask).then(
+      () => "saved",
+      (error: Error) => error.message,
+    );
+    expect(failed).toBe("A piece of an upload can be up to 8 MB.");
+    expect(told(refusing.calls)).toEqual([
+      "POST /__slice/files/uploads",
+      "PUT /__slice/files/uploads/u1/1",
+      "DELETE /__slice/files/uploads/u1",
+    ]);
+    // A start that is refused begins nothing, so there is nothing to give up.
+    const full = sliceOs((call) =>
+      call.path === "/__slice/files/uploads"
+        ? Response.json({ error: "A file can be up to 1 GB." }, { status: 413 })
+        : undefined,
+    );
+    await expect(sendFile(new Blob(["x"]), "Plan.csv", null, full.ask)).rejects.toThrow(
+      "A file can be up to 1 GB.",
+    );
+    expect(told(full.calls)).toEqual(["POST /__slice/files/uploads"]);
+    // Slice OS not reached at all.
+    const offline = (async () => {
+      throw new TypeError("offline");
+    }) as unknown as typeof fetch;
+    await expect(sendFile(new Blob(["x"]), "Plan.csv", null, offline)).rejects.toThrow(
+      "Slice OS could not be reached. Check your connection and try again.",
+    );
+  });
+
+  it("answers that the file was saved over, and gives nothing up, when someone saved first", async () => {
+    const { ask, calls } = sliceOs((call) =>
+      call.path.endsWith("/done")
+        ? Response.json(
+            {
+              error: "Someone saved a newer version while you were working.",
+              current: 2,
+              upload: "u1",
+            },
+            { status: 409 },
+          )
+        : undefined,
+    );
+    const saved = await sendFile(new Blob(["a,b\n"]), "budget.csv", { id: ID, version: 1 }, ask);
+    expect(saved).toEqual({ savedOver: "u1" });
+    expect(told(calls).some((line) => line.startsWith("DELETE"))).toBe(false);
+  });
+
+  /** The kit loaded afresh in a made-up frame at this address, over a made-up Slice OS. */
+  async function framed(search: string, os = sliceOs(), open = false) {
+    vi.resetModules();
+    const replaced: string[] = [];
+    vi.stubGlobal("window", {
+      location: { search, pathname: "/table" },
+      history: {
+        replaceState: (_: unknown, __: string, address: string) => replaced.push(address),
+      },
+    });
+    vi.stubGlobal("fetch", os.ask);
+    if (open) (await import("./where")).markOpen();
+    return { file: await import("./file"), calls: os.calls, replaced };
+  }
+
+  it("asks Slice OS about the file once, and reads its bytes", async () => {
+    const { file, calls } = await framed(`?file=${ID}`);
+    expect(file.fileNow()).toEqual({ file: null, loading: true, error: null });
+    await Promise.all([file.openedFile(), file.openedFile()]);
+    expect(file.fileNow()).toEqual({ file: budget, loading: false, error: null });
+    expect(new TextDecoder().decode(await file.readFile())).toBe("a,b\n1,2\n");
+    expect(told(calls)).toEqual([`GET /__slice/files/${ID}`, `GET /__slice/files/${ID}/content`]);
+  });
+
+  it("says in Slice OS's words why a file could not be opened", async () => {
+    const os = sliceOs(() =>
+      Response.json(
+        { error: "This app was not given that file. Open it from Files." },
+        { status: 404 },
+      ),
+    );
+    const { file } = await framed(`?file=${ID}`, os);
+    await file.openedFile();
+    expect(file.fileNow()).toEqual({
+      file: null,
+      loading: false,
+      error: "This app was not given that file. Open it from Files.",
+    });
+    await expect(file.readFile()).rejects.toThrow("No file is open.");
+  });
+
+  it("has no file, and asks nothing, when the app was opened without one", async () => {
+    const { file, calls } = await framed("");
+    await file.openedFile();
+    expect(file.fileNow()).toEqual({ file: null, loading: false, error: null });
+    await expect(file.saveFile(new Blob(["x"]))).rejects.toThrow(
+      "No file is open. Save a copy to make one.",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("saves a newer version, and from then on works from that version", async () => {
+    const { file, calls } = await framed(`?file=${ID}`);
+    await file.openedFile();
+    const saved = await file.saveFile(new Blob(["a,b\n3,4\n"]));
+    expect(saved).toEqual({ saved: true, file: { ...budget, version: 2 } });
+    expect(file.fileNow().file).toEqual({ ...budget, version: 2 });
+    await file.saveFile(new Blob(["a,b\n5,6\n"]));
+    const starts = calls.filter((call) => call.path === "/__slice/files/uploads");
+    expect(starts.map((call) => (call.body as { replaces: unknown }).replaces)).toEqual([
+      { id: ID, version: 1 },
+      { id: ID, version: 2 },
+    ]);
+  });
+
+  it("refuses to save over a file the person can only read, without asking", async () => {
+    const os = sliceOs((call) =>
+      call.method === "GET" && !call.path.endsWith("/content")
+        ? Response.json({ file: { ...budget, role: "viewer" } })
+        : undefined,
+    );
+    const { file, calls } = await framed(`?file=${ID}`, os);
+    await file.openedFile();
+    await expect(file.saveFile(new Blob(["x"]))).rejects.toThrow(
+      "You can open this file, but not change it.",
+    );
+    expect(told(calls)).toEqual([`GET /__slice/files/${ID}`]);
+  });
+
+  it("keeps the work as a copy, or gives it up, when someone saved first", async () => {
+    const copy = { ...budget, id: "Zyxwvutsrq9876543210-_", name: "budget (copy).csv" };
+    const os = sliceOs((call) =>
+      call.path.endsWith("/done")
+        ? (call.body as { copy?: boolean }).copy
+          ? Response.json({ file: copy }, { status: 201 })
+          : Response.json({ error: "Saved over.", current: 2, upload: "u1" }, { status: 409 })
+        : undefined,
+    );
+    const { file, calls, replaced } = await framed(`?file=${ID}`, os);
+    await file.openedFile();
+    const first = await file.saveFile(new Blob(["a,b\n"]));
+    if (first.saved) throw new Error("It should have been saved over.");
+    // Nothing changes until the person chooses.
+    expect(file.fileNow().file).toEqual(budget);
+    expect(await first.keepCopy()).toEqual(copy);
+    expect(calls.at(-1)).toEqual({
+      method: "POST",
+      path: "/__slice/files/uploads/u1/done",
+      body: { copy: true },
+    });
+    // The copy is the file now, here and after a reload of the frame.
+    expect(file.fileNow().file).toEqual(copy);
+    expect(replaced).toEqual([`/table?file=${copy.id}`]);
+    const second = await file.saveFile(new Blob(["a,b\n"]));
+    if (second.saved) throw new Error("It should have been saved over.");
+    await second.giveUp();
+    expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/__slice/files/uploads/u1" });
+    expect(file.fileNow().file).toEqual(copy);
+  });
+
+  it("makes a new file with saveCopy, which is then the file the app has open", async () => {
+    const made = { ...budget, id: "Zyxwvutsrq9876543210-_", name: "Plan.csv" };
+    const os = sliceOs((call) =>
+      call.path.endsWith("/done") ? Response.json({ file: made }, { status: 201 }) : undefined,
+    );
+    const { file, calls, replaced } = await framed("", os);
+    await file.openedFile();
+    expect(await file.saveFileCopy("Plan.csv", new Blob(["a,b\n"]))).toEqual(made);
+    expect(calls[0].body).toEqual({ name: "Plan.csv", bytes: 4 });
+    expect(file.fileNow()).toEqual({ file: made, loading: false, error: null });
+    expect(replaced).toEqual([`/table?file=${made.id}`]);
+  });
+
+  it("asks Slice OS nothing on a screen open to people outside Slice", async () => {
+    const { file, calls } = await framed(`?file=${ID}`, sliceOs(), true);
+    await file.openedFile();
+    expect(file.fileNow()).toEqual({ file: null, loading: false, error: null });
+    await expect(file.saveFileCopy("Plan.csv", new Blob(["x"]))).rejects.toThrow(
+      "Files are for members.",
+    );
+    await expect(file.saveFile(new Blob(["x"]))).rejects.toThrow("Files are for members.");
+    await expect(file.readFile()).rejects.toThrow("Files are for members.");
+    expect(calls).toEqual([]);
+  });
+
+  it("gives a screen the file through useFile, with nothing to save while there is none", async () => {
+    const { file } = await framed("");
+    const react = await import("react");
+    const server = await import("react-dom/server");
+    const Screen = () => {
+      const open = file.useFile();
+      return react.createElement(
+        "p",
+        null,
+        `${open.file ? open.file.name : "no file"}, ${open.loading}, ${open.canSave}, ${typeof open.save}`,
+      );
+    };
+    expect(server.renderToStaticMarkup(react.createElement(Screen))).toBe(
+      "<p>no file, false, false, function</p>",
+    );
   });
 });
