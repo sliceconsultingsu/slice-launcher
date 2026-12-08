@@ -249,6 +249,12 @@ export class MemberApps {
   }
 
   /** Refuses once this member has done this many times since the window began. */
+  /** The hour's limit on publishing. Slice's admins are not held to it, as they are not held to the day's. */
+  private async pacePublishing(state: State, identity: Identity) {
+    if (authorizeMember(state, identity).owner) return;
+    await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+  }
+
   private async pace(state: State, identity: Identity, action: string, most: number, ms: number) {
     const member = authorizeMember(state, identity);
     const since = new Date(Date.now() - ms).toISOString();
@@ -339,9 +345,7 @@ export class MemberApps {
   ) {
     const { preview } = options;
     const state = options.state ?? (await this.load(identity));
-    // Slice's admins are not held to the hour's limit, as they are not held to the day's.
-    if (!authorizeMember(state, identity).owner)
-      await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+    await this.pacePublishing(state, identity);
     const stamp = meta();
     const digest = await toolsDigest(bundle.tools);
     const tools = digest ? { digest, count: bundle.tools.length } : null;
