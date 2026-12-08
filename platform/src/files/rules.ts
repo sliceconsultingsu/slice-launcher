@@ -120,7 +120,10 @@ export function served(name: string): Served {
 }
 
 const BAD_NAME = "Give the file a name of up to 200 characters, without slashes or line breaks.";
-/** Whether a character is a slash, a control character, or a line or paragraph separator. */
+/**
+ * Whether a character is a slash, a control character, a line or paragraph separator, or one
+ * that reorders or hides the characters around it, which can make one name read as another.
+ */
 function notInAName(character: string): boolean {
   const code = character.codePointAt(0) ?? 0;
   return (
@@ -129,7 +132,13 @@ function notInAName(character: string): boolean {
     code < 0x20 ||
     (code >= 0x7f && code <= 0x9f) ||
     code === 0x2028 ||
-    code === 0x2029
+    code === 0x2029 ||
+    code === 0x061c ||
+    code === 0x200e ||
+    code === 0x200f ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2060 && code <= 0x2069) ||
+    code === 0xfeff
   );
 }
 

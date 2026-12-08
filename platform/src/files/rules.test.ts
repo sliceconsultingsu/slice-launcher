@@ -115,6 +115,25 @@ describe("a file's name", () => {
       expect(() => cleanName(bad), JSON.stringify(bad)).toThrow(/up to 200 characters/);
   });
 
+  it("refuses a name with a character that reorders or hides what is read", () => {
+    // Such a character can make "invoice[...]fdp.exe" read as "invoiceexe.pdf".
+    for (const bad of [
+      "invoice\u202efdp.exe",
+      "invoice\u202afdp.exe",
+      "invoice\u2066fdp.exe",
+      "invoice\u2069fdp.exe",
+      "invoice\u200efdp.exe",
+      "invoice\u200ffdp.exe",
+      "invoice\u061cfdp.exe",
+      "invoice\ufefffdp.exe",
+      "invoice\u2060fdp.exe",
+    ])
+      expect(() => cleanName(bad), JSON.stringify(bad)).toThrow(/up to 200 characters/);
+    // Joiners that some scripts and many emoji need are kept.
+    expect(cleanName("a\u200db.txt")).toBe("a\u200db.txt");
+    expect(cleanName("a\u200cb.txt")).toBe("a\u200cb.txt");
+  });
+
   it("answers a bad name as a mistake in the request", () => {
     expect(() => cleanName("a/b")).toThrow(
       expect.objectContaining({
