@@ -4,7 +4,7 @@ Slice OS is connected to a detector of its own: a service that reads a text and 
 
 The detector is the classifier from [Proofmark](https://github.com/ichen27/proofmark), an evaluation of AI-text detectors, running in a container on Slice's Cloudflare account as the Worker `slice-detector`. That Worker has no address of its own. Its code, its measurements and how it is deployed are in that repository under [`deploy/cloudflare/`](https://github.com/ichen27/proofmark/tree/main/deploy/cloudflare).
 
-**Status (December 7, 2026):** the service is deployed and timed. This path through Slice OS is tested with a stand-in for the service and has not carried a real text yet. One app is listed, `ai-text-check` (AI Text Check), which exists and is run by the maintainer but has no published version, so nothing asks the detector yet.
+**Status (December 7, 2026):** the service is deployed, Slice OS is released with this path, and the outbound Worker is deployed with it. One app is listed, `ai-text-check` (AI Text Check), run by the maintainer. It is live and private, and shared with nobody yet. Its page and its two tools have had real texts scored through this path, with the same percentages as the classifier gives when it is run on its own.
 
 ## What has to be true before a text is passed on
 
@@ -92,7 +92,7 @@ Two things an app must not get wrong:
 
 ## How long it takes
 
-Measured on the deployed service on December 7, 2026, without the hop through Slice OS:
+Measured on the deployed service on December 7, 2026, without the hops through Slice OS:
 
 | Text        | Score only | Score and marks |
 | ----------- | ---------- | --------------- |
@@ -100,9 +100,23 @@ Measured on the deployed service on December 7, 2026, without the hop through Sl
 | 500 words   | 1.1 s      | 6.4 s           |
 | 3,000 words | 9.2 s      | 30 s            |
 
+Measured the whole way, from AI Text Check through Slice OS, on the same day. Each figure is from one to three runs, so read them as rough:
+
+| What was asked                               | Time, as the app saw it       |
+| -------------------------------------------- | ----------------------------- |
+| A page's score for a 297-word text           | 1.1 s                         |
+| The marks for it, asked next                 | about 4.3 s more              |
+| A page's score for a 1,188-word text         | 4.2 s                         |
+| The marks for it, asked next                 | about 17 s more               |
+| A tool's score and marks for a 482-word text | 7.0 to 7.7 s                  |
+| The same, as the first call after waking     | 8.3 s, and once more than 8.5 |
+| A page's score when the container was asleep | 11.9 s, after two 503s        |
+
+Set beside the table above, the two hops look to add about a second to a 500-word check with marks. Server code that waited 7 seconds in a tool and 17 seconds for a page was answered: waiting on the detector fits inside what a member app's code is allowed.
+
 The container sleeps when nobody has used it for a while: 12 and 15 minutes after the last request, in two measurements. The next request wakes it, which took about 12 seconds (25 seconds right after a deploy), and is answered at once with 503 and `"starting": true` in the meantime. Slice OS waits up to 60 seconds for one answer.
 
-A [tool for a member's AI](member-apps.md#tools-for-a-members-ai) has 10 seconds in all. That is enough for about 2,000 words without marks, or one 500-word passage with them, and a tool that finds the detector asleep should say so and ask to be tried again.
+A [tool for a member's AI](member-apps.md#tools-for-a-members-ai) has 10 seconds in all. That is enough for about 2,000 words without marks. One 500-word passage with marks fits only just: it takes 7 to 8 seconds through Slice OS, and longer in the first call after the container wakes. A tool should give the detector less than its 10 seconds, and say plainly when the detector is asleep or was too slow, so that the AI asks again.
 
 ## What it costs
 
@@ -113,14 +127,18 @@ The container is billed while it is awake: about 4 US cents for an hour awake an
 Done by the maintainer, in this order:
 
 1. Deploy `slice-detector`, as its own page describes. Done on December 7, 2026. **Slice OS cannot be released with the `DETECTOR` binding until that Worker exists on the account.**
-2. Release Slice OS with this code.
-3. Deploy the outbound Worker: `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. Until then an app's call to `/detector` is refused like any other.
-4. Make the app, then list its ID in `DETECTOR_APPS` and release. The app `ai-text-check` was made on December 7, 2026 and is run by the maintainer, so it is listed already and steps 2 and 4 are one release. **List an ID only after the app exists and you have checked who runs it**: an ID belongs to whoever makes an app with it first, so an ID listed before its app existed would hand the detector to any member who made that app.
+2. Release Slice OS with this code. Done on December 7, 2026.
+3. Deploy the outbound Worker: `pnpm --filter @slice/launcher exec wrangler deploy --config outbound/wrangler.jsonc`. Until then an app's call to `/detector` is refused like any other. Done on December 7, 2026. A release of Slice OS does not deploy this Worker, so a later change to [`platform/outbound/`](../platform/outbound/) needs this step again.
+4. Make the app, then list its ID in `DETECTOR_APPS` and release. The app `ai-text-check` was made on December 7, 2026 and is run by the maintainer, so it was listed in the release of step 2. **List an ID only after the app exists and you have checked who runs it**: an ID belongs to whoever makes an app with it first, so an ID listed before its app existed would hand the detector to any member who made that app.
 
 To switch it off for one app, take it off the list and release. To switch it off for everyone, empty the list.
 
 ## What has not been verified
 
-- The rule and the outbound Worker are tested with stand-ins for the service and for Slice OS. No text has travelled the whole way from an app to the container.
-- The service was timed directly, not through Slice OS, so the figures above leave out the two hops in front of it.
-- Whether a call that waits several seconds on the detector fits inside what a member app's server code is allowed has not been tried. The 50 ms limit is on processing, which waiting does not use, but only a real app will show it.
+Texts have travelled the whole way from an app to the container and back, from a page and from a tool. Still open:
+
+- Each refusal is tested with stand-ins for the service and for Slice OS. Live, only one was seen: a sleeping detector answers 503 with `"starting": true`. An app that is not listed, a member who may not open the app, a page open to people outside Slice, and the limit of 30 texts a minute were not tried live.
+- One app, used by one person, has asked. Several people asking at once has not been tried.
+- The times through Slice OS are from a few runs on one day.
+- A text near the longest allowed has not been sent through Slice OS.
+- What an app could already reach through the outbound Worker (Slice's history, the outside model) was not tried again after that Worker was deployed with the `/detector` path.
