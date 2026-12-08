@@ -747,12 +747,49 @@ it("lets a person start a member app from the Build page, under the same limits 
   // The same refusals as when an AI creates it: a name in use, and one that cannot be an address.
   expect((await create("kickoff")).status).toBe(409);
   expect((await create("No Spaces")).status).toBe(400);
-  // And the same pace: ten new apps in a day, however they were created.
-  for (let n = 2; n <= 10; n += 1) expect((await create(`kickoff-${n}`)).status).toBe(200);
-  const eleventh = await create("kickoff-11");
+  // And the same pace: a Slice admin is not held to ten new apps in a day...
+  for (let n = 2; n <= 11; n += 1) expect((await create(`kickoff-${n}`)).status).toBe(200);
+  expect((await repo.load()).memberApps).toHaveLength(11);
+  // ...and a member is, however they were created.
+  const member = (await (await call(person)).json()) as View;
+  await call(owner, {
+    revision: await revision(),
+    command: {
+      type: "member.update",
+      id: member.me.id,
+      status: "active",
+      levelId: "member",
+      allow: [],
+      deny: [],
+      owner: false,
+    },
+  });
+  const theirs = async (id: string) =>
+    call(
+      person,
+      {
+        revision: ((await (await call(person)).json()) as View).revision,
+        command: { type: "memberapp.create", id, name: "Mine", description: "Mine." },
+      },
+      "",
+      on,
+    );
+  // A member can hold five apps at a time, so they delete as they go, as a runaway AI might.
+  for (let n = 1; n <= 10; n += 1) {
+    expect((await theirs(`mine-${n}`)).status).toBe(200);
+    const view = (await (await call(person)).json()) as View;
+    expect(
+      (
+        await call(person, {
+          revision: view.revision,
+          command: { type: "memberapp.delete", id: `mine-${n}` },
+        })
+      ).status,
+    ).toBe(200);
+  }
+  const eleventh = await theirs("mine-11");
   expect(eleventh.status).toBe(429);
   expect(((await eleventh.json()) as { error: string }).error).toMatch(/Try again tomorrow/);
-  expect((await repo.load()).memberApps).toHaveLength(10);
 });
 
 it("takes a member app offline and deletes it through the membership API, but does not publish one", async () => {

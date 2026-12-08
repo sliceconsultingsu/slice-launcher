@@ -177,12 +177,9 @@ export class Skills {
   /** Reserves the ID and records the caller as the skill's first owner. */
   async create(identity: Identity, input: { id: string; name: string; description: string }) {
     const state = await this.deps.repository.load();
-    await this.pace(
-      authorizeMember(state, identity),
-      "memberapp.create",
-      CREATES_PER_DAY,
-      86400_000,
-    );
+    const member = authorizeMember(state, identity);
+    // Slice's admins are not held to the day's limit, as with apps.
+    if (!member.owner) await this.pace(member, "memberapp.create", CREATES_PER_DAY, 86400_000);
     const mutation = applyCommand(
       state,
       identity.subject,

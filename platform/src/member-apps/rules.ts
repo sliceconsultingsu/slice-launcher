@@ -2,7 +2,10 @@
 
 /** How many apps one member can have at a time. Slice's admins are not limited. */
 export const APP_LIMIT = 5;
-/** How many apps one member can create in a day, however they do it. Every one adds a history entry. */
+/**
+ * How many apps one member can create in a day, however they do it. Every one adds a history entry.
+ * Slice's admins are not limited, as they are not limited in how many apps they have.
+ */
 export const CREATES_PER_DAY = 10;
 
 /** Names kept for Slice itself, or that could pass for part of the launcher or its sign-in. */

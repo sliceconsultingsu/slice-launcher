@@ -280,7 +280,8 @@ export class MemberApps {
   /** Reserves the ID and records the caller as the app's first owner. */
   async create(identity: Identity, input: { id: string; name: string; description: string }) {
     const state = await this.load(identity);
-    await this.pace(state, identity, "memberapp.create", CREATES_PER_DAY, 86400_000);
+    if (!authorizeMember(state, identity).owner)
+      await this.pace(state, identity, "memberapp.create", CREATES_PER_DAY, 86400_000);
     const mutation = applyCommand(
       state,
       identity.subject,
