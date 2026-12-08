@@ -1,6 +1,6 @@
 # Files
 
-Files is a place in Slice OS where a member keeps what they make and upload: a shared drive that follows Slice's membership. **It is built and switched off.** This guide describes what is in the code today: the page a member uses, the store behind it and its addresses. Opening a document, a sheet or slides inside an app made for that kind of file is later work. Why it is built this way is in [the design](superpowers/specs/2026-12-07-files-design.md), and the order it was built in is in [the plan](superpowers/plans/2026-12-07-files.md).
+Files is a place in Slice OS where a member keeps what they make and upload: a shared drive that follows Slice's membership. **It has been switched on for every active member since December 8, 2026.** This guide describes what is in the code today: the page a member uses, the store behind it and its addresses. Opening a document, a sheet or slides inside an app made for that kind of file is later work. Why it is built this way is in [the design](superpowers/specs/2026-12-07-files-design.md), and the order it was built in is in [the plan](superpowers/plans/2026-12-07-files.md).
 
 ## What it is
 
@@ -8,11 +8,11 @@ A file belongs to Slice OS, not to an app: there is one list for everything, whi
 
 - **A file's bytes** are in a Cloudflare R2 storage bucket named `slice-files`. Only Slice OS's own Worker reaches it. No page and no app is given the bucket.
 - **The list** is in Slice's database, in four tables added by migration `0018_files.sql`: `files`, `file_versions`, `file_shares` and `file_uploads`.
-- **One switch** turns all of it on: `FILES_ENABLED` in `platform/wrangler.jsonc`. It is on only while it is exactly `"true"` and the bucket is bound. It ships as `"false"`. While it is off, nothing reads the bucket or the tables, every address under `/api/files` answers 503 `Files are switched off.`, and the rest of Slice OS behaves exactly as it did before.
+- **One switch** turns all of it on: `FILES_ENABLED` in `platform/wrangler.jsonc`. It is on only while it is exactly `"true"` and the bucket is bound. It has been `"true"` since December 8, 2026. While it is off, nothing reads the bucket or the tables, every address under `/api/files` answers 503 `Files are switched off.`, and the rest of Slice OS behaves exactly as it did before.
 
 ## Using Files
 
-Once Files is switched on, every active member has **Files** in the side bar, under the apps. The pictures are from the browser tests, with made-up people: [all of them](images/files/README.md).
+Every active member has **Files** in the side bar, under the apps. The pictures are from the browser tests, with made-up people: [all of them](images/files/README.md).
 
 ![A member's files as tiles](images/files/files-tiles-desktop.png)
 
@@ -41,7 +41,7 @@ Once Files is switched on, every active member has **Files** in the side bar, un
 
 On a phone the list becomes one card per file, with its menu at the top right ([picture](images/files/files-list-mobile.png)). A Slice admin also has **Storage by person**: how many files each member has and how much room they take. Choosing a name shows that member's files, which the admin can open and download but not change ([picture](images/files/files-admin-desktop.png)).
 
-While Files is switched off there is no link in the side bar, and `/files` says only `Files are switched off.`
+If Files is switched off again, there is no link in the side bar, and `/files` says only `Files are switched off.`
 
 ## Who can do what
 
