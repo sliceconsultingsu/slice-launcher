@@ -64,6 +64,9 @@ const notYours = () => new MembershipError(403, "Only the file's owner can do th
 const cannotChange = () => new MembershipError(403, "You can open this file, but not change it.");
 const binned = () => new MembershipError(409, "Bring the file back first.");
 
+/** One person a file is shared with, and what they are on it. */
+export type Shared = { member: { id: string; name: string }; role: "viewer" | "editor" };
+
 const SCOPES = ["yours", "shared", "deleted"] as const;
 const THUMB_ENDING = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 
@@ -492,6 +495,8 @@ export class Files {
   ): Promise<
     FileView & {
       versions: { version: number; bytes: number; at: string; by: { id: string; name: string } }[];
+      /** For the owner only. */
+      shares?: Shared[];
     }
   > {
     const { file, role } = await this.found(me, id);
@@ -499,6 +504,8 @@ export class Files {
     const versions = await this.records.versions(id);
     return {
       ...view,
+      // Who else can open a file is its owner's to know.
+      ...(role === "owner" ? { shares: await this.sharedWith(id, state) } : {}),
       versions: versions.map((version) => ({
         version: version.version,
         bytes: version.bytes,
@@ -640,6 +647,69 @@ export class Files {
     await this.records.setThumb(id, key);
     if (file.thumb)
       await this.bytes.delete([file.thumb]).catch((error: unknown) => report("thumb", id, error));
+  }
+
+  private async sharedWith(id: string, state: State): Promise<Shared[]> {
+    return (await this.records.shares(id)).map((share) => ({
+      member: person(state, share.member),
+      role: share.role,
+    }));
+  }
+
+  /**
+   * Shares a file with one active member as a viewer or an editor, changes which they are, or
+   * with a null role takes it back. For the owner alone. Answers everyone it is now shared with.
+   */
+  async share(
+    me: Member,
+    state: State,
+    id: string,
+    member: unknown,
+    role: unknown,
+  ): Promise<Shared[]> {
+    const file = await this.owned(me, id);
+    if (file.deletedAt) throw binned();
+    if (role !== "viewer" && role !== "editor" && role !== null)
+      throw new MembershipError(400, "Choose viewer or editor.");
+    if (role === null) {
+      if (typeof member === "string") await this.records.unshare(id, member);
+      return this.sharedWith(id, state);
+    }
+    const chosen = state.members.find((item) => item.id === member);
+    if (!chosen || chosen.status !== "active" || chosen.id === file.owner)
+      throw new MembershipError(400, "Choose an active member of Slice.");
+    await this.records.share({
+      fileId: id,
+      member: chosen.id,
+      role,
+      by: me.id,
+      at: this.now().toISOString(),
+    });
+    return this.sharedWith(id, state);
+  }
+
+  /**
+   * How many files each person owns and how much room they take, largest first, for a Slice
+   * admin. It holds counts and sizes only: nothing about what any file is or is called.
+   */
+  async storage(
+    me: Member,
+    state: State,
+  ): Promise<
+    { person: { id: string; name: string; active: boolean }; files: number; bytes: number }[]
+  > {
+    if (me.owner !== true)
+      throw new MembershipError(403, "Only a Slice admin can see how much each person stores.");
+    return (await this.records.totals()).map((total) => ({
+      person: {
+        ...person(state, total.owner),
+        active: state.members.some(
+          (member) => member.id === total.owner && member.status === "active",
+        ),
+      },
+      files: total.files,
+      bytes: total.bytes,
+    }));
   }
 
   /**

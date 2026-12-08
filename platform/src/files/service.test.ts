@@ -1073,6 +1073,163 @@ describe("clearing up", () => {
   });
 });
 
+describe("sharing a file", () => {
+  const CHOOSE = { status: 400, message: "Choose an active member of Slice." };
+
+  it("lets only its owner share it, with an active member who is not the owner", async () => {
+    const file = await put(ana, content(10), { name: "plan.txt" });
+    expect(await files.share(ana, state, file.id, "max", "editor")).toEqual([
+      { member: { id: "max", name: "Max Example" }, role: "editor" },
+    ]);
+    await expect(files.share(max, state, file.id, "lee", "viewer")).rejects.toMatchObject(
+      NOT_YOURS,
+    );
+    await expect(files.share(lee, state, file.id, "lee", "viewer")).rejects.toMatchObject(NOT_HERE);
+    const withSuspended = {
+      ...state,
+      members: [...state.members, person("sam", "Sam Example", { status: "suspended" })],
+    };
+    for (const member of ["nobody", "sam", "ana", 7, null, undefined])
+      await expect(
+        files.share(ana, withSuspended, file.id, member, "viewer"),
+        String(member),
+      ).rejects.toMatchObject(CHOOSE);
+    for (const role of ["owner", "admin", "", 1, undefined])
+      await expect(
+        files.share(ana, state, file.id, "lee", role),
+        String(role),
+      ).rejects.toMatchObject({
+        status: 400,
+        message: "Choose viewer or editor.",
+      });
+    expect(await records.shares(file.id)).toHaveLength(1);
+  });
+
+  it("shows the file to the person at once, changes what they can do, and takes it back", async () => {
+    const file = await put(ana, content(10, 1), { name: "plan.txt" });
+    await save(ana, file.id, content(20, 2));
+    await files.share(ana, state, file.id, "max", "viewer");
+    expect((await files.list(max, state, { scope: "shared" })).files).toMatchObject([
+      { id: file.id, role: "viewer" },
+    ]);
+    await expect(files.bringBack(max, state, file.id, 1)).rejects.toMatchObject({ status: 403 });
+    expect(await files.share(ana, state, file.id, "max", "editor")).toEqual([
+      { member: { id: "max", name: "Max Example" }, role: "editor" },
+    ]);
+    expect(await files.bringBack(max, state, file.id, 1)).toMatchObject({
+      version: 3,
+      role: "editor",
+    });
+    expect(await files.share(ana, state, file.id, "max", null)).toEqual([]);
+    await expect(files.about(max, state, file.id)).rejects.toMatchObject(NOT_HERE);
+    expect((await files.list(max, state, { scope: "shared" })).files).toEqual([]);
+    // Taking away what was never given is not a mistake.
+    expect(await files.share(ana, state, file.id, "lee", null)).toEqual([]);
+  });
+
+  it("tells the owner who a file is shared with, and nobody else", async () => {
+    const file = await put(ana, content(10), { name: "plan.txt" });
+    await files.share(ana, state, file.id, "max", "editor");
+    minutes(1);
+    await files.share(ana, state, file.id, "lee", "viewer");
+    expect((await files.about(ana, state, file.id)).shares).toEqual([
+      { member: { id: "max", name: "Max Example" }, role: "editor" },
+      { member: { id: "lee", name: "Lee Example" }, role: "viewer" },
+    ]);
+    expect(await files.about(max, state, file.id)).not.toHaveProperty("shares");
+    expect(await files.about(lee, state, file.id)).not.toHaveProperty("shares");
+  });
+
+  it("does not share a deleted file until it is brought back", async () => {
+    const file = await put(ana, content(10), { name: "plan.txt" });
+    await files.remove(ana, file.id);
+    await expect(files.share(ana, state, file.id, "max", "viewer")).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it("gives a Slice admin no way into a file that was not shared with them", async () => {
+    const file = await put(ana, content(10), { name: "private.txt" });
+    await files.share(ana, state, file.id, "max", "editor");
+    const admins = { ...state, members: [...state.members, ada] };
+    const open = { range: null, download: false };
+    await expect(files.about(ada, admins, file.id)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.content(ada, file.id, open)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.thumb(ada, file.id)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.rename(ada, admins, file.id, "mine.txt")).rejects.toMatchObject(NOT_HERE);
+    await expect(files.remove(ada, file.id)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.share(ada, admins, file.id, "ada", "editor")).rejects.toMatchObject(
+      NOT_HERE,
+    );
+    await expect(
+      files.start(ada, { name: "a.txt", bytes: 1, replaces: { id: file.id, version: 1 } }),
+    ).rejects.toMatchObject(NOT_HERE);
+    expect((await files.list(ada, admins, {})).files).toEqual([]);
+    expect((await files.list(ada, admins, { scope: "shared" })).files).toEqual([]);
+    // Shared with them, an admin is what the owner made them and no more.
+    await files.share(ana, admins, file.id, "ada", "viewer");
+    expect((await files.about(ada, admins, file.id)).role).toBe("viewer");
+    await expect(files.rename(ada, admins, file.id, "mine.txt")).rejects.toMatchObject(NOT_YOURS);
+  });
+
+  it("leaves a shared file with the people it was shared with when its owner leaves", async () => {
+    const file = await put(ana, content(10, 6), { name: "handover.txt" });
+    await files.share(ana, state, file.id, "max", "editor");
+    const suspended = {
+      ...state,
+      members: [{ ...ana, status: "suspended" as const }, max, lee],
+    };
+    expect(await files.about(max, suspended, file.id)).toMatchObject({
+      role: "editor",
+      owner: { id: "ana", name: "Ana Example" },
+    });
+    const gone = { ...state, members: [max, lee] };
+    expect(await files.about(max, gone, file.id)).toMatchObject({
+      role: "editor",
+      owner: { id: "ana", name: "Former member" },
+      changedBy: { id: "ana", name: "Former member" },
+    });
+    const sent = await files.content(max, file.id, { range: null, download: false });
+    expect(await read(sent.body)).toEqual(content(10, 6));
+    expect((await files.list(max, gone, { scope: "shared" })).files).toMatchObject([
+      { id: file.id, owner: { name: "Former member" } },
+    ]);
+    // A newer version from the editor still counts against the owner who left.
+    await save(max, file.id, content(20));
+    expect(await records.used("ana")).toBe(30);
+  });
+});
+
+describe("what a Slice admin is shown", () => {
+  it("is how much each person stores, largest first, and nothing about what", async () => {
+    await put(ana, content(100), { name: "Secret merger plan.docx" });
+    const binned = await put(ana, content(50), { name: "Client list.xlsx" });
+    await files.remove(ana, binned.id);
+    await put(max, content(1000), { name: "Offsite photos.zip" });
+    await records.create(stored("left", { owner: "former", bytes: 7 }));
+    const admins = {
+      ...state,
+      members: [...state.members, ada, person("sam", "Sam Example", { status: "suspended" })],
+    };
+    await records.create(stored("sams", { owner: "sam", bytes: 3 }));
+    const table = await files.storage(ada, admins);
+    expect(table).toEqual([
+      { person: { id: "max", name: "Max Example", active: true }, files: 1, bytes: 1000 },
+      { person: { id: "ana", name: "Ana Example", active: true }, files: 2, bytes: 150 },
+      { person: { id: "former", name: "Former member", active: false }, files: 1, bytes: 7 },
+      { person: { id: "sam", name: "Sam Example", active: false }, files: 1, bytes: 3 },
+    ]);
+    expect(JSON.stringify(table)).not.toMatch(/Secret|Client|Offsite|docx|xlsx|zip|files\//);
+  });
+
+  it("is shown to nobody else", async () => {
+    await expect(files.storage(ana, state)).rejects.toMatchObject({
+      status: 403,
+      message: "Only a Slice admin can see how much each person stores.",
+    });
+  });
+});
+
 it("notes nothing when nothing went wrong", async () => {
   const file = await put(ana, content(10), { name: "a.txt" });
   await save(ana, file.id, content(20));
