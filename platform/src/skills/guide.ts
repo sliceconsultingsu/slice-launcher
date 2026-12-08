@@ -61,7 +61,7 @@ Name every file the instructions rely on, by its path, and say when to read it. 
 ## Publishing
 
 1. If the person's message gives a skill ID, the skill exists: do not create another. If it is still called "Untitled Skill", ask what to call it before you publish; the name comes from SKILL.md.
-2. With no ID, agree one with the person and call slice_skill_create.
+2. With no ID, agree one with the person, and the folder Slice OS should file it under (slice_skill_create lists them), and call slice_skill_create.
 3. Publish with slice_skill_publish, as a preview ("preview": true) while the person is still deciding. Tell them to open the skill's page, read it, and choose Make it live when it is right.
 4. A publish builds on what is there. Send only the files you add or change, and name the ones to remove in "remove". Every other file is carried over, pictures included.
 5. Pictures and documents come from the person. If you can run commands, ask for slice_skill_upload and send them from the terminal. If you cannot, ask the person to add them on the skill's page, with Add files, and tell them which group each belongs in.

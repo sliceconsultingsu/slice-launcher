@@ -17,3 +17,5 @@ Taken by `platform/tests/e2e/skills.spec.ts` on November 30, 2026 and, for the t
 `skill-writing-desktop.png` shows **Write the instructions** on an empty skill: a `SKILL.md` being written by hand, before the skill has any version. `skill-blank-desktop.png` now shows both ways to start an empty skill: the message for an AI, and building it by hand.
 
 To retake them, run `pnpm test:e2e` and copy the files of the same names from `platform/test-results/skills-*/` (the last two are written there as `launcher-skills-section-desktop.png` and `launcher-new-menu-desktop.png`).
+
+The four `folder*` pictures show [folders](../../skills.md#folders), taken on December 8, 2026 with made-up skills: `folders-desktop.png` and `folders-mobile.png` are the **Skills** section as one tile per folder, and `folder-open-desktop.png` and `folder-open-mobile.png` are one folder opened, with **All folders** to go back. The test writes them as `skill-folders-*.png` and `skill-folder-open-*.png`. `folders-mockup.png` is the drawing the design was agreed from.
