@@ -449,6 +449,14 @@ describe("keeping a runaway AI from filling the launcher", () => {
     expect(await status(() => apps.create(who("ana"), { ...notes, id: "ana-3-1" }))).toBe(429);
     expect(await status(() => apps.create(who("max"), { ...notes, id: "max-1" }))).toBeUndefined();
   });
+
+  it("does not hold a Slice admin to 10 new apps in a day", async () => {
+    const { apps } = await setup();
+    for (let n = 1; n <= 12; n += 1)
+      expect(
+        await status(() => apps.create(who("owner"), { ...notes, id: `owner-${n}` })),
+      ).toBeUndefined();
+  });
 });
 
 describe("asking about apps", () => {
