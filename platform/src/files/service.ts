@@ -4,9 +4,19 @@
 // with, or nobody, who is told there is no such file. A Slice admin is nobody unless a file
 // was shared with them.
 import { MembershipError, type Member, type State } from "../membership/contracts";
+import { imageType } from "../membership/photo";
 import type { FileBytes } from "./bytes";
 import type { FileRecords, FileRow, UploadRow } from "./records";
-import { FILE_LIMITS, cleanName, kindOf, served, type FileKind } from "./rules";
+import {
+  FILE_LIMITS,
+  KINDS,
+  byteHeaders,
+  cleanName,
+  kindOf,
+  parseRange,
+  served,
+  type FileKind,
+} from "./rules";
 
 export type FileRole = "owner" | "editor" | "viewer";
 /** A file as a person is told about it. */
@@ -50,6 +60,24 @@ export class SavedOver extends MembershipError {
 
 const noFile = () => new MembershipError(404, "There is no file here.");
 const noUpload = () => new MembershipError(404, "There is no upload here.");
+const notYours = () => new MembershipError(403, "Only the file's owner can do that.");
+const cannotChange = () => new MembershipError(403, "You can open this file, but not change it.");
+const binned = () => new MembershipError(409, "Bring the file back first.");
+
+const SCOPES = ["yours", "shared", "deleted"] as const;
+const THUMB_ENDING = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+/** Notes a failure to clear something up. It names no file: only IDs, and what went wrong. */
+function report(what: string, id: string, error: unknown): void {
+  console.error(
+    JSON.stringify({
+      event: "files.cleanup_failed",
+      what,
+      id,
+      message: error instanceof Error ? error.message : String(error),
+    }),
+  );
+}
 
 /** 22 characters chosen at random, safe in an address. */
 function randomId(): string {
@@ -59,6 +87,12 @@ function randomId(): string {
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
+
+/** A person as a file names them. Someone no longer in Slice's list is a former member. */
+const person = (state: State, id: string) => ({
+  id,
+  name: state.members.find((member) => member.id === id)?.name ?? "Former member",
+});
 
 /** How many pieces a file of this size arrives in. */
 const piecesOf = (bytes: number) => Math.ceil(bytes / FILE_LIMITS.pieceBytes);
@@ -108,10 +142,7 @@ export class Files {
   }
 
   private view(file: FileRow, role: FileRole, state: State): FileView {
-    const named = (id: string) => ({
-      id,
-      name: state.members.find((member) => member.id === id)?.name ?? "Former member",
-    });
+    const named = (id: string) => person(state, id);
     return {
       id: file.id,
       name: file.name,
@@ -275,6 +306,7 @@ export class Files {
       )
         throw new SavedOver((await this.records.file(replaced.id))?.version ?? row.base, upload);
       await this.saved(upload);
+      await this.settle(replaced);
       const file = (await this.records.file(replaced.id)) ?? replaced;
       return this.view(file, replaced.owner === me.id ? "owner" : "editor", state);
     }
@@ -334,5 +366,298 @@ export class Files {
     const row = await this.ownUpload(me, upload);
     await this.dropUpload(row);
     await this.records.endUpload(upload);
+  }
+
+  /** The file and what this person is on it; for anyone who is nothing on it, there is none. */
+  private async found(me: Member, id: string): Promise<{ file: FileRow; role: FileRole }> {
+    const file = await this.records.file(id);
+    const role = file ? await this.roleOn(me, file) : null;
+    if (!file || !role) throw noFile();
+    return { file, role };
+  }
+
+  /** The file, for its owner alone. */
+  private async owned(me: Member, id: string): Promise<FileRow> {
+    const { file, role } = await this.found(me, id);
+    if (role !== "owner") throw notYours();
+    return file;
+  }
+
+  /** The file, for its owner or an editor, while it is not deleted. */
+  private async changeable(me: Member, id: string): Promise<{ file: FileRow; role: FileRole }> {
+    const found = await this.found(me, id);
+    if (found.role === "viewer") throw cannotChange();
+    if (found.file.deletedAt) throw binned();
+    return found;
+  }
+
+  /**
+   * After a newer version is saved: drops the small picture, which showed the earlier one, and
+   * the versions beyond those kept. Bytes go before the record of them, so nothing is listed
+   * that cannot be read. A failure here does not undo the save; the next save tries again.
+   */
+  private async settle(before: FileRow): Promise<void> {
+    try {
+      if (before.thumb) {
+        await this.bytes.delete([before.thumb]);
+        await this.records.setThumb(before.id, null);
+      }
+      const versions = await this.records.versions(before.id);
+      const keep =
+        (versions[0]?.bytes ?? 0) > FILE_LIMITS.largeBytes
+          ? FILE_LIMITS.versionsLarge
+          : FILE_LIMITS.versions;
+      const dropped = versions.slice(keep);
+      if (!dropped.length) return;
+      // A version brought back reads the bytes of the one it came from.
+      const needed = new Set(versions.slice(0, keep).map((version) => version.store));
+      const gone = [...new Set(dropped.map((version) => version.store))].filter(
+        (store) => !needed.has(store),
+      );
+      await this.bytes.delete(gone);
+      await this.records.dropVersions(
+        before.id,
+        dropped.map((version) => version.version),
+      );
+    } catch (error) {
+      report("versions", before.id, error);
+    }
+  }
+
+  /**
+   * One page of the person's files: their own unless another scope is asked for. It clears up
+   * first, a little at a time, and answers whether or not that worked.
+   */
+  async list(
+    me: Member,
+    state: State,
+    q: { scope?: string; kind?: string; search?: string; after?: string },
+  ): Promise<{
+    files: FileView[];
+    counts: Record<FileKind, number>;
+    used: number;
+    allowance: number;
+    next: string | null;
+    admin: boolean;
+  }> {
+    const scope = SCOPES.find((known) => known === (q.scope ?? "yours"));
+    if (!scope) throw new MembershipError(400, "Choose your files, shared files or deleted files.");
+    const kind = KINDS.find((known) => known.id === q.kind)?.id;
+    if (q.kind !== undefined && !kind) throw new MembershipError(400, "Choose a kind of file.");
+    if (q.after !== undefined && !/^[^,]+,[A-Za-z0-9_-]+$/.test(q.after))
+      throw new MembershipError(400, "That place in the list is not one Files gave.");
+    await this.sweep().catch((error: unknown) => report("sweep", "", error));
+    const search = q.search?.trim().slice(0, FILE_LIMITS.nameChars) || undefined;
+    const [listed, counts, used] = await Promise.all([
+      this.records.list({
+        member: me.id,
+        scope,
+        kind,
+        search,
+        after: q.after,
+        limit: FILE_LIMITS.page,
+      }),
+      this.records.counts(me.id, scope),
+      this.records.used(me.id),
+    ]);
+    return {
+      files: listed.rows.map((row) => this.view(row, row.role ?? "owner", state)),
+      counts,
+      used,
+      allowance: FILE_LIMITS.personBytes,
+      next: listed.next,
+      admin: me.owner === true,
+    };
+  }
+
+  /** A file and the versions kept of it, newest first. */
+  async about(
+    me: Member,
+    state: State,
+    id: string,
+  ): Promise<
+    FileView & {
+      versions: { version: number; bytes: number; at: string; by: { id: string; name: string } }[];
+    }
+  > {
+    const { file, role } = await this.found(me, id);
+    const view = this.view(file, role, state);
+    const versions = await this.records.versions(id);
+    return {
+      ...view,
+      versions: versions.map((version) => ({
+        version: version.version,
+        bytes: version.bytes,
+        at: version.at,
+        by: person(state, version.by),
+      })),
+    };
+  }
+
+  /**
+   * A file's bytes, or the part of them a Range header asks for, with the headers that keep
+   * them from acting as a page. `version` reads an earlier version that is still kept.
+   */
+  async content(
+    me: Member,
+    id: string,
+    options: { version?: number; range: string | null; download: boolean },
+  ): Promise<{
+    status: 200 | 206 | 416;
+    body: ReadableStream<Uint8Array> | null;
+    headers: Record<string, string>;
+  }> {
+    const { file } = await this.found(me, id);
+    let { store, bytes: size } = file;
+    if (options.version !== undefined && options.version !== file.version) {
+      const kept = (await this.records.versions(id)).find(
+        (version) => version.version === options.version,
+      );
+      if (!kept) throw noFile();
+      ({ store, bytes: size } = kept);
+    }
+    const headers = byteHeaders(file.name, store, options.download);
+    const range = parseRange(options.range, size);
+    if (range === "none")
+      return {
+        status: 416,
+        body: null,
+        headers: { ...headers, "Content-Range": `bytes */${size}` },
+      };
+    const object = await this.bytes.get(store, range === "all" ? undefined : range);
+    if (!object) {
+      report("read", id, "The bucket has no object for a listed version.");
+      throw new MembershipError(500, "This file could not be read. Try again.");
+    }
+    if (range === "all")
+      return {
+        status: 200,
+        body: object.body,
+        headers: { ...headers, "Content-Length": String(size) },
+      };
+    return {
+      status: 206,
+      body: object.body,
+      headers: {
+        ...headers,
+        "Content-Range": `bytes ${range.offset}-${range.offset + range.length - 1}/${size}`,
+        "Content-Length": String(range.length),
+      },
+    };
+  }
+
+  /** Renames a file, for its owner. Its kind follows its new name; no version is made. */
+  async rename(me: Member, state: State, id: string, name: unknown): Promise<FileView> {
+    const file = await this.owned(me, id);
+    if (file.deletedAt) throw binned();
+    const clean = cleanName(name);
+    const at = this.now().toISOString();
+    await this.records.rename(id, clean, kindOf(clean), me.id, at);
+    return this.view(
+      { ...file, name: clean, kind: kindOf(clean), changedBy: me.id, changedAt: at },
+      "owner",
+      state,
+    );
+  }
+
+  /** Moves a file to Deleted, for its owner. It waits there 30 days and still counts. */
+  async remove(me: Member, id: string): Promise<void> {
+    const file = await this.owned(me, id);
+    if (!file.deletedAt) await this.records.setDeleted(id, this.now().toISOString());
+  }
+
+  /** Brings a deleted file back, for its owner, to everyone it was shared with. */
+  async restore(me: Member, state: State, id: string): Promise<FileView> {
+    const file = await this.owned(me, id);
+    await this.records.setDeleted(id, null);
+    return this.view({ ...file, deletedAt: null }, "owner", state);
+  }
+
+  /**
+   * Makes an earlier version the newest again, for the owner or an editor. It reads the same
+   * bytes as the version it came from: nothing is copied, and nothing in between is lost.
+   */
+  async bringBack(me: Member, state: State, id: string, version: number): Promise<FileView> {
+    const { file, role } = await this.changeable(me, id);
+    const kept = (await this.records.versions(id)).find((item) => item.version === version);
+    if (!kept) throw noFile();
+    if (version === file.version)
+      throw new MembershipError(400, "That is already the newest version.");
+    const at = this.now().toISOString();
+    const next = { ...kept, version: file.version + 1, at, by: me.id };
+    if (!(await this.records.advance(id, file.version, next)))
+      throw new MembershipError(409, SAVED_OVER);
+    await this.settle(file);
+    return this.view((await this.records.file(id)) ?? file, role, state);
+  }
+
+  /** A picture's small copy of itself, or null when it has none. */
+  async thumb(
+    me: Member,
+    id: string,
+  ): Promise<{ body: ReadableStream<Uint8Array>; headers: Record<string, string> } | null> {
+    const { file } = await this.found(me, id);
+    const object = file.thumb ? await this.bytes.get(file.thumb) : null;
+    if (!file.thumb || !object) return null;
+    return {
+      body: object.body,
+      headers: {
+        ...byteHeaders(file.thumb.slice(file.thumb.lastIndexOf("/") + 1), file.thumb),
+        "Content-Length": String(object.bytes),
+      },
+    };
+  }
+
+  /**
+   * Keeps a small copy of a picture, made by the page that uploaded it, for the owner or an
+   * editor. It must be a JPEG, PNG or WebP by its own first bytes, whatever it was called.
+   */
+  async setThumb(me: Member, id: string, body: ArrayBuffer): Promise<void> {
+    const { file } = await this.changeable(me, id);
+    if (file.kind !== "picture")
+      throw new MembershipError(400, "Only a picture has a small copy of itself.");
+    if (body.byteLength > FILE_LIMITS.thumbBytes)
+      throw new MembershipError(413, "A picture's small copy can be up to 200 KB.");
+    const type = imageType(new Uint8Array(body));
+    if (!type)
+      throw new MembershipError(415, "A picture's small copy must be a JPEG, PNG or WebP.");
+    const key = `thumbs/${id}/${this.id()}.${THUMB_ENDING[type]}`;
+    await this.bytes.put(key, body);
+    await this.records.setThumb(id, key);
+    if (file.thumb)
+      await this.bytes.delete([file.thumb]).catch((error: unknown) => report("thumb", id, error));
+  }
+
+  /**
+   * Clears up a little: files deleted more than 30 days ago go for good, every version with
+   * them, and uploads left for more than 24 hours are given up. A file's bytes go before its
+   * record, so if the bucket refuses, the record stays and a later call finishes the job.
+   */
+  async sweep(): Promise<void> {
+    const now = this.now();
+    const due = await this.records.due(
+      now.toISOString(),
+      new Date(now.getTime() - FILE_LIMITS.binDays * 86400_000).toISOString(),
+      FILE_LIMITS.sweep,
+    );
+    for (const file of due.files) {
+      try {
+        const versions = await this.records.versions(file.id);
+        const keys = new Set([file.store, ...versions.map((version) => version.store)]);
+        if (file.thumb) keys.add(file.thumb);
+        await this.bytes.delete([...keys]);
+        await this.records.forget(file.id);
+      } catch (error) {
+        report("file", file.id, error);
+      }
+    }
+    for (const row of due.uploads) {
+      try {
+        await this.dropUpload(row);
+        await this.records.endUpload(row.id);
+      } catch (error) {
+        report("upload", row.id, error);
+      }
+    }
   }
 }

@@ -169,6 +169,28 @@ export function disposition(name: string, inline: boolean): string {
 }
 
 /**
+ * The headers of every answer that carries a file's bytes. They are made here, beside the type,
+ * so that no answer can carry one without the others: the type comes from the name and never
+ * from the upload, the browser is told not to guess another, and the content is locked down so
+ * that whatever is in it cannot run script or reach anything, even opened on its own. Styles
+ * written inside a drawing are allowed, since a drawing needs them and they can load nothing.
+ */
+export function byteHeaders(name: string, etag: string, download = false): Record<string, string> {
+  const { type, inline } = served(name);
+  return {
+    "Content-Type": type,
+    "Content-Disposition": disposition(name, inline && !download),
+    "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cache-Control": "private, no-cache",
+    Vary: "Cookie",
+    ETag: `"${etag}"`,
+  };
+}
+
+/**
  * Which part of a file of `bytes` a Range header asks for: "all" when there is no header or it
  * is not one plain range of bytes, "none" when the range starts past the end.
  */

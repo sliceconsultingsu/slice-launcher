@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
 import type { Member, State } from "../membership/contracts";
 import { memoryBytes, type FileBytes } from "./bytes";
@@ -25,6 +25,18 @@ beforeEach(async () => {
 afterAll(async () => {
   await fixture?.runtime.dispose();
 });
+// What Files notes when clearing up fails. A test that expects a failure reads it here.
+let reported: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  reported.mockRestore();
+});
+const notes = () =>
+  reported.mock.calls.map(
+    (call: unknown[]) => JSON.parse(String(call[0])) as Record<string, string>,
+  );
 
 // Made-up people. Ana owns the files, Max is who she shares with, Lee is nobody to them.
 const person = (id: string, name: string, over: Partial<Member> = {}): Member => ({
@@ -502,4 +514,553 @@ describe("putting a newer version in a file's place", () => {
     await records.forget("maxes");
     expect(await files.done(max, state, fromMax, { copy: true })).toMatchObject({ bytes: 300 });
   });
+});
+
+const ada = person("ada", "Ada Example", { owner: true });
+const read = async (body: ReadableStream<Uint8Array> | null) =>
+  body ? new Uint8Array(await new Response(body).arrayBuffer()) : null;
+const days = (count: number) => minutes(count * 24 * 60);
+const NOT_YOURS = { status: 403, message: "Only the file's owner can do that." };
+/** Saves a newer version of a file from the version it is at. */
+const save = async (me: Member, id: string, body: Uint8Array) =>
+  files.done(
+    me,
+    state,
+    await send(me, body, { replaces: { id, version: (await records.file(id))!.version } }),
+  );
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+describe("listing files", () => {
+  it("lists a person's own files unless asked for another scope, with what they are on each", async () => {
+    const mine = await put(ana, content(100), { name: "mine.txt" });
+    const edited = await put(ana, content(20), { name: "edited.csv" });
+    const viewed = await put(ana, content(30), { name: "viewed.png" });
+    await share(edited.id, max, "editor");
+    await share(viewed.id, max, "viewer");
+    const own = await files.list(ana, state, {});
+    expect(own.files.map((file) => [file.name, file.role]).sort()).toEqual([
+      ["edited.csv", "owner"],
+      ["mine.txt", "owner"],
+      ["viewed.png", "owner"],
+    ]);
+    expect(own).toMatchObject({
+      counts: { document: 1, sheet: 1, picture: 1, other: 0 },
+      used: 150,
+      allowance: 5 * GIB,
+      next: null,
+      admin: false,
+    });
+    expect(own.files.find((file) => file.id === mine.id)).toEqual(mine);
+    const shared = await files.list(max, state, { scope: "shared" });
+    expect(shared.files.map((file) => [file.name, file.role]).sort()).toEqual([
+      ["edited.csv", "editor"],
+      ["viewed.png", "viewer"],
+    ]);
+    expect(shared).toMatchObject({ used: 0, counts: { sheet: 1, picture: 1, document: 0 } });
+    expect((await files.list(max, state, {})).files).toEqual([]);
+    expect((await files.list(max, state, { scope: "shared", kind: "sheet" })).files).toHaveLength(
+      1,
+    );
+    expect((await files.list(ana, state, { search: "  MINE " })).files).toHaveLength(1);
+  });
+
+  it("refuses a scope, a kind or a place in the list that it does not know", async () => {
+    for (const q of [{ scope: "everyone" }, { kind: "spreadsheet" }, { after: "nonsense" }])
+      await expect(files.list(ana, state, q)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("tells only a Slice admin that they are one", async () => {
+    expect((await files.list(ada, state, {})).admin).toBe(true);
+    expect((await files.list(ana, state, {})).admin).toBe(false);
+  });
+
+  it("answers 200 files at a time", async () => {
+    for (let n = 0; n < FILE_LIMITS.page + 1; n++)
+      await records.create(stored(`f${String(n).padStart(3, "0")}`));
+    const first = await files.list(ana, state, {});
+    expect(first.files).toHaveLength(200);
+    expect(first.next).toEqual(expect.any(String));
+    const second = await files.list(ana, state, { after: first.next! });
+    expect(second.files).toHaveLength(1);
+    expect(second.next).toBeNull();
+  });
+
+  it("still answers when clearing up fails", async () => {
+    class Failing extends FileRecords {
+      override async due(): Promise<never> {
+        throw new Error("The database refused.");
+      }
+    }
+    await put(ana, content(10));
+    const through = new Files({ records: new Failing(fixture.db), bytes, now: () => clock });
+    expect((await through.list(ana, state, {})).files).toHaveLength(1);
+    expect(notes()).toEqual([
+      { event: "files.cleanup_failed", what: "sweep", id: "", message: "The database refused." },
+    ]);
+  });
+});
+
+describe("reading a file", () => {
+  it("tells a person about a file and its versions, newest first", async () => {
+    const file = await put(ana, content(100, 1), { name: "deck.pptx" });
+    await share(file.id, max, "editor");
+    minutes(5);
+    await save(max, file.id, content(250, 2));
+    expect(await files.about(max, state, file.id)).toEqual({
+      ...file,
+      version: 2,
+      bytes: 250,
+      role: "editor",
+      changedAt: clock.toISOString(),
+      changedBy: { id: "max", name: "Max Example" },
+      versions: [
+        { version: 2, bytes: 250, at: clock.toISOString(), by: { id: "max", name: "Max Example" } },
+        { version: 1, bytes: 100, at: file.changedAt, by: { id: "ana", name: "Ana Example" } },
+      ],
+    });
+    await expect(files.about(lee, state, file.id)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.about(ana, state, "no-such-file")).rejects.toMatchObject(NOT_HERE);
+  });
+
+  it("sends the whole file, locked down, as the type its name gives", async () => {
+    const file = await put(ana, content(100, 7), { name: "notes.md" });
+    const whole = await files.content(ana, file.id, { range: null, download: false });
+    expect(whole.status).toBe(200);
+    expect(await read(whole.body)).toEqual(content(100, 7));
+    expect(whole.headers).toEqual({
+      "Content-Type": "text/plain; charset=utf-8",
+      "Content-Disposition": "inline; filename=\"notes.md\"; filename*=UTF-8''notes.md",
+      "Content-Length": "100",
+      "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Cache-Control": "private, no-cache",
+      Vary: "Cookie",
+      ETag: `"${(await records.file(file.id))!.store}"`,
+    });
+    const forced = await files.content(ana, file.id, { range: null, download: true });
+    expect(forced.headers["Content-Disposition"]).toMatch(/^attachment; /);
+    await forced.body?.cancel();
+  });
+
+  it("sends a page someone uploaded as a download, never as a page", async () => {
+    const file = await put(ana, content(10), { name: "report.html" });
+    const sent = await files.content(ana, file.id, { range: null, download: false });
+    expect(sent.headers).toMatchObject({
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": "attachment; filename=\"report.html\"; filename*=UTF-8''report.html",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+    });
+    await sent.body?.cancel();
+  });
+
+  it("sends the part asked for, and says so when there is no such part", async () => {
+    const body = Uint8Array.from({ length: 100 }, (_, at) => at);
+    const file = await put(ana, body, { name: "clip.mp4" });
+    const part = await files.content(ana, file.id, { range: "bytes=0-9", download: false });
+    expect(part.status).toBe(206);
+    expect(part.headers).toMatchObject({
+      "Content-Range": "bytes 0-9/100",
+      "Content-Length": "10",
+      "Content-Type": "video/mp4",
+    });
+    expect([...(await read(part.body))!]).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    const tail = await files.content(ana, file.id, { range: "bytes=-3", download: false });
+    expect(tail.headers["Content-Range"]).toBe("bytes 97-99/100");
+    expect([...(await read(tail.body))!]).toEqual([97, 98, 99]);
+    const past = await files.content(ana, file.id, { range: "bytes=100-", download: false });
+    expect(past).toMatchObject({
+      status: 416,
+      body: null,
+      headers: { "Content-Range": "bytes */100", "X-Content-Type-Options": "nosniff" },
+    });
+    expect(past.headers["Content-Length"]).toBeUndefined();
+  });
+
+  it("reads an earlier version that is kept, and none that is not", async () => {
+    const file = await put(ana, content(10, 1), { name: "a.txt" });
+    await save(ana, file.id, content(20, 2));
+    const first = await files.content(ana, file.id, { version: 1, range: null, download: false });
+    expect(await read(first.body)).toEqual(content(10, 1));
+    expect(first.headers["Content-Length"]).toBe("10");
+    expect(first.headers.ETag).not.toBe(
+      (await files.content(ana, file.id, { range: null, download: false })).headers.ETag,
+    );
+    for (const version of [3, 0, 1.5])
+      await expect(
+        files.content(ana, file.id, { version, range: null, download: false }),
+      ).rejects.toMatchObject(NOT_HERE);
+  });
+
+  it("answers anyone it was not shared with, and everyone but the owner once deleted, as no file", async () => {
+    const file = await put(ana, content(10), { name: "a.txt" });
+    await share(file.id, max, "viewer");
+    const open = (me: Member) => files.content(me, file.id, { range: null, download: false });
+    await expect(open(lee)).rejects.toMatchObject(NOT_HERE);
+    expect((await open(max)).status).toBe(200);
+    await files.remove(ana, file.id);
+    await expect(open(max)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.about(max, state, file.id)).rejects.toMatchObject(NOT_HERE);
+    expect((await open(ana)).status).toBe(200);
+  });
+
+  it("says plainly when a file's bytes cannot be found", async () => {
+    const file = await put(ana, content(10), { name: "a.txt" });
+    await bytes.delete(bytes.keys());
+    await expect(
+      files.content(ana, file.id, { range: null, download: false }),
+    ).rejects.toMatchObject({ status: 500, message: "This file could not be read. Try again." });
+    expect(notes()).toMatchObject([{ what: "read", id: file.id }]);
+  });
+});
+
+describe("changing a file", () => {
+  it("lets only its owner rename it, and takes its kind from the new name", async () => {
+    const file = await put(ana, content(10), { name: "notes.txt" });
+    await share(file.id, max, "editor");
+    minutes(3);
+    expect(await files.rename(ana, state, file.id, " plan.pptx ")).toMatchObject({
+      name: "plan.pptx",
+      kind: "slides",
+      version: 1,
+      changedAt: clock.toISOString(),
+    });
+    expect(await records.versions(file.id)).toHaveLength(1);
+    await expect(files.rename(max, state, file.id, "mine.txt")).rejects.toMatchObject(NOT_YOURS);
+    await expect(files.rename(lee, state, file.id, "mine.txt")).rejects.toMatchObject(NOT_HERE);
+    await expect(files.rename(ana, state, file.id, "a/b")).rejects.toMatchObject({ status: 400 });
+    expect((await records.file(file.id))?.name).toBe("plan.pptx");
+  });
+
+  it("lets only its owner delete it and bring it back, and it counts all the while", async () => {
+    const file = await put(ana, content(10), { name: "notes.txt" });
+    await share(file.id, max, "editor");
+    await expect(files.remove(max, file.id)).rejects.toMatchObject(NOT_YOURS);
+    await expect(files.remove(lee, file.id)).rejects.toMatchObject(NOT_HERE);
+    minutes(1);
+    await files.remove(ana, file.id);
+    expect((await files.list(ana, state, {})).files).toEqual([]);
+    expect((await files.list(max, state, { scope: "shared" })).files).toEqual([]);
+    const binned = await files.list(ana, state, { scope: "deleted" });
+    expect(binned.files).toMatchObject([{ id: file.id, deletedAt: clock.toISOString() }]);
+    expect(binned.used).toBe(10);
+    // Deleting again does not start the 30 days again.
+    minutes(1);
+    await files.remove(ana, file.id);
+    expect((await records.file(file.id))?.deletedAt).toBe(binned.files[0].deletedAt);
+    await expect(files.restore(max, state, file.id)).rejects.toMatchObject(NOT_HERE);
+    expect(await files.restore(ana, state, file.id)).toMatchObject({
+      id: file.id,
+      deletedAt: null,
+    });
+    expect((await files.list(max, state, { scope: "shared" })).files).toHaveLength(1);
+  });
+
+  it("does not rename, or take a newer version of, a file that is deleted", async () => {
+    const file = await put(ana, content(10), { name: "notes.txt" });
+    await files.remove(ana, file.id);
+    await expect(files.rename(ana, state, file.id, "b.txt")).rejects.toMatchObject({
+      status: 409,
+      message: "Bring the file back first.",
+    });
+    await expect(files.bringBack(ana, state, file.id, 1)).rejects.toMatchObject({ status: 409 });
+    await expect(files.setThumb(ana, file.id, PNG.buffer)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("brings an earlier version back as the newest, without copying its bytes", async () => {
+    const file = await put(ana, content(10, 1), { name: "a.txt" });
+    await share(file.id, max, "editor");
+    await save(ana, file.id, content(20, 2));
+    await save(ana, file.id, content(30, 3));
+    const before = bytes.keys();
+    minutes(2);
+    expect(await files.bringBack(max, state, file.id, 1)).toMatchObject({
+      version: 4,
+      bytes: 10,
+      changedBy: { id: "max" },
+      changedAt: clock.toISOString(),
+    });
+    expect(bytes.keys()).toEqual(before);
+    const versions = await records.versions(file.id);
+    expect(versions.map((version) => version.version)).toEqual([4, 3, 2, 1]);
+    expect(versions[0].store).toBe(versions[3].store);
+    const newest = await files.content(ana, file.id, { range: null, download: false });
+    expect(await read(newest.body)).toEqual(content(10, 1));
+    expect(await records.used("ana")).toBe(60);
+    for (const version of [9, 0, 1.5])
+      await expect(files.bringBack(ana, state, file.id, version)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.bringBack(ana, state, file.id, 4)).rejects.toMatchObject({ status: 400 });
+    await share(file.id, max, "viewer");
+    await expect(files.bringBack(max, state, file.id, 2)).rejects.toMatchObject({ status: 403 });
+    await expect(files.bringBack(lee, state, file.id, 2)).rejects.toMatchObject(NOT_HERE);
+  });
+});
+
+describe("how many versions are kept", () => {
+  it("keeps the last 10: an eleventh save removes the first, bytes and all", async () => {
+    const file = await put(ana, content(1, 1), { name: "a.txt" });
+    const firstStore = (await records.file(file.id))!.store;
+    for (let version = 2; version <= 11; version++)
+      await save(ana, file.id, content(version, version));
+    expect((await records.versions(file.id)).map((version) => version.version)).toEqual([
+      11, 10, 9, 8, 7, 6, 5, 4, 3, 2,
+    ]);
+    expect(bytes.keys()).not.toContain(firstStore);
+    expect(bytes.keys()).toHaveLength(10);
+    expect(await records.used("ana")).toBe(2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11);
+  });
+
+  it("keeps the last 2 of a file whose newest version is over 100 MB", async () => {
+    // Sizes are what the list says; nothing this large is really stored here.
+    await records.create(stored("big", { bytes: 10, store: "files/big/one" }));
+    await bytes.put("files/big/one", content(10).buffer);
+    for (const [version, size] of [
+      [2, 200 * MIB],
+      [3, 50],
+    ] as const) {
+      await bytes.put(`files/big/v${version}`, content(5).buffer);
+      await records.advance("big", version - 1, {
+        fileId: "big",
+        version,
+        store: `files/big/v${version}`,
+        bytes: size,
+        at: clock.toISOString(),
+        by: "ana",
+      });
+    }
+    await files.bringBack(ana, state, "big", 2);
+    expect((await records.versions("big")).map((version) => version.version)).toEqual([4, 3]);
+    // Version 2 is gone from the list, but version 4 reads its bytes, so they stay.
+    expect(bytes.keys()).toEqual(["files/big/v2", "files/big/v3"]);
+  });
+
+  it("removes bytes two versions shared only when neither is kept", async () => {
+    const file = await put(ana, content(1, 1), { name: "a.txt" });
+    const firstStore = (await records.file(file.id))!.store;
+    await save(ana, file.id, content(2, 2));
+    await files.bringBack(ana, state, file.id, 1);
+    for (let n = 0; n < 9; n++) await save(ana, file.id, content(5, 5));
+    // Versions 3 to 12 are kept; version 3 is the one brought back from version 1.
+    expect((await records.versions(file.id)).at(-1)).toMatchObject({
+      version: 3,
+      store: firstStore,
+    });
+    expect(bytes.keys()).toContain(firstStore);
+    await save(ana, file.id, content(5, 5));
+    expect(bytes.keys()).not.toContain(firstStore);
+  });
+
+  it("still saves when an old version cannot be removed, and removes it on the next save", async () => {
+    const file = await put(ana, content(1, 1), { name: "a.txt" });
+    for (let version = 2; version <= 10; version++) await save(ana, file.id, content(1, version));
+    let refuse = true;
+    const flaky: FileBytes = {
+      ...bytes,
+      delete: async (keys) => {
+        if (refuse) throw new Error("The bucket refused.");
+        await bytes.delete(keys);
+      },
+    };
+    const through = new Files({ records, bytes: flaky, now: () => clock });
+    const replaces = { id: file.id, version: 10 };
+    expect(
+      await through.done(ana, state, await send(ana, content(1), { replaces }, through)),
+    ).toMatchObject({ version: 11 });
+    expect(await records.versions(file.id)).toHaveLength(11);
+    expect(notes()).toMatchObject([
+      { what: "versions", id: file.id, message: "The bucket refused." },
+    ]);
+    refuse = false;
+    await save(ana, file.id, content(1));
+    expect((await records.versions(file.id)).map((version) => version.version)).toEqual([
+      12, 11, 10, 9, 8, 7, 6, 5, 4, 3,
+    ]);
+    expect(bytes.keys()).toHaveLength(10);
+  });
+});
+
+describe("a picture's small copy", () => {
+  it("keeps one for a picture, from its owner or an editor, and sends it locked down", async () => {
+    const file = await put(ana, content(10), { name: "photo.jpg" });
+    await share(file.id, max, "editor");
+    expect(await files.thumb(ana, file.id)).toBeNull();
+    await files.setThumb(max, file.id, PNG.buffer);
+    expect((await files.about(ana, state, file.id)).thumb).toBe(true);
+    const sent = await files.thumb(ana, file.id);
+    expect(await read(sent!.body)).toEqual(PNG);
+    expect(sent!.headers).toEqual({
+      "Content-Type": "image/png",
+      "Content-Disposition": expect.stringMatching(/^inline; filename="[A-Za-z0-9_-]+\.png"; /),
+      "Content-Length": String(PNG.byteLength),
+      "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Cache-Control": "private, no-cache",
+      Vary: "Cookie",
+      ETag: `"${(await records.file(file.id))!.thumb}"`,
+    });
+    const old = (await records.file(file.id))!.thumb!;
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9]);
+    await files.setThumb(ana, file.id, jpeg.buffer);
+    expect(bytes.keys()).not.toContain(old);
+    expect((await files.thumb(max, file.id))!.headers["Content-Type"]).toBe("image/jpeg");
+    expect(bytes.keys()).toHaveLength(2);
+  });
+
+  it("refuses one for anything but a picture, of the wrong type, too large, or from a viewer", async () => {
+    const text = await put(ana, content(10), { name: "notes.txt" });
+    await expect(files.setThumb(ana, text.id, PNG.buffer)).rejects.toMatchObject({ status: 400 });
+    const file = await put(ana, content(10), { name: "photo.jpg" });
+    await expect(
+      files.setThumb(ana, file.id, new TextEncoder().encode("<svg onload=alert(1)>").buffer),
+    ).rejects.toMatchObject({ status: 415 });
+    const large = new Uint8Array(FILE_LIMITS.thumbBytes + 1);
+    large.set(PNG);
+    await expect(files.setThumb(ana, file.id, large.buffer)).rejects.toMatchObject({ status: 413 });
+    await share(file.id, max, "viewer");
+    await expect(files.setThumb(max, file.id, PNG.buffer)).rejects.toMatchObject({ status: 403 });
+    await expect(files.setThumb(lee, file.id, PNG.buffer)).rejects.toMatchObject(NOT_HERE);
+    await expect(files.thumb(lee, file.id)).rejects.toMatchObject(NOT_HERE);
+    expect((await records.file(file.id))?.thumb).toBeNull();
+    expect(bytes.keys()).toHaveLength(2);
+  });
+
+  it("drops the small copy when a newer version is saved, since it no longer shows the file", async () => {
+    const file = await put(ana, content(10), { name: "photo.jpg" });
+    await files.setThumb(ana, file.id, PNG.buffer);
+    await save(ana, file.id, content(20));
+    expect((await records.file(file.id))?.thumb).toBeNull();
+    expect(bytes.keys()).toHaveLength(2);
+    await files.setThumb(ana, file.id, PNG.buffer);
+    await files.bringBack(ana, state, file.id, 1);
+    expect((await records.file(file.id))?.thumb).toBeNull();
+  });
+});
+
+describe("clearing up", () => {
+  it("removes a file for good 30 days after it was deleted, every version and small copy with it", async () => {
+    const old = await put(ana, content(10), { name: "old.jpg" });
+    await save(ana, old.id, content(20));
+    await files.setThumb(ana, old.id, PNG.buffer);
+    await share(old.id, max, "viewer");
+    const kept = await put(ana, content(5), { name: "kept.txt" });
+    await files.remove(ana, old.id);
+    days(2);
+    const recent = await put(ana, content(7), { name: "recent.txt" });
+    await files.remove(ana, recent.id);
+    days(29);
+    await files.sweep();
+    expect(await records.file(old.id)).toBeNull();
+    expect(await records.versions(old.id)).toEqual([]);
+    expect(await records.shares(old.id)).toEqual([]);
+    expect(await records.file(recent.id)).not.toBeNull();
+    expect(bytes.keys()).toEqual(
+      [(await records.file(kept.id))!.store, (await records.file(recent.id))!.store].sort(),
+    );
+    expect(await records.used("ana")).toBe(12);
+  });
+
+  it("gives up an upload left for more than 24 hours, and leaves a younger one", async () => {
+    const stale = await send(ana, content(8 * MIB + 5), { name: "clip.mp4" });
+    minutes(60);
+    const fresh = await send(ana, content(10));
+    minutes(23 * 60 + 30);
+    await files.sweep();
+    expect(await records.upload(stale)).toBeNull();
+    expect(await records.upload(fresh)).not.toBeNull();
+    expect(await records.used("ana")).toBe(10);
+    expect(await files.done(ana, state, fresh)).toMatchObject({ bytes: 10 });
+  });
+
+  it("removes what a refused save left behind, once its upload is too old", async () => {
+    const file = await put(ana, content(10), { name: "a.txt" });
+    const replaces = { id: file.id, version: 1 };
+    const late = await send(ana, content(30), { replaces });
+    await save(ana, file.id, content(20));
+    await expect(files.done(ana, state, late)).rejects.toBeInstanceOf(SavedOver);
+    expect(bytes.keys()).toHaveLength(3);
+    days(2);
+    await files.sweep();
+    expect(await records.upload(late)).toBeNull();
+    expect(bytes.keys()).toHaveLength(2);
+    expect(await records.used("ana")).toBe(30);
+  });
+
+  it("removes at most 20 files and 20 uploads at a time", async () => {
+    for (let n = 0; n < 25; n++) {
+      await records.create(stored(`gone-${n}`, { deletedAt: clock.toISOString() }));
+      await records.startUpload({
+        id: `left-${n}`,
+        owner: "ana",
+        by: "ana",
+        fileId: null,
+        base: null,
+        name: "a.txt",
+        bytes: 1,
+        store: `files/left-${n}/x`,
+        upload: "",
+        pieces: [],
+        expiresAt: clock.toISOString(),
+      });
+    }
+    days(31);
+    const left = async () => [
+      (await records.list({ member: "ana", scope: "deleted", limit: 50 })).rows.length,
+      await records.openUploads("ana"),
+    ];
+    await files.sweep();
+    expect(await left()).toEqual([5, 5]);
+    await files.list(ana, state, {});
+    expect(await left()).toEqual([0, 0]);
+  });
+
+  it("keeps the record while the bucket refuses, and finishes the job next time", async () => {
+    const file = await put(ana, content(10), { name: "a.txt" });
+    const other = await put(ana, content(10), { name: "b.txt" });
+    await files.remove(ana, file.id);
+    await files.remove(ana, other.id);
+    const stale = await send(ana, content(10));
+    days(31);
+    let refuse = true;
+    const flaky: FileBytes = {
+      ...bytes,
+      delete: async (keys) => {
+        if (refuse && keys.includes((await records.file(file.id))!.store))
+          throw new Error("The bucket refused.");
+        await bytes.delete(keys);
+      },
+      abort: async (key, upload) => {
+        if (refuse) throw new Error("The bucket refused.");
+        await bytes.abort(key, upload);
+      },
+    };
+    const through = new Files({ records, bytes: flaky, now: () => clock });
+    await through.sweep();
+    expect(await records.file(file.id)).not.toBeNull();
+    expect(await records.file(other.id)).toBeNull();
+    expect(await records.upload(stale)).not.toBeNull();
+    expect(notes()).toMatchObject([
+      { what: "file", id: file.id },
+      { what: "upload", id: stale },
+    ]);
+    // What is noted names no file: IDs only.
+    expect(JSON.stringify(notes())).not.toContain("a.txt");
+    refuse = false;
+    await through.sweep();
+    expect(await records.file(file.id)).toBeNull();
+    expect(await records.upload(stale)).toBeNull();
+    expect(bytes.keys()).toEqual([]);
+  });
+});
+
+it("notes nothing when nothing went wrong", async () => {
+  const file = await put(ana, content(10), { name: "a.txt" });
+  await save(ana, file.id, content(20));
+  await files.remove(ana, file.id);
+  days(31);
+  await files.list(ana, state, {});
+  expect(notes()).toEqual([]);
 });

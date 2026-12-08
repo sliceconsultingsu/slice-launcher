@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   FILE_LIMITS,
   KINDS,
+  byteHeaders,
   cleanName,
   disposition,
   kindOf,
@@ -162,6 +163,36 @@ describe("a file's name", () => {
     expect(disposition("a\ud800b.txt", false)).toMatch(
       /^attachment; filename="a_b.txt"; filename\*=UTF-8''a.*b\.txt$/,
     );
+  });
+});
+
+describe("the headers of an answer that carries a file", () => {
+  it("lock the content down whatever it is, and never let a name break them", () => {
+    const headers = byteHeaders('a"b\r\nSet-Cookie: x.html', "files/a/one");
+    expect(headers).toEqual({
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": expect.stringMatching(
+        /^attachment; filename="a_b__Set-Cookie_ x.html"; /,
+      ),
+      "Accept-Ranges": "bytes",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Cache-Control": "private, no-cache",
+      Vary: "Cookie",
+      ETag: '"files/a/one"',
+    });
+    for (const value of Object.values(headers)) expect(value).not.toMatch(/[\r\n]/);
+  });
+
+  it("show a drawing in place only when a download was not asked for", () => {
+    expect(byteHeaders("logo.svg", "x")).toMatchObject({
+      "Content-Type": "image/svg+xml",
+      "Content-Disposition": expect.stringMatching(/^inline; /),
+      "Content-Security-Policy": expect.stringContaining("sandbox"),
+      "X-Content-Type-Options": "nosniff",
+    });
+    expect(byteHeaders("logo.svg", "x", true)["Content-Disposition"]).toMatch(/^attachment; /);
   });
 });
 
