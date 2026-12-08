@@ -6,7 +6,9 @@ import type { Layout, Listing, Scope } from "./files-model";
 import { FileMenu, RenameField, deleteQuestion, leftFor, type FileAction } from "./file-menu";
 import { FilesView, SendingView, UploadButton } from "./files-view";
 import type { FileKind } from "./rules";
-import type { FileView } from "./service";
+import type { FileView, Shared } from "./service";
+import { ShareDialogView } from "./share-dialog";
+import { StorageView, type Stored } from "./storage-view";
 import { keepAsCopy, refusedBeforeSending, send, smallPicture, type Sending } from "./upload";
 import { VersionsDialogView, type Version } from "./versions-dialog";
 
@@ -40,6 +42,14 @@ export function FilesWorkspace() {
   const [versionsOf, setVersionsOf] = useState<FileView | null>(null);
   const [versions, setVersions] = useState<Version[] | null>(null);
   const newer = useRef<HTMLInputElement>(null);
+  const [sharing, setSharing] = useState<{
+    file: FileView;
+    shares: Shared[] | null;
+    query: string;
+    error: string | null;
+  } | null>(null);
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
+  const [storage, setStorage] = useState<Stored[] | null | "closed">("closed");
   const replacing = useRef<{ id: string; version: number } | null>(null);
   // Only the newest question's answer is shown, whatever order the answers arrive in.
   const latest = useRef(0);
@@ -217,12 +227,78 @@ export function FilesWorkspace() {
     setVersions(told.file.versions);
   };
 
+  const showSharing = async (file: FileView) => {
+    setSharing({ file, shares: null, query: "", error: null });
+    const [about, membership] = await Promise.all([
+      fetch(`/api/files/${encodeURIComponent(file.id)}`, { cache: "no-store" }).catch(() => null),
+      people.length ? null : fetch("/api/membership", { cache: "no-store" }).catch(() => null),
+    ]);
+    if (membership?.ok) {
+      // Only active members can be given a file. Someone without the member directory is told
+      // nobody, and the box finds no one.
+      const told = (await membership.json()) as {
+        members?: { id: string; name: string; status?: string }[];
+      };
+      setPeople(
+        (told.members ?? [])
+          .filter((member) => member.status === undefined || member.status === "active")
+          .map((member) => ({ id: member.id, name: member.name || "Member" })),
+      );
+    }
+    if (!about?.ok) {
+      setSharing(null);
+      setError(about ? await refusal(about) : UNREACHABLE);
+      return;
+    }
+    const told = (await about.json()) as { file: FileView & { shares?: Shared[] } };
+    setSharing((open) => open && { ...open, shares: told.file.shares ?? [] });
+  };
+
+  const share = async (member: string, role: "viewer" | "editor" | null) => {
+    if (!sharing) return;
+    setBusy(true);
+    try {
+      const answer = await fetch(`/api/files/${encodeURIComponent(sharing.file.id)}/shares`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ member, role }),
+      });
+      if (!answer.ok) {
+        const error = await refusal(answer);
+        setSharing((open) => open && { ...open, error });
+        return;
+      }
+      const { shares } = (await answer.json()) as { shares: Shared[] };
+      setSharing((open) => open && { ...open, shares, error: null });
+    } catch {
+      setSharing((open) => open && { ...open, error: UNREACHABLE });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const showStorage = async () => {
+    if (storage !== "closed") {
+      setStorage("closed");
+      return;
+    }
+    setStorage(null);
+    const answer = await fetch("/api/files/storage", { cache: "no-store" }).catch(() => null);
+    if (!answer?.ok) {
+      setStorage("closed");
+      setError(answer ? await refusal(answer) : UNREACHABLE);
+      return;
+    }
+    setStorage(((await answer.json()) as { people: Stored[] }).people);
+  };
+
   const act = (action: FileAction, file: FileView) => {
     setError(null);
     if (action === "open")
       window.open(`/api/files/${file.id}/content`, "_blank", "noopener,noreferrer");
     else if (action === "rename") setRenaming(file.id);
     else if (action === "versions") void showVersions(file);
+    else if (action === "share") void showSharing(file);
     else if (action === "new-version") {
       replacing.current = { id: file.id, version: file.version };
       newer.current?.click();
@@ -269,6 +345,22 @@ export function FilesWorkspace() {
           }
         />
       )}
+      {sharing &&
+        (sharing.shares ? (
+          <ShareDialogView
+            file={sharing.file}
+            shares={sharing.shares}
+            people={people}
+            query={sharing.query}
+            busy={busy}
+            error={sharing.error}
+            onQuery={(query) => setSharing((open) => open && { ...open, query })}
+            onShare={(member, role) => void share(member, role)}
+            onClose={() => setSharing(null)}
+          />
+        ) : (
+          <p role="status">Loading who this file is shared with…</p>
+        ))}
       <FilesView
         listing={listing}
         scope={scope}
@@ -291,6 +383,22 @@ export function FilesWorkspace() {
         onMore={() => listing?.next && void load(listing.next)}
         actions={<UploadButton onPick={() => picker.current?.click()} />}
         menu={(file) => <FileMenu file={file} onAction={act} />}
+        foot={
+          listing?.admin && (
+            <div className="files-admin">
+              <button
+                type="button"
+                className="secondary-button"
+                aria-expanded={storage !== "closed"}
+                onClick={() => void showStorage()}
+              >
+                Storage by person
+              </button>
+              {storage === null && <p role="status">Loading storage…</p>}
+              {Array.isArray(storage) && <StorageView people={storage} />}
+            </div>
+          )
+        }
         note={(file) =>
           file.deletedAt ? <p className="files-tile-meta">{leftFor(file.deletedAt, now)}</p> : null
         }

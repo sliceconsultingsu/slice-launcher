@@ -4472,3 +4472,29 @@ a.member-row:hover {
   align-items: center;
   gap: 12px;
 }
+/* Sharing a file (src/files/share-dialog.tsx) and an admin's table of who stores how much. */
+.files-share-add {
+  margin: 20px 0;
+}
+.files-share-add label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 500;
+}
+.files-share-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.files-admin {
+  margin-top: 32px;
+}
+.files-storage h2 {
+  margin: 20px 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
