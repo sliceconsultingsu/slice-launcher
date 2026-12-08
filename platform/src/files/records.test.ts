@@ -302,6 +302,12 @@ describe("uploads that are under way", () => {
     ]);
   });
 
+  it("notes that an upload's pieces were joined", async () => {
+    await records.startUpload(upload("u1"));
+    await records.joinedUpload("u1");
+    expect(await records.upload("u1")).toMatchObject({ upload: "", store: "files/x/u1" });
+  });
+
   it("counts the uploads one person has under way, and forgets a finished one", async () => {
     await records.startUpload(upload("u1"));
     await records.startUpload(upload("u2"));

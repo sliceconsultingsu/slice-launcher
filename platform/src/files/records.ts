@@ -364,6 +364,14 @@ export class FileRecords {
       .run();
   }
 
+  /**
+   * Notes that an upload's pieces were joined into its object: it then has no unfinished upload
+   * in the bucket, and `upload` reads as empty.
+   */
+  async joinedUpload(id: string): Promise<void> {
+    await this.db.prepare("UPDATE file_uploads SET upload = '' WHERE id = ?").bind(id).run();
+  }
+
   async endUpload(id: string): Promise<void> {
     await this.db.prepare("DELETE FROM file_uploads WHERE id = ?").bind(id).run();
   }
