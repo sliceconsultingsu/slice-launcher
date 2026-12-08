@@ -21,6 +21,7 @@ import { loadView, MembershipRequestError, saveCommand } from "../membership/mem
 import { OwnerChips } from "../people/owner-chips";
 import { ownersOf } from "../people/owners";
 import { SignInCard } from "../membership/sign-in-card";
+import { addressWithFolder } from "../lib/skill-folder-view";
 import type { SkillPage } from "./contracts";
 import {
   changeFiles,
@@ -415,6 +416,7 @@ export function SkillContent({
   writing = null,
   popup = null,
   owners = [],
+  folder = null,
   actions,
 }: {
   skillId: string;
@@ -440,6 +442,8 @@ export function SkillContent({
   popup?: ReactNode;
   /** The skill's owners, as far as this person was told who they are; shown beside its name. */
   owners?: readonly AppOwner[];
+  /** The folder the skill is filed in, so the way back returns to it. */
+  folder?: string | null;
   actions: Actions;
 }) {
   if (load.kind === "loading")
@@ -506,7 +510,10 @@ export function SkillContent({
       {/* One slim bar in place of Slice OS's header: the skill is the page. */}
       <header className="build-bar">
         <BrandMark compact />
-        <a className="build-back" href="/">
+        <a
+          className="build-back"
+          href={addressWithFolder({ pathname: "/", search: "", hash: "" }, folder)}
+        >
           Applications
         </a>
         <div className="build-bar-title">
@@ -1165,6 +1172,7 @@ export function SkillView({ skillId }: { skillId: string }) {
       newer={newer}
       connected={connected}
       owners={ownersOf(view?.apps.find((app) => app.id === skillId) ?? {})}
+      folder={view?.apps.find((app) => app.id === skillId)?.folder ?? null}
       popup={popup.element}
       actions={actions}
     />

@@ -2,6 +2,12 @@
 import { useState, type FormEvent } from "react";
 import { PRIVATE_NOTE } from "@slice/ui";
 import type { AppRole, AppSettings, Command, View } from "../membership/contracts";
+import {
+  foldersFor,
+  knownSkillFolder,
+  SKILL_FOLDERS,
+  SLICE_FOLDER,
+} from "../membership/skill-folders";
 import { MOST_USE_CASES, USE_CASES } from "../membership/use-cases";
 import {
   addPerson,
@@ -97,6 +103,9 @@ export function AppManage({
   const steppingDown = !view.me.owner && !draft.managers.includes(view.me.id);
   // An editor changes an app's code, and only an app a member made has code to change on Slice.
   const made = view.apps.some((item) => item.id === app.id && item.member);
+  const skill = view.apps.some((item) => item.id === app.id && item.member?.kind === "skill");
+  // Only a Slice admin files a skill in the Slice folder or takes it out (docs/skills.md#folders).
+  const inSlice = settings.folder === SLICE_FOLDER && !view.me.owner;
   const roles = ROLES.filter((role) => made || role.id !== "editor");
   // By name, so a row keeps its place when its role changes.
   const people = named(draft)
@@ -117,7 +126,7 @@ export function AppManage({
       return;
     }
     setConfirming(false);
-    save(toCommand(draft));
+    save(toCommand(draft, skill));
   };
   return (
     <form className="app-manage" onSubmit={submit}>
@@ -276,6 +285,38 @@ export function AppManage({
             })}
           </div>
         </fieldset>
+        {skill && (
+          <fieldset className="manage-group">
+            <legend>Folder</legend>
+            <p className="field-note">
+              {inSlice
+                ? "This skill is in Slice's own folder. Only a Slice admin can move it."
+                : "Where the launcher files this skill among the others."}
+            </p>
+            <div className="manage-add">
+              <label>
+                <span className="sr-only">Folder</span>
+                <select
+                  value={draft.folder ?? ""}
+                  disabled={inSlice}
+                  onChange={(event) =>
+                    edit({ ...draft, folder: knownSkillFolder(event.target.value) })
+                  }
+                >
+                  <option value="">None</option>
+                  {(inSlice
+                    ? SKILL_FOLDERS.filter((item) => item.id === SLICE_FOLDER)
+                    : foldersFor(view.me.owner)
+                  ).map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+        )}
         {confirming ? (
           <div className="notice manage-confirm" role="alert">
             <p>{publicConfirmation(app.name, view.counts ?? null)}</p>

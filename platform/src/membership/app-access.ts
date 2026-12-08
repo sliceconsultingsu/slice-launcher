@@ -2,6 +2,7 @@
 // pages, app APIs, AI tools and the membership screens all get the same answer.
 import type { AppDescriptor } from "../platform/contracts";
 import type { AppRole, AppSettings, Member, State } from "./contracts";
+import { knownSkillFolder } from "./skill-folders";
 import { knownUseCases } from "./use-cases";
 
 /** An app's saved settings, or private with nobody added when none were ever saved. */
@@ -16,6 +17,8 @@ export function settingsFor(state: State, appId: string): AppSettings & { editor
     people: saved?.people ?? [],
     // What it is for, where its owners said. An ID since taken off the list is not told.
     ...(saved?.uses?.length ? { uses: knownUseCases(saved.uses) } : {}),
+    // Where a skill is filed. A folder since taken off the list is not told.
+    ...(knownSkillFolder(saved?.folder) ? { folder: knownSkillFolder(saved?.folder) } : {}),
   };
 }
 

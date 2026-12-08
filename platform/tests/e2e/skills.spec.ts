@@ -457,3 +457,104 @@ test("a skill is written by hand on its page, with no AI and no files", async ({
     await owner.context.close();
   }
 });
+
+test("skills are filed in folders, and the launcher opens one folder at a time", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const owner = await signIn(browser, "owner@example.test");
+  const devi = await signIn(browser, "devi@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    const make = (id: string, name: string, description: string, folder?: string) =>
+      send(owner.context, {
+        type: "memberapp.create",
+        id,
+        name,
+        description,
+        kind: "skill",
+        ...(folder ? { folder } : {}),
+      });
+    await make(
+      "market-sizing-notes",
+      "Market sizing",
+      "Size a market top down and bottom up.",
+      "strategy",
+    );
+    await make("five-forces-check", "Five forces", "Read an industry's five forces.", "strategy");
+    await make("slice-deck-style", "Slice deck style", "How a Slice deck is laid out.", "slice");
+    await make("loose-notes", "Loose notes", "Notes that belong nowhere yet.");
+
+    // Slice's own folder is a Slice admin's to fill.
+    const current = await (await devi.context.request.get("/api/membership")).json();
+    const refused = await devi.context.request.post("/api/membership", {
+      headers: { origin: origin() },
+      data: {
+        revision: current.revision,
+        command: {
+          type: "memberapp.create",
+          id: "not-slices-own",
+          name: "Not Slice's own",
+          description: "A member's try at the Slice folder.",
+          kind: "skill",
+          folder: "slice",
+        },
+      },
+    });
+    expect(refused.status()).toBe(403);
+
+    // The launcher shows a tile for each folder with a skill, Slice's first, the unfiled last.
+    const { page } = owner;
+    await page.goto("/");
+    const skills = (await tab(page, "All apps")).getByRole("region", { name: /Skills/ });
+    const folders = skills.locator(".folder-card h3");
+    await expect(folders.first()).toHaveText("Slice");
+    await expect(folders.last()).toHaveText("Other");
+    const strategy = skills.locator(".folder-card", { hasText: "Strategy" });
+    await expect(strategy).toContainText("2 skills");
+    await expect(skills.getByRole("link", { name: "Market sizing" })).toHaveCount(0);
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("skill-folders-desktop.png") });
+
+    // Opening one lists its skills, and the address says which, so Back closes it.
+    await strategy.getByRole("link", { name: "Strategy" }).click();
+    await expect(page).toHaveURL(/\?folder=strategy$/);
+    await expect(skills.getByRole("link", { name: "Market sizing" })).toBeVisible();
+    await expect(skills.getByRole("link", { name: "Five forces" })).toBeVisible();
+    await expect(skills.getByRole("link", { name: "Slice deck style" })).toHaveCount(0);
+    await accessible(page);
+    await page.screenshot({ path: test.info().outputPath("skill-folder-open-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: test.info().outputPath("skill-folder-open-mobile.png") });
+    await page.goBack();
+    await expect(folders.first()).toHaveText("Slice");
+    await page.screenshot({ path: test.info().outputPath("skill-folders-mobile.png") });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goForward();
+    await skills.getByRole("link", { name: "All folders" }).click();
+    await expect(page).not.toHaveURL(/folder=/);
+    await expect(folders.first()).toHaveText("Slice");
+
+    // A search lists skills among the rest, and each card names its folder.
+    await page.getByPlaceholder("Search apps").fill("five forces");
+    await expect(page.getByText("In the folder Strategy")).toBeAttached();
+    await page.getByPlaceholder("Search apps").fill("");
+
+    // A skill's page leads back to its folder, and its owner moves it under Settings.
+    await page.goto("/skills/market-sizing-notes");
+    await expect(page.getByRole("link", { name: "Applications" })).toHaveAttribute(
+      "href",
+      "/?folder=strategy",
+    );
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Settings for Market sizing" });
+    await settings.getByRole("combobox", { name: "Folder" }).selectOption({ label: "Finance" });
+    await accessible(page);
+    await settings.getByRole("button", { name: "Save changes" }).click();
+    await page.goto("/?folder=finance");
+    await expect(skills.getByRole("link", { name: "Market sizing" })).toBeVisible();
+  } finally {
+    await owner.context.close();
+    await devi.context.close();
+  }
+});

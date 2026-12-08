@@ -7,6 +7,7 @@ import Markdown, { type Components } from "react-markdown";
 import { messageFor } from "../build/model";
 import { CopyField } from "../connect-ai/copy-field";
 import type { AppView, Command, View } from "../membership/contracts";
+import { skillFolder } from "../membership/skill-folders";
 import { ManageBody } from "./about-view";
 import { yourAccess } from "./app-manage-model";
 import { AppDialog } from "./app-dialog";
@@ -83,6 +84,7 @@ function Details({
         {owners.length ? <OwnedBy owners={owners} /> : "Managed by Slice's admins"}
         {" · "}
         {yourAccess(told)}
+        {skillFolder(told.folder) && ` · In ${skillFolder(told.folder)?.name}`}
       </p>
       {address && (
         <p className="field-note">

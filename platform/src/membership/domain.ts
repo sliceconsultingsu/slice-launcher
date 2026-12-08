@@ -23,6 +23,7 @@ import {
 import { photoPath, storedPhoto } from "./photo";
 import { detailsAfter, listedDetails, sharedDetails } from "./profile-facts";
 import { assignedRole, semesterOf, semesterOrder, sortPositions } from "./semester";
+import { SLICE_FOLDER } from "./skill-folders";
 import type {
   AppOwner,
   AppSettings,
@@ -348,6 +349,13 @@ export function applyCommand(
     }
     // What the app is for. A save that says nothing about it keeps what was chosen before.
     const uses = command.uses ?? saved?.uses ?? [];
+    // Where a skill is filed. Null takes it out; a save that says nothing keeps the one it has.
+    const folder = command.folder === undefined ? saved?.folder : (command.folder ?? undefined);
+    if (folder && made?.kind !== "skill") fail(400, "Only a skill can be put in a folder.");
+    // The Slice folder says "this is how Slice does it", so only a Slice admin files a skill
+    // there or takes one out. Saving a skill's other settings leaves it where it is.
+    if ((folder === SLICE_FOLDER) !== (saved?.folder === SLICE_FOLDER) && !actor.owner)
+      fail(403, "Only a Slice admin can put a skill in the Slice folder or take one out of it.");
     // A person has one role on an app: the highest they were named with.
     const higher = new Set(command.managers);
     const settings: AppSettings = {
@@ -359,6 +367,7 @@ export function applyCommand(
         .filter((person) => !higher.has(person.memberId) && !editors.includes(person.memberId))
         .sort((a, b) => a.memberId.localeCompare(b.memberId)),
       ...(uses.length ? { uses } : {}),
+      ...(folder ? { folder } : {}),
     };
     state.apps = [...state.apps.filter((item) => item.id !== app.id), settings];
     return finish(
@@ -388,6 +397,9 @@ export function applyCommand(
     if (taken) fail(409, taken);
     // Apps and skills are counted apart: five of each.
     const skill = command.kind === "skill";
+    if (command.folder && !skill) fail(400, "Only a skill can be put in a folder.");
+    if (command.folder === SLICE_FOLDER && !actor.owner)
+      fail(403, "Only a Slice admin can put a skill in the Slice folder.");
     const most = skill ? SKILL_LIMIT : APP_LIMIT;
     if (
       !actor.owner &&
@@ -424,6 +436,7 @@ export function applyCommand(
       managers: [actor.id],
       editors: [],
       people: [],
+      ...(command.folder ? { folder: command.folder } : {}),
     });
     return finish(state, meta, actor.id, command.type, created.id, null, created);
   }
@@ -909,6 +922,7 @@ export function memberView(
       managers: owners.map((owner) => owner.name),
       owners,
       ...(settings.uses ? { uses: settings.uses } : {}),
+      ...(settings.folder ? { folder: settings.folder } : {}),
       ...(canManage ? { settings } : {}),
     };
   };
