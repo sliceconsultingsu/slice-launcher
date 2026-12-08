@@ -172,10 +172,12 @@ it("an SDK client initializes, discovers only permitted tools, and calls with in
   });
   try {
     await client.connect(transport);
-    // Every AI is told on connecting where to start for anything about Slice.
+    // Every AI is told what it has connected to. Here nobody has filed a Slice OS skill in the
+    // Slice folder, so it is not sent to one (src/platform/mcp-instructions.test.ts).
     const told = client.getInstructions() ?? "";
-    expect(told).toContain('slice_skill_read with the ID "slice-os"');
-    expect(told).toContain("https://sliceos.app/skills/slice-os");
+    expect(told).toContain("This is Slice OS");
+    expect(told).toContain("slice_app_guide");
+    expect(told).not.toContain("slice-os");
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual([
       "slice_apps",
       "notes__search",
