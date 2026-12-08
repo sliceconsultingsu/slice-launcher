@@ -49,7 +49,16 @@ describe("what the side bar is told about the signed-in person", () => {
       permissions: ["members.read"],
       apps,
       appHost: "apps.example",
+      files: false,
     });
+  });
+
+  it("says Files is on only when it was told exactly that", () => {
+    const told = (files: unknown) => readMe({ me: { name: "Riley Example" }, files })?.files;
+    expect(told(true)).toBe(true);
+    expect(told("true")).toBe(false);
+    expect(told(1)).toBe(false);
+    expect(told(undefined)).toBe(false);
   });
 
   it("is nothing for someone signed out or not enrolled yet", () => {
@@ -65,6 +74,7 @@ describe("what the side bar is told about the signed-in person", () => {
       permissions: [],
       apps: [],
       appHost: null,
+      files: false,
     });
     expect(readMe({ me: {}, permissions: ["members.read", 7] })?.permissions).toEqual([
       "members.read",

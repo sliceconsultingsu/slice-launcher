@@ -13,6 +13,7 @@ Start with the [main README](../README.md) and [contribution walkthrough](../CON
 | [Architecture](architecture.md)           | How do apps share the platform?                                               |
 | [Membership](membership.md)               | How do roles, app access and permissions work?                                |
 | [Member apps](member-apps.md)             | How do members make and publish their own apps?                               |
+| [Files](files.md)                         | Where do members keep files, who can open them, and how is it switched on?    |
 | [MCP](mcp.md)                             | How do apps expose tools to approved AI clients?                              |
 | [Slice's history](history.md)             | Where are past members, offices, clients and teams kept, and who reads them?  |
 | [The outside model](models.md)            | Which apps may ask an outside model, what is sent, and how it is switched on? |

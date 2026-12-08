@@ -49,6 +49,8 @@ export type MembershipDeps = {
   fetchPhoto?: typeof fetch;
   /** The host member apps live under, or null while they are switched off. */
   appHost?: string | null;
+  /** Whether Files is switched on. */
+  files?: boolean;
   /** Whether a member app can include server code and a database of its own. */
   appServer?: boolean;
   /** Built-in apps that are not served here; they are told to nobody. */
@@ -131,6 +133,7 @@ export async function membershipRequest(
   const state = await repository.load();
   const view = {
     appHost: deps.appHost ?? null,
+    files: deps.files === true,
     appServer: deps.appServer === true,
     unserved: deps.unserved,
   };

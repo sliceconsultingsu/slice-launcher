@@ -84,6 +84,7 @@ const view = (permissions: string[], extra: Partial<View> = {}): View => ({
   catalog: [],
   apps: [],
   appHost: null,
+  files: false,
   ...extra,
 });
 const render = (permissions: string[], starting?: string, startEditing = false) =>

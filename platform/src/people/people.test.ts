@@ -66,6 +66,7 @@ const view = (extra: Partial<View> = {}): View => ({
   catalog: [],
   apps: [],
   appHost: "slice.example",
+  files: false,
   ...extra,
 });
 const html = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(node);

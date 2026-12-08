@@ -95,6 +95,7 @@ export function MembershipWorkspace({ area = "account" }: { area?: Area }) {
         permissions: view.permissions,
         apps: view.apps,
         appHost: view.appHost,
+        files: view.files,
       });
   }, [view]);
   const revision = view?.revision;

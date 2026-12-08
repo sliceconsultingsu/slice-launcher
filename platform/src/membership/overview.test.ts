@@ -114,6 +114,7 @@ const view = (apps: AppView[] = [], me: Partial<View["me"]> = {}): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
+  files: false,
 });
 const apps = [
   told("example", { role: null, visibility: "public" }),

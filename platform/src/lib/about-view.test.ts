@@ -31,6 +31,7 @@ function view(told: Partial<AppView>, status: View["me"]["status"] = "active"): 
   return {
     revision: 7,
     appHost: null,
+    files: false,
     organization: "Slice Consulting",
     firm: { semester: "Fall 2026", positions: [], projects: [] },
     me: {

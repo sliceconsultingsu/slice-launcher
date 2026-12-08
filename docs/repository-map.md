@@ -10,6 +10,7 @@ A **repository** is the project's shared folder and change history. A **pull req
 | [platform/app/](../platform/app/)                       | Shared page/API routes                                 | Platform maintainers                 |
 | [platform/src/membership/](../platform/src/membership/) | Accounts, approval, roles and permission checks        | Platform maintainers                 |
 | [platform/src/platform/](../platform/src/platform/)     | Shared app contract, dispatch and MCP                  | Platform maintainers                 |
+| [platform/src/files/](../platform/src/files/)           | Files: the store, its rules and its addresses          | Platform maintainers                 |
 | [packages/ui/](../packages/ui/)                         | Reusable UI                                            | Contributors changing shared visuals |
 | [packages/config/](../packages/config/README.md)        | Shared formatting, lint and TypeScript defaults        | Platform maintainers                 |
 | [skills/](../skills/README.md)                          | Agent work guides and setup, starting with Superpowers | Contributors using AI agents         |

@@ -17,6 +17,23 @@ export async function database() {
     throw error;
   }
 }
+/** A storage bucket of its own, for tests of Files. */
+export async function bucket() {
+  const runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default { fetch() { return new Response('ok') } }",
+      compatibilityDate: "2026-10-02",
+      r2Buckets: ["FILES"],
+    }),
+  );
+  try {
+    return { runtime, bucket: (await runtime.getR2Bucket("FILES")) as unknown as R2Bucket };
+  } catch (error) {
+    await runtime.dispose();
+    throw error;
+  }
+}
 export async function migrate(db: Awaited<ReturnType<typeof database>>["db"]) {
   const directory = new URL("../migrations/", import.meta.url);
   const files = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
@@ -51,6 +68,10 @@ export async function reset(db: Awaited<ReturnType<typeof database>>["db"]) {
     db.prepare("DELETE FROM app_usage"),
     db.prepare("DELETE FROM app_counts"),
     db.prepare("DELETE FROM open_changes"),
+    db.prepare("DELETE FROM files"),
+    db.prepare("DELETE FROM file_versions"),
+    db.prepare("DELETE FROM file_shares"),
+    db.prepare("DELETE FROM file_uploads"),
     db.prepare("DELETE FROM projects"),
     db.prepare("DELETE FROM access_levels WHERE id != 'member'"),
     db.prepare("DELETE FROM mutation_guard"),

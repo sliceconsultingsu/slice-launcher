@@ -14,6 +14,8 @@ export type Me = {
   apps: AppView[];
   /** The host member apps live under, or null while they are switched off. */
   appHost: string | null;
+  /** Whether Files is switched on. */
+  files: boolean;
 };
 
 /** What the membership API said about the person, or null when it said nothing usable. */
@@ -23,6 +25,7 @@ export function readMe(data: unknown): Me | null {
     permissions?: unknown;
     apps?: unknown;
     appHost?: unknown;
+    files?: unknown;
   } | null;
   if (!told?.me || typeof told.me !== "object") return null;
   return {
@@ -33,6 +36,7 @@ export function readMe(data: unknown): Me | null {
       : [],
     apps: Array.isArray(told.apps) ? (told.apps as AppView[]) : [],
     appHost: typeof told.appHost === "string" ? told.appHost : null,
+    files: told.files === true,
   };
 }
 

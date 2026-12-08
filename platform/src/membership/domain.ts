@@ -866,6 +866,8 @@ export function memberView(
   options: {
     appHost?: string | null;
     appServer?: boolean;
+    /** Whether Files is switched on (docs/files.md). */
+    files?: boolean;
     today?: Date;
     /** Built-in apps that are not served here (src/platform/moved.ts): told to nobody. */
     unserved?: ReadonlySet<string>;
@@ -979,6 +981,7 @@ export function memberView(
     catalog: manage || permissions.includes("levels.manage") ? organizationPermissions : [],
     apps: appViews,
     appHost: options.appHost ?? null,
+    files: options.files === true,
     firm: firmView(state, me, directory, semester),
     ...(options.appHost && me.status === "active"
       ? {

@@ -79,6 +79,7 @@ const view = (apps: AppView[], overrides: Partial<View> = {}): View => ({
   catalog: [],
   apps,
   appHost: "slice.example",
+  files: false,
   making: { used: apps.length, most: 5, saves: false, skills: { used: 0, most: 5 } },
   ...overrides,
 });
