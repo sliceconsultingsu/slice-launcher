@@ -284,7 +284,7 @@ describe("uploading a new file", () => {
 
   it("keeps nothing when the list cannot be written", async () => {
     class Refusing extends FileRecords {
-      override async create(): Promise<void> {
+      override async create(): Promise<boolean> {
         throw new Error("The database refused.");
       }
     }
@@ -298,6 +298,22 @@ describe("uploading a new file", () => {
     expect(bytes.keys()).toEqual([]);
     expect((await records.list({ member: "ana", scope: "yours", limit: 10 })).rows).toEqual([]);
     expect(await records.used("ana")).toBe(0);
+  });
+
+  it("keeps the bytes when the list cannot be written and cannot say who reads them", async () => {
+    class Refusing extends FileRecords {
+      override async create(): Promise<boolean> {
+        throw new Error("The database refused.");
+      }
+      override async storeInUse(): Promise<boolean> {
+        throw new Error("The database refused.");
+      }
+    }
+    const through = new Files({ records: new Refusing(fixture.db), bytes, now: () => clock });
+    const upload = await send(ana, content(10), {}, through);
+    await expect(through.done(ana, state, upload)).rejects.toThrow("The database refused.");
+    // Another request may have saved these bytes; a sweep cannot find them, but nothing is lost.
+    expect(bytes.keys()).toHaveLength(1);
   });
 
   it("gives an upload up: its bytes and its record both go", async () => {
@@ -318,20 +334,75 @@ describe("uploading a new file", () => {
     await expect(files.done(ana, state, upload)).rejects.toMatchObject(NO_UPLOAD);
   });
 
-  it("never removes a saved file's bytes because its upload's record lingered", async () => {
-    class Lingering extends FileRecords {
+  it("forgets an upload in the same step that saves it", async () => {
+    // Forgetting it afterwards, on its own, is refused here: it must not be needed.
+    class Refusing extends FileRecords {
       override async endUpload(): Promise<void> {
         throw new Error("The database refused.");
       }
     }
-    const through = new Files({ records: new Lingering(fixture.db), bytes, now: () => clock });
+    const through = new Files({ records: new Refusing(fixture.db), bytes, now: () => clock });
     const upload = await send(ana, content(10, 4), {}, through);
     const file = await through.done(ana, state, upload);
     expect(file).toMatchObject({ version: 1, bytes: 10 });
-    expect(await records.upload(upload)).not.toBeNull();
-    await files.cancel(ana, upload);
     expect(await records.upload(upload)).toBeNull();
-    expect([...(await held((await records.file(file.id))!.store))]).toEqual(Array(10).fill(4));
+    const newer = await send(
+      ana,
+      content(20, 5),
+      { replaces: { id: file.id, version: 1 } },
+      through,
+    );
+    expect(await through.done(ana, state, newer)).toMatchObject({ version: 2, bytes: 20 });
+    expect(await records.upload(newer)).toBeNull();
+    expect(await records.used("ana")).toBe(30);
+  });
+
+  it("never removes a saved file's bytes because an upload's record names them", async () => {
+    const file = await put(ana, content(10, 4));
+    const { store } = (await records.file(file.id))!;
+    await records.startUpload({
+      id: "lingering",
+      owner: "ana",
+      by: "ana",
+      fileId: null,
+      base: null,
+      name: "notes.txt",
+      bytes: 10,
+      store,
+      upload: "",
+      pieces: [],
+      expiresAt: new Date(clock.getTime() + 3600_000).toISOString(),
+    });
+    await files.cancel(ana, "lingering");
+    expect(await records.upload("lingering")).toBeNull();
+    expect([...(await held(store))]).toEqual(Array(10).fill(4));
+  });
+
+  it("makes one file when the same upload is finished twice at the same moment", async () => {
+    // The second finish runs whole in the middle of the first: once the pieces are joined,
+    // and before the first has written its record.
+    let again: Promise<unknown> | undefined;
+    class Twice extends FileRecords {
+      override async joinedUpload(id: string): Promise<void> {
+        await super.joinedUpload(id);
+        again = through.done(ana, state, id).catch((error: unknown) => error);
+        await again;
+      }
+    }
+    const through: Files = new Files({ records: new Twice(fixture.db), bytes, now: () => clock });
+    const upload = await send(ana, content(10, 7), {}, through);
+    const results = [
+      await through.done(ana, state, upload).catch((error: unknown) => error),
+      await again,
+    ];
+    expect(results).toContainEqual(expect.objectContaining(NO_UPLOAD));
+    const made = results.find((result) => !(result instanceof Error));
+    expect(made).toMatchObject({ name: "notes.txt", version: 1, bytes: 10 });
+    const listed = (await records.list({ member: "ana", scope: "yours", limit: 10 })).rows;
+    expect(listed).toHaveLength(1);
+    expect(bytes.keys()).toEqual([listed[0].store]);
+    expect([...(await held(listed[0].store))]).toEqual(Array(10).fill(7));
+    expect(await records.used("ana")).toBe(10);
   });
 
   it("gives the bucket's upload up when the upload cannot be noted", async () => {
@@ -498,6 +569,76 @@ describe("putting a newer version in a file's place", () => {
     const loser = results[0].status === "rejected" ? ana : max;
     const copy = await files.done(loser, state, (lost.reason as SavedOver).upload, { copy: true });
     expect(copy).toMatchObject({ name: "deck (copy).pptx", owner: { id: loser.id } });
+    expect(bytes.keys()).toHaveLength(3);
+  });
+
+  it("saves once when the same newer version is finished twice at the same moment", async () => {
+    const first = await put(ana, content(100, 1), { name: "deck.pptx" });
+    let again: Promise<unknown> | undefined;
+    class Twice extends FileRecords {
+      override async joinedUpload(id: string): Promise<void> {
+        await super.joinedUpload(id);
+        again = through.done(ana, state, id).catch((error: unknown) => error);
+        await again;
+      }
+    }
+    const through: Files = new Files({ records: new Twice(fixture.db), bytes, now: () => clock });
+    const upload = await send(
+      ana,
+      content(200, 2),
+      { replaces: { id: first.id, version: 1 } },
+      through,
+    );
+    const results = [
+      await through.done(ana, state, upload).catch((error: unknown) => error),
+      await again,
+    ];
+    // Nobody saved over anybody: the one that did not save is told its upload is finished with.
+    expect(results).toContainEqual(expect.objectContaining(NO_UPLOAD));
+    expect(results.some((result) => result instanceof SavedOver)).toBe(false);
+    expect(results.find((result) => !(result instanceof Error))).toMatchObject({
+      version: 2,
+      bytes: 200,
+    });
+    expect(await records.file(first.id)).toMatchObject({ version: 2, bytes: 200 });
+    expect(await records.versions(first.id)).toHaveLength(2);
+    expect(bytes.keys()).toHaveLength(2);
+  });
+
+  it("keeps one copy when the same copy is asked for twice at the same moment", async () => {
+    const first = await put(ana, content(100, 1), { name: "deck.pptx" });
+    await share(first.id, max, "editor");
+    const replaces = { id: first.id, version: 1 };
+    let again: Promise<unknown> | undefined;
+    let armed = false;
+    class Twice extends FileRecords {
+      override async used(owner: string): Promise<number> {
+        if (armed) {
+          armed = false;
+          again = through.done(max, state, late, { copy: true }).catch((error: unknown) => error);
+          await again;
+        }
+        return super.used(owner);
+      }
+    }
+    const through: Files = new Files({ records: new Twice(fixture.db), bytes, now: () => clock });
+    const late = await send(max, content(300, 3), { replaces }, through);
+    await through.done(ana, state, await send(ana, content(200, 2), { replaces }, through));
+    await expect(through.done(max, state, late)).rejects.toBeInstanceOf(SavedOver);
+    armed = true;
+    const results = [
+      await through.done(max, state, late, { copy: true }).catch((error: unknown) => error),
+      await again,
+    ];
+    expect(results).toContainEqual(expect.objectContaining(NO_UPLOAD));
+    expect(results.find((result) => !(result instanceof Error))).toMatchObject({
+      name: "deck (copy).pptx",
+      bytes: 300,
+    });
+    // Two files reading the same bytes would lose both when either was removed for good.
+    const copies = (await records.list({ member: "max", scope: "yours", limit: 10 })).rows;
+    expect(copies).toHaveLength(1);
+    expect(await records.used("max")).toBe(300);
     expect(bytes.keys()).toHaveLength(3);
   });
 

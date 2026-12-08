@@ -336,6 +336,38 @@ describe("uploads that are under way", () => {
   });
 });
 
+describe("finishing an upload", () => {
+  it("makes its file only while the upload is under way, and forgets the upload with it", async () => {
+    await records.startUpload(upload("u1", { store: "files/a/v1" }));
+    expect(await records.create(file("a"), "u1")).toBe(true);
+    expect(await records.upload("u1")).toBeNull();
+    expect(await records.versions("a")).toHaveLength(1);
+    // Asked again, the upload is gone: nothing is made, under this name or another.
+    expect(await records.create(file("b", { store: "files/a/v1" }), "u1")).toBe(false);
+    expect(await records.file("b")).toBeNull();
+    expect(await count("files")).toBe(1);
+    expect(await count("file_versions")).toBe(1);
+  });
+
+  it("forgets the upload a newer version came from only if that version was saved", async () => {
+    await records.create(file("a"));
+    const next = (store: string) => ({
+      fileId: "a",
+      version: 2,
+      store,
+      bytes: 50,
+      at: at(1),
+      by: "ana",
+    });
+    await records.startUpload(upload("won", { fileId: "a", base: 1, store: "files/a/won" }));
+    await records.startUpload(upload("lost", { fileId: "a", base: 1, store: "files/a/lost" }));
+    expect(await records.advance("a", 1, next("files/a/won"), "won")).toBe(true);
+    expect(await records.upload("won")).toBeNull();
+    expect(await records.advance("a", 1, next("files/a/lost"), "lost")).toBe(false);
+    expect(await records.upload("lost")).not.toBeNull();
+  });
+});
+
 describe("clearing up", () => {
   it("finds only what is past its time, oldest first, and no more than it is asked for", async () => {
     for (const [id, minute] of [

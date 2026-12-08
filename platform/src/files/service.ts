@@ -179,11 +179,6 @@ export class Files {
     else if (!(await this.records.storeInUse(row.store))) await this.bytes.delete([row.store]);
   }
 
-  /** Forgets an upload whose file is saved. If that fails the save still stands. */
-  private async saved(upload: string): Promise<void> {
-    await this.records.endUpload(upload).catch(() => undefined);
-  }
-
   /**
    * Begins an upload: of a new file, or of a newer version of one the person owns or edits.
    * The size is declared here and held against the owner's allowance until the upload ends.
@@ -319,10 +314,12 @@ export class Files {
       };
       if (
         replaced.version !== row.base ||
-        !(await this.records.advance(replaced.id, row.base, next))
-      )
+        !(await this.records.advance(replaced.id, row.base, next, upload))
+      ) {
+        // The same upload was finished at the same moment by another request, which saved it.
+        if (!(await this.records.upload(upload))) throw noUpload();
         throw new SavedOver((await this.records.file(replaced.id))?.version ?? row.base, upload);
-      await this.saved(upload);
+      }
       await this.settle(replaced);
       const file = (await this.records.file(replaced.id)) ?? replaced;
       return this.view(file, replaced.owner === me.id ? "owner" : "editor", state);
@@ -343,15 +340,19 @@ export class Files {
       changedBy: me.id,
       deletedAt: null,
     };
+    let made: boolean;
     try {
-      await this.records.create(file);
+      made = await this.records.create(file, upload);
     } catch (error) {
-      // Bytes with no record would be kept for ever and listed nowhere.
-      await this.bytes.delete([row.store]).catch(() => undefined);
+      // Bytes with no record would be kept for ever and listed nowhere. Bytes another request
+      // saved from the same upload are not this one's to remove.
+      if (!(await this.records.storeInUse(row.store).catch(() => true)))
+        await this.bytes.delete([row.store]).catch(() => undefined);
       await this.records.endUpload(upload).catch(() => undefined);
       throw error;
     }
-    await this.saved(upload);
+    // The same upload was finished at the same moment by another request, which kept the file.
+    if (!made) throw noUpload();
     return this.view(file, "owner", state);
   }
 

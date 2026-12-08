@@ -179,14 +179,19 @@ export class FileRecords {
     return row?.used ?? 0;
   }
 
-  /** The file and its first version, together. */
-  async create(file: FileRow): Promise<void> {
-    await this.db.batch([
+  /**
+   * The file and its first version, together. Given the upload it came from, it is made only
+   * while that upload is under way, and the upload is forgotten in the same step, so one upload
+   * never makes two files. False when the upload was already finished: then nothing is made.
+   */
+  async create(file: FileRow, upload?: string): Promise<boolean> {
+    const [made] = await this.db.batch([
       this.db
         .prepare(
           `INSERT INTO files (id, owner, name, kind, version, bytes, store, thumb, made_by,
              created_at, changed_at, changed_by, deleted_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE ? IS NULL OR EXISTS (SELECT 1 FROM file_uploads WHERE id = ?)`,
         )
         .bind(
           file.id,
@@ -202,34 +207,57 @@ export class FileRecords {
           file.changedAt,
           file.changedBy,
           file.deletedAt,
+          upload ?? null,
+          upload ?? null,
         ),
       this.db
         .prepare(
-          "INSERT INTO file_versions (file_id, version, store, bytes, at, by) VALUES (?, ?, ?, ?, ?, ?)",
+          `INSERT INTO file_versions (file_id, version, store, bytes, at, by)
+           SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
         )
         .bind(file.id, file.version, file.store, file.bytes, file.changedAt, file.changedBy),
+      this.db
+        .prepare("DELETE FROM file_uploads WHERE id = ? AND changes() = 1")
+        .bind(upload ?? null),
     ]);
+    return made.meta.changes === 1;
   }
 
   /**
-   * Makes `next` the newest version, only if the file is still at `base` and is not deleted.
-   * False when it moved on: then nothing is changed. The two statements run as one, so of two
-   * people saving from the same version exactly one is kept.
+   * Makes `next` the newest version, only if the file is still at `base` and is not deleted, and,
+   * given the upload it came from, only while that upload is under way; the upload is then
+   * forgotten in the same step. False when any of that did not hold: then nothing is changed.
+   * The statements run as one, so of two people saving from the same version exactly one is
+   * kept, and one upload is never saved twice.
    */
-  async advance(id: string, base: number, next: VersionRow): Promise<boolean> {
+  async advance(id: string, base: number, next: VersionRow, upload?: string): Promise<boolean> {
     const [moved] = await this.db.batch([
       this.db
         .prepare(
           `UPDATE files SET version = ?, bytes = ?, store = ?, changed_at = ?, changed_by = ?
-           WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+           WHERE id = ? AND version = ? AND deleted_at IS NULL
+             AND (? IS NULL OR EXISTS (SELECT 1 FROM file_uploads WHERE id = ?))`,
         )
-        .bind(next.version, next.bytes, next.store, next.at, next.by, id, base),
+        .bind(
+          next.version,
+          next.bytes,
+          next.store,
+          next.at,
+          next.by,
+          id,
+          base,
+          upload ?? null,
+          upload ?? null,
+        ),
       this.db
         .prepare(
           `INSERT INTO file_versions (file_id, version, store, bytes, at, by)
            SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`,
         )
         .bind(id, next.version, next.store, next.bytes, next.at, next.by),
+      this.db
+        .prepare("DELETE FROM file_uploads WHERE id = ? AND changes() = 1")
+        .bind(upload ?? null),
     ]);
     return moved.meta.changes === 1;
   }
