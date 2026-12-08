@@ -829,6 +829,43 @@ describe("what a Slice admin says an app is told about people", () => {
   });
 });
 
+describe("the kinds of file an app says it opens", () => {
+  it("are the live version's: a publish sets them, a preview leaves them, and going offline keeps them", () => {
+    const { state } = organization();
+    let s = act(act(state, create(), "ana"), publish(), "ana");
+    expect(app(s).opens ?? []).toEqual([]);
+    s = act(s, publish("notes", { opens: ["csv", "tsv"] }), "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+    s = act(s, publish("notes", { opens: ["xlsx"], preview: true }), "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+    s = act(s, { type: "memberapp.live", id: "notes", version: null }, "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+  });
+
+  it("follow the version that is made live, as its record describes it", () => {
+    const { state } = organization();
+    let s = act(act(state, create(), "ana"), publish("notes", { opens: ["csv"] }), "ana");
+    s = act(s, publish("notes", { opens: ["xlsx"], preview: true }), "ana");
+    const as = { name: "Team notes", description: "Notes the team shares.", powers: [] };
+    s = act(s, { type: "memberapp.live", id: "notes", version: 2, as: { ...as, opens: ["xlsx"] } });
+    expect(app(s).opens).toEqual(["xlsx"]);
+    // A version that opens nothing says so.
+    s = act(s, { type: "memberapp.live", id: "notes", version: 1, as });
+    expect(app(s).opens).toEqual([]);
+  });
+
+  it("are refused when one is not an ending", () => {
+    const { state } = organization();
+    const s = act(state, create(), "ana");
+    expect(status(() => act(s, publish("notes", { opens: ["CSV"] }), "ana"))).toBe(400);
+    expect(
+      status(() =>
+        act(s, publish("notes", { opens: Array.from({ length: 21 }, (_, at) => `k${at}`) }), "ana"),
+      ),
+    ).toBe(400);
+  });
+});
+
 describe("a Slice admin's say on whether an app may ask the outside model", () => {
   const allow = (yes: boolean, id = "notes") => ({ type: "memberapp.model", id, allow: yes });
   const made = () => {

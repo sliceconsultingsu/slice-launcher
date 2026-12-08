@@ -356,6 +356,7 @@ export class MemberApps {
           preview,
           tools,
           icon,
+          opens: bundle.opens ?? [],
         },
         stamp,
       );
@@ -397,6 +398,7 @@ export class MemberApps {
       ...(tools && options.toolsBy ? { toolsBy: options.toolsBy } : {}),
       ...(options.edit ? { edit: options.edit } : {}),
       ...(bundle.events?.length ? { events: bundle.events } : {}),
+      ...(bundle.opens?.length ? { opens: bundle.opens } : {}),
       ...(bundle.sections ? { sections: bundle.sections } : {}),
       ...(bundle.source
         ? {

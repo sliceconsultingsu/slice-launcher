@@ -490,6 +490,7 @@ export function applyCommand(
         made.description = command.description;
         made.powers = command.powers;
         made.tools = command.tools;
+        made.opens = command.opens;
         made.icon = command.icon ? { version: made.latest, kind: command.icon } : null;
         made.live = made.latest;
         made.preview = null;
@@ -511,6 +512,7 @@ export function applyCommand(
         made.description = command.as.description;
         made.powers = command.as.powers;
         made.tools = command.as.tools;
+        made.opens = command.as.opens;
         made.icon = command.as.icon ? { version: command.version, kind: command.as.icon } : null;
       }
     } else if (command.type === "memberapp.preview") {

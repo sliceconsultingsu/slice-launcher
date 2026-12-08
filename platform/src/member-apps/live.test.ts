@@ -26,7 +26,7 @@ describe("describing an app by the version made live", () => {
       type: "memberapp.live",
       id: "notes",
       version: 2,
-      as: { ...described, tools: null, icon: null },
+      as: { ...described, tools: null, icon: null, opens: [] },
     });
   });
 
@@ -36,7 +36,16 @@ describe("describing an app by the version made live", () => {
       ...described,
       tools: { digest, count: 1 },
       icon: "svg",
+      opens: [],
     });
+  });
+
+  it("takes the kinds of file the version opens from its record, and none when it says none", async () => {
+    const opening = {
+      version: async () => ({ ...record, opens: ["csv", "tsv"] }),
+    } as unknown as Repository;
+    expect((await liveCommand(opening, "notes", 2)).as?.opens).toEqual(["csv", "tsv"]);
+    expect((await liveCommand(repository, "notes", 2)).as?.opens).toEqual([]);
   });
 
   it("adds nothing when the app is taken offline or the version has no record", async () => {

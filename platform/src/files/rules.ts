@@ -1,7 +1,7 @@
 // What Files decides from a file's name alone (docs/files.md): its kind, what it is served as,
 // and whether its name is one Slice OS will keep. Nothing here is taken from what the browser
 // that uploaded a file claimed about it. Every limit is in FILE_LIMITS, so it is easy to change.
-import { MembershipError } from "../membership/contracts";
+import { FILE_ENDING, MembershipError, MOST_FILE_ENDINGS } from "../membership/contracts";
 
 export type FileKind =
   "document" | "sheet" | "slides" | "picture" | "vector" | "video" | "sound" | "pdf" | "other";
@@ -50,11 +50,11 @@ export const FILE_LIMITS = {
   /** How long an app keeps a file a person handed it, from the last day it used it. */
   openDays: 30,
   /** How many endings one app may say it opens. */
-  openEndings: 20,
+  openEndings: MOST_FILE_ENDINGS,
 } as const;
 
 /** What an app names a kind of file by: what follows the last full stop of a name. */
-export const ENDING = /^[a-z0-9]{1,10}$/;
+export const ENDING = FILE_ENDING;
 
 const ENDINGS: Record<Exclude<FileKind, "other">, string> = {
   document: "docx doc odt rtf md markdown txt tex",
