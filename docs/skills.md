@@ -31,17 +31,17 @@ A skill can also be started with no AI at all: on the empty skill's page, choose
 
 ## What a skill can be
 
-| Limit             | Value                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Required          | `SKILL.md`: three lines of front matter (`name:`, `description:`), then instructions                                 |
-| Folders           | `references/`, `examples/`, `media/`; anything else is listed under Other files                                      |
-| File types        | md, txt, csv, json; png, jpg, jpeg, gif, webp, svg; pdf, pptx, potx, docx, xlsx                                      |
-| Size              | 100 files; 512 KB a text file; 10 MB a picture or document; 25 MB a version                                          |
-| Instructions      | Up to 20,000 characters, after the front matter                                                                      |
-| One tool call     | 1 MB; more goes through an upload address                                                                            |
-| ID                | The rules an app's ID has, from the same pool; permanent; never reused                                               |
-| Skills per member | Five at a time, counted apart from their five apps (Slice admins have no limit)                                      |
-| Pace              | 30 publishes an hour and 10 new apps or skills a day per member, counted together (Slice admins have no daily limit) |
+| Limit             | Value                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Required          | `SKILL.md`: three lines of front matter (`name:`, `description:`), then instructions                                |
+| Folders           | `references/`, `examples/`, `media/`; anything else is listed under Other files                                     |
+| File types        | md, txt, csv, json; png, jpg, jpeg, gif, webp, svg; pdf, pptx, potx, docx, xlsx                                     |
+| Size              | 100 files; 512 KB a text file; 10 MB a picture or document; 25 MB a version                                         |
+| Instructions      | Up to 20,000 characters, after the front matter                                                                     |
+| One tool call     | 1 MB; more goes through an upload address                                                                           |
+| ID                | The rules an app's ID has, from the same pool; permanent; never reused                                              |
+| Skills per member | Five at a time, counted apart from their five apps (Slice admins have no limit)                                     |
+| Pace              | 30 publishes an hour and 10 new apps or skills a day per member, counted together (Slice admins have neither limit) |
 
 The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and the tools' descriptions are written from them.
 

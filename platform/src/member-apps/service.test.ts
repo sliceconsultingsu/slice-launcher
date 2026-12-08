@@ -438,6 +438,29 @@ describe("keeping a runaway AI from filling the launcher", () => {
     expect(await status(() => apps.publish(who("max"), "ledger", bundle()))).toBeUndefined();
   });
 
+  it("does not hold a Slice admin to 30 publishes in an hour", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("owner"), notes);
+    const at = new Date(Date.now() - 60_000).toISOString();
+    await fixture.db.batch(
+      Array.from({ length: 30 }, (_, n) =>
+        fixture.db.prepare("INSERT INTO access_audit(id, at, document) VALUES (?, ?, ?)").bind(
+          `earlier-${n}`,
+          at,
+          JSON.stringify({
+            id: `earlier-${n}`,
+            at,
+            actorId: "owner-member",
+            action: "memberapp.publish",
+          }),
+        ),
+      ),
+    );
+    for (let n = 1; n <= 2; n += 1)
+      expect(await status(() => apps.publish(who("owner"), "notes", bundle()))).toBeUndefined();
+    expect((await repository.load()).memberApps).toMatchObject([{ latest: 2 }]);
+  });
+
   it("stops a member at 10 new apps in a day, however many they deleted", async () => {
     const { apps, save } = await setup();
     for (const round of [1, 2]) {

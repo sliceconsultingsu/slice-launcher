@@ -244,7 +244,8 @@ export class Skills {
     options: { preview: boolean; edit?: VersionRecord["edit"] },
   ) {
     const { id } = app;
-    await this.pace(member, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+    // Slice's admins are not held to the hour's limit, as with apps.
+    if (!member.owner) await this.pace(member, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
     const stamp = meta();
     const apply = (name: string, description: string) =>
       applyCommand(
