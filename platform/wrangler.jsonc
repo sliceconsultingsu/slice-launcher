@@ -57,7 +57,7 @@
     // this is exactly "true" and the FILES bucket is bound. Off: nobody is shown the link and no
     // address under /api/files answers. Before switching it on, follow docs/deployment.md,
     // "Switching Files on".
-    "FILES_ENABLED": "false",
+    "FILES_ENABLED": "true",
     // Built-in apps that have moved to a member app, as "old:new" pairs with commas between
     // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
     // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.

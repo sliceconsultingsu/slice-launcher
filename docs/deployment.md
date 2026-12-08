@@ -55,7 +55,7 @@ To switch off again, set `OPEN_PAGES_ENABLED` back to `"false"`. From that relea
 
 ### Switching Files on
 
-[Files](files.md) ships switched off: `FILES_ENABLED` is `"false"` in `platform/wrangler.jsonc`. While it is off, nothing reads the bucket or the tables from migration 0018, and every address under `/api/files` answers 503. Three things are the maintainer's to do by hand, in this order. None is done by a release.
+[Files](files.md) was switched on on December 8, 2026: the bucket was created, migration 0018 applied, and `FILES_ENABLED` set to `"true"` in `platform/wrangler.jsonc`. The steps are kept here for a new environment. While the switch is off, nothing reads the bucket or the tables from migration 0018, and every address under `/api/files` answers 503. Three things are the maintainer's to do by hand, in this order. None is done by a release. On December 8 the page was tried on the built Worker run locally with the switch on, since Slice OS has no preview deployments.
 
 1. **Create the bucket `slice-files`** on Slice's Cloudflare account (`wrangler r2 bucket create slice-files`). The Worker's configuration names it, so it must exist before the first release that includes Files, switched on or not. If it is skipped, that release fails and the earlier one keeps serving.
 2. **Apply migration `0018_files.sql`** through the [approved process](migrations.md). It adds four empty tables and changes nothing else. If it is skipped and the switch is turned on, every address under `/api/files` still answers 503 `Files are switched off.`, and the log says `files_tables_missing`.

@@ -8,7 +8,7 @@ Common components and design tokens belong in `packages/ui`. Follow the [design 
 
 Apps members make themselves are a separate kind: they are not modules in this repository, run no code inside the platform's Worker, and are served by the platform from its own file store at `https://<id>.sliceos.app`. When server code is switched on, an app's `worker.js` runs as its own sandboxed Worker with only that app's database attached, behind the platform's checks. They share the same membership, settings and history. See [member apps](member-apps.md).
 
-[Files](files.md) is part of the platform, not an app: one folder, `platform/src/files/`, behind the addresses under `/api/files`. A file's bytes are in an R2 bucket of their own (`slice-files`, bound as `FILES`) and the list of files, versions, shares and unfinished uploads is in four tables of the membership database (migration 0018). One class holds every rule about who may do what with a file, and it is asked only after the platform has checked the signed-in person's current membership. Files is switched off until `FILES_ENABLED` is `"true"`; no app is given it.
+[Files](files.md) is part of the platform, not an app: one folder, `platform/src/files/`, behind the addresses under `/api/files`. A file's bytes are in an R2 bucket of their own (`slice-files`, bound as `FILES`) and the list of files, versions, shares and unfinished uploads is in four tables of the membership database (migration 0018). One class holds every rule about who may do what with a file, and it is asked only after the platform has checked the signed-in person's current membership. Files is on while `FILES_ENABLED` is `"true"`, as it has been since December 8, 2026; no app is given it.
 
 ## Server and data contracts
 
