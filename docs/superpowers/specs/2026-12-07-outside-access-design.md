@@ -1,6 +1,6 @@
 # Outside access: an app can reach one named thing outside Slice
 
-Status: **Proposed on December 7, 2026. Ivan has not approved it and nothing is built.** He asked for this after comparing Slice OS with Cloudflare OS, whose "gatekeepers" give an app narrow, logged access to one outside resource. He chose to skip the questions and asked for a design, so every decision below is a recommendation, marked _(proposed)_. The only thing that is his is the request itself. Its companion is [app copies](2026-12-07-app-copies-design.md); the two can be built separately, and that one should go first.
+Status: **Ivan approved this design as written on December 7, 2026. Nothing is built, and it has no plan yet.** He asked for this after comparing Slice OS with Cloudflare OS, whose "gatekeepers" give an app narrow, logged access to one outside resource. He chose to skip the questions and asked for a design, so everything marked _(proposed)_ below was a recommendation, and he approved all of it with the rest. Its companion is [app copies](2026-12-07-app-copies-design.md); the two can be built separately, and that one goes first. The trial in [stage 1](#how-it-is-built) comes before any plan for this one.
 
 ## Why
 

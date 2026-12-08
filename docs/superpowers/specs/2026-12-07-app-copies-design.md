@@ -1,6 +1,6 @@
 # App copies: make your own copy of an app, and take the author's updates
 
-Status: **Proposed on December 7, 2026. Ivan has not approved it and nothing is built.** He asked for this after comparing Slice OS with Cloudflare OS, whose "blueprints" let a person stamp out their own copy of an app that still follows the original. He chose to skip the questions and asked for a design, so every decision below is a recommendation, marked _(proposed)_. The only thing that is his is the request itself. Its companion is [outside access](2026-12-07-outside-access-design.md); the two can be built separately, and this one should go first.
+Status: **Ivan approved this design as written on December 7, 2026. Nothing is built.** He asked for this after comparing Slice OS with Cloudflare OS, whose "blueprints" let a person stamp out their own copy of an app that still follows the original. He chose to skip the questions and asked for a design, so everything marked _(proposed)_ below was a recommendation, and he approved all of it with the rest. Its companion is [outside access](2026-12-07-outside-access-design.md); the two can be built separately, and this one goes first. The plan is [app copies](../plans/2026-12-07-app-copies.md).
 
 ## Why
 
