@@ -120,13 +120,24 @@ export function served(name: string): Served {
 }
 
 const BAD_NAME = "Give the file a name of up to 200 characters, without slashes or line breaks.";
-// Slashes, and every control character and line or paragraph separator.
-const NOT_IN_A_NAME = /[/\\\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/** Whether a character is a slash, a control character, or a line or paragraph separator. */
+function notInAName(character: string): boolean {
+  const code = character.codePointAt(0) ?? 0;
+  return (
+    character === "/" ||
+    character === "\\" ||
+    code < 0x20 ||
+    (code >= 0x7f && code <= 0x9f) ||
+    code === 0x2028 ||
+    code === 0x2029
+  );
+}
 
 /** A file's name as it is kept: trimmed, and refused if it could be a path or break a line. */
 export function cleanName(value: unknown): string {
   const name = typeof value === "string" ? value.trim() : "";
-  if (!name || [...name].length > FILE_LIMITS.nameChars || NOT_IN_A_NAME.test(name))
+  const characters = [...name];
+  if (!name || characters.length > FILE_LIMITS.nameChars || characters.some(notInAName))
     throw new MembershipError(400, BAD_NAME);
   return name;
 }
