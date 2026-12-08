@@ -316,11 +316,23 @@ export class FileRecords {
     return row?.n ?? 0;
   }
 
-  async startUpload(row: UploadRow): Promise<void> {
-    await this.db
+  /**
+   * Notes a new upload, and with `most` only while it fits: the uploader has fewer than
+   * `most.uploads` under way, and what the owner keeps plus this is at most `most.bytes`. The
+   * check and the note are one statement, so uploads started at the same moment cannot each
+   * slip past the limits. False when it did not fit; then nothing is noted.
+   */
+  async startUpload(row: UploadRow, most?: { uploads: number; bytes: number }): Promise<boolean> {
+    const limits = most ?? { uploads: Number.MAX_SAFE_INTEGER, bytes: Number.MAX_SAFE_INTEGER };
+    const noted = await this.db
       .prepare(
         `INSERT INTO file_uploads (id, owner, by, file_id, base, name, bytes, store, upload, pieces, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM file_uploads WHERE by = ?) < ?
+           AND (SELECT COALESCE(SUM(bytes), 0) FROM (
+                  SELECT DISTINCT v.store, v.bytes FROM file_versions v
+                  JOIN files f ON f.id = v.file_id WHERE f.owner = ?))
+             + (SELECT COALESCE(SUM(bytes), 0) FROM file_uploads WHERE owner = ?) + ? <= ?`,
       )
       .bind(
         row.id,
@@ -334,8 +346,15 @@ export class FileRecords {
         row.upload,
         JSON.stringify(row.pieces),
         row.expiresAt,
+        row.by,
+        limits.uploads,
+        row.owner,
+        row.owner,
+        row.bytes,
+        limits.bytes,
       )
       .run();
+    return noted.meta.changes === 1;
   }
 
   async upload(id: string): Promise<UploadRow | null> {

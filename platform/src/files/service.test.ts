@@ -196,6 +196,23 @@ describe("uploading a new file", () => {
     await files.start(max, { name: "c.txt", bytes: 1000 });
   });
 
+  it("holds both limits when many uploads start at the same moment", async () => {
+    const large = await Promise.allSettled(
+      Array.from({ length: 8 }, (_, n) => files.start(ana, { name: `${n}.mov`, bytes: GIB })),
+    );
+    expect(large.filter((result) => result.status === "fulfilled")).toHaveLength(5);
+    for (const result of large)
+      if (result.status === "rejected") expect(result.reason).toMatchObject({ status: 413 });
+    expect(await records.used("ana")).toBe(5 * GIB);
+    const small = await Promise.allSettled(
+      Array.from({ length: 25 }, (_, n) => files.start(max, { name: `${n}.txt`, bytes: 1 })),
+    );
+    expect(small.filter((result) => result.status === "fulfilled")).toHaveLength(20);
+    for (const result of small)
+      if (result.status === "rejected") expect(result.reason).toMatchObject({ status: 429 });
+    expect(await records.openUploads("max")).toBe(20);
+  });
+
   it("refuses a twenty-first upload under way", async () => {
     for (let n = 0; n < FILE_LIMITS.openUploads; n++)
       await files.start(ana, { name: `${n}.txt`, bytes: 1 });
@@ -319,7 +336,7 @@ describe("uploading a new file", () => {
 
   it("gives the bucket's upload up when the upload cannot be noted", async () => {
     class Refusing extends FileRecords {
-      override async startUpload(): Promise<void> {
+      override async startUpload(): Promise<boolean> {
         throw new Error("The database refused.");
       }
     }

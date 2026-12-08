@@ -302,6 +302,22 @@ describe("uploads that are under way", () => {
     ]);
   });
 
+  it("starts an upload only while it fits the limits it is given, checked as it is written", async () => {
+    await records.create(file("a", { bytes: 600 }));
+    const most = { uploads: 2, bytes: 1000 };
+    expect(await records.startUpload(upload("u1", { bytes: 401 }), most)).toBe(false);
+    expect(await records.startUpload(upload("u1", { bytes: 300 }), most)).toBe(true);
+    expect(await records.startUpload(upload("u2", { bytes: 101 }), most)).toBe(false);
+    expect(await records.startUpload(upload("u2", { bytes: 100 }), most)).toBe(true);
+    expect(await records.startUpload(upload("u3", { bytes: 0 }), most)).toBe(false);
+    // The count is the uploader's; the bytes are the owner's.
+    expect(await records.startUpload(upload("u4", { by: "max", bytes: 1 }), most)).toBe(false);
+    expect(
+      await records.startUpload(upload("u5", { owner: "max", by: "max", bytes: 1000 }), most),
+    ).toBe(true);
+    expect(await records.openUploads("ana")).toBe(2);
+  });
+
   it("notes that an upload's pieces were joined", async () => {
     await records.startUpload(upload("u1"));
     await records.joinedUpload("u1");

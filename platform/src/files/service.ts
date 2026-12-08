@@ -210,38 +210,52 @@ export class Files {
       file = await this.replaceable(me, id);
       base = version;
     }
-    if ((await this.records.openUploads(me.id)) >= FILE_LIMITS.openUploads)
-      throw new MembershipError(429, "You have 20 uploads under way. Finish or cancel one first.");
     const owner = file?.owner ?? me.id;
-    if ((await this.records.used(owner)) + size > FILE_LIMITS.personBytes)
-      throw new MembershipError(
+    const tooMany = () =>
+      new MembershipError(429, "You have 20 uploads under way. Finish or cancel one first.");
+    const tooMuch = () =>
+      new MembershipError(
         413,
         owner === me.id ? OVER_ALLOWANCE : "That would take the file's owner over their 5 GB.",
       );
+    // Asked first so that the usual refusal costs the bucket nothing. The limits are held for
+    // certain where the upload is noted, below.
+    const crowded = async () => (await this.records.openUploads(me.id)) >= FILE_LIMITS.openUploads;
+    if (await crowded()) throw tooMany();
+    if ((await this.records.used(owner)) + size > FILE_LIMITS.personBytes) throw tooMuch();
     const id = this.id();
     // A new file takes its upload's ID. Two saves never share a name in the bucket.
     const store = `files/${file?.id ?? id}/${this.id()}`;
     const upload = await this.bytes.start(store);
+    let noted: boolean;
     try {
-      await this.records.startUpload({
-        id,
-        owner,
-        by: me.id,
-        fileId: file?.id ?? null,
-        base,
-        // A newer version keeps the file's name, whatever the upload was called.
-        name: file?.name ?? asked,
-        bytes: size,
-        store,
-        upload,
-        pieces: [],
-        expiresAt: new Date(
-          this.now().getTime() + FILE_LIMITS.uploadHours * 3600_000,
-        ).toISOString(),
-      });
+      noted = await this.records.startUpload(
+        {
+          id,
+          owner,
+          by: me.id,
+          fileId: file?.id ?? null,
+          base,
+          // A newer version keeps the file's name, whatever the upload was called.
+          name: file?.name ?? asked,
+          bytes: size,
+          store,
+          upload,
+          pieces: [],
+          expiresAt: new Date(
+            this.now().getTime() + FILE_LIMITS.uploadHours * 3600_000,
+          ).toISOString(),
+        },
+        { uploads: FILE_LIMITS.openUploads, bytes: FILE_LIMITS.personBytes },
+      );
     } catch (error) {
       await this.bytes.abort(store, upload).catch(() => undefined);
       throw error;
+    }
+    if (!noted) {
+      // Another upload started in the same moment and took the room.
+      await this.bytes.abort(store, upload).catch(() => undefined);
+      throw (await crowded()) ? tooMany() : tooMuch();
     }
     return { upload: id, pieces: piecesOf(size), pieceBytes: FILE_LIMITS.pieceBytes };
   }
