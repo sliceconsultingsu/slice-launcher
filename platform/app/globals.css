@@ -4371,6 +4371,19 @@ a.member-row:hover {
     content: attr(data-label) ": ";
     color: var(--muted);
   }
+  /* On a narrow screen a file's three dots are always shown, at the top of its card. */
+  .files-table tr {
+    position: relative;
+  }
+  .files-table td:last-child:not([data-label]) {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    padding: 0;
+  }
+  .files-table .card-menu-button {
+    opacity: 1;
+  }
 }
 /* What is being uploaded, above the files. */
 .files-sending {
@@ -4453,8 +4466,16 @@ a.member-row:hover {
   gap: 8px;
   margin: 0 0 4px;
 }
-.files-rename input {
+/* The rename and add-a-person fields, drawn like the search box. */
+.files-rename input,
+.files-share-add input {
   width: 100%;
+  background: white;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: var(--control);
+  font-size: 14px;
 }
 .files-rename-actions {
   display: flex;

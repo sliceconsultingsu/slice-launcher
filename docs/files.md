@@ -1,6 +1,6 @@
 # Files
 
-Files is a place in Slice OS where a member keeps what they make and upload: a shared drive that follows Slice's membership. **It is built and switched off, and it has no page yet.** This guide describes what is in the code today: the store and its addresses. The page people will use is the next piece of work ([the plan](superpowers/plans/2026-12-07-files.md), Part 2). Why it is built this way is in [the design](superpowers/specs/2026-12-07-files-design.md).
+Files is a place in Slice OS where a member keeps what they make and upload: a shared drive that follows Slice's membership. **It is built and switched off.** This guide describes what is in the code today: the page a member uses, the store behind it and its addresses. Opening a document, a sheet or slides inside an app made for that kind of file is later work. Why it is built this way is in [the design](superpowers/specs/2026-12-07-files-design.md), and the order it was built in is in [the plan](superpowers/plans/2026-12-07-files.md).
 
 ## What it is
 
@@ -9,6 +9,39 @@ A file belongs to Slice OS, not to an app: there is one list for everything, whi
 - **A file's bytes** are in a Cloudflare R2 storage bucket named `slice-files`. Only Slice OS's own Worker reaches it. No page and no app is given the bucket.
 - **The list** is in Slice's database, in four tables added by migration `0018_files.sql`: `files`, `file_versions`, `file_shares` and `file_uploads`.
 - **One switch** turns all of it on: `FILES_ENABLED` in `platform/wrangler.jsonc`. It is on only while it is exactly `"true"` and the bucket is bound. It ships as `"false"`. While it is off, nothing reads the bucket or the tables, every address under `/api/files` answers 503 `Files are switched off.`, and the rest of Slice OS behaves exactly as it did before.
+
+## Using Files
+
+Once Files is switched on, every active member has **Files** in the side bar, under the apps. The pictures are from the browser tests, with made-up people: [all of them](images/files/README.md).
+
+![A member's files as tiles](images/files/files-tiles-desktop.png)
+
+1. **Upload.** Choose **Upload** and pick one file or several, or drop them anywhere on the page. Each one shows how much has been sent and says **Saved** when it is done. A file that is empty, over 1 GB, or more than the room left is refused before anything is sent, with the reason. A picture gets a small copy of itself for its tile, made in the browser.
+2. **Find it.** **Yours**, **Shared with you** and **Deleted** are the three lists. The chips narrow a list to one kind, and the search box matches names. **Tiles** and **List** change how the files are shown, and the page remembers the choice. Under the list is how much of the 5 GB allowance is used.
+3. **Open it.** Each file has a menu (the three dots). **Open** shows pictures, video, sound and plain text in Slice OS. A CSV or TSV opens as a table of its first 200 rows, and a large text file shows its start. Other kinds have only **Download**. A file's own markup or script is shown as text and never runs.
+
+   ![A text file opened in Slice OS](images/files/files-preview-desktop.png)
+
+4. **Rename, download, delete.** All three are in the file's menu. Delete asks first.
+5. **Share.** **Share** in the menu lists who has the file. Type a name to add an active member as a viewer or an editor, change a role, or remove someone. Each change is saved at once. Only the owner sees **Share**.
+
+   ![Sharing a file with an editor](images/files/files-share-desktop.png)
+
+6. **Work on a shared file.** The person it was shared with finds it under **Shared with you**. An editor can upload a newer version from its menu. If someone else saved a newer version since they started, theirs is not saved over: they can keep what they uploaded as a separate copy, or open the newer one.
+
+   ![A file under Shared with you](images/files/files-shared-with-you-desktop.png)
+
+7. **Go back to an earlier version.** **Versions** lists every kept version: who saved it, its size and when. The owner or an editor can download any of them or bring one back, which makes it the newest.
+
+   ![The versions of a file](images/files/files-versions-desktop.png)
+
+8. **Bring back a deleted file.** It is under **Deleted** for 30 days, with how long is left, and **Bring back** in its menu puts it back.
+
+   ![A deleted file](images/files/files-deleted-desktop.png)
+
+On a phone the list becomes one card per file, with its menu at the top right ([picture](images/files/files-list-mobile.png)). A Slice admin also has **Storage by person**: how many files each member has and how much room they take, and nothing about what the files are.
+
+While Files is switched off there is no link in the side bar, and `/files` says only `Files are switched off.`
 
 ## Who can do what
 
@@ -103,7 +136,7 @@ Every piece of an upload but the last is exactly 8 MB, and the last is exactly w
 
 ## What it does not do
 
-- **No page yet.** Nobody is shown a Files link until Part 2 is built and the switch is on.
+- **No opening a document, sheet or slides inside Slice OS.** Those are downloaded. Apps made for each kind of file are later work.
 - **No folders.** Kind, search and "shared with you" are the ways to find a file.
 - **No editing, and no two people working in one file at once.** A file changes by uploading a newer version of it. The unseen-save rule keeps one person from silently replacing another's work; it does not merge them.
 - **No saving from an app, and nothing for a member's AI.**
@@ -113,7 +146,7 @@ Every piece of an upload but the last is exactly 8 MB, and the last is exactly w
 
 ## What has not been verified
 
-Everything above is tested against a local database and a local stand-in for the bucket (`platform/src/files/*.test.ts`). Nothing has run against Cloudflare's own R2, no file has been uploaded through a browser, and the largest file the tests really store is 20 MB: the 1 GB and 5 GB limits are checked with records of that size, not with that many bytes. Three questions in [the design](superpowers/specs/2026-12-07-files-design.md#ivans-to-answer) are still the maintainer's to answer: whether a Slice admin can open a member's private file, whether client material may be kept here, and what happens to the files of someone who leaves.
+Everything above is tested against a local database and a local stand-in for the bucket (`platform/src/files/*.test.ts`), and the page is tested in Chromium against the same stand-in (`platform/tests/e2e/stored-files.spec.ts`): uploading, opening, renaming, sharing, a newer version from an editor, bringing a version back, deleting and restoring, at desktop and phone widths. Nothing has run against Cloudflare's own R2, no real phone or touch screen has been used, and the largest file the tests really store is 20 MB: the 1 GB and 5 GB limits are checked with records of that size, not with that many bytes. Three questions in [the design](superpowers/specs/2026-12-07-files-design.md#ivans-to-answer) are still the maintainer's to answer: whether a Slice admin can open a member's private file, whether client material may be kept here, and what happens to the files of someone who leaves.
 
 ## Where the code is
 
@@ -125,5 +158,8 @@ Everything above is tested against a local database and a local stand-in for the
 | Who may do what                                    | `platform/src/files/service.ts`                                            |
 | The addresses                                      | `platform/src/files/api.ts`, `platform/app/api/files/[[...path]]/route.ts` |
 | The switch and what production gives the addresses | `platform/src/files/runtime.ts`                                            |
+| The page                                           | `platform/app/files/page.tsx`, `platform/src/files/files-workspace.tsx`    |
+| What the page draws, without state                 | `platform/src/files/*-view.tsx`, `file-menu.tsx`, `preview.tsx`            |
+| Uploading from the browser                         | `platform/src/files/upload.ts`                                             |
 
 To switch it on, follow [deployment](deployment.md#switching-files-on).

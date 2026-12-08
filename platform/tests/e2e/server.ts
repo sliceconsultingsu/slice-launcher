@@ -4,6 +4,10 @@ import { rm } from "node:fs/promises";
 import { createServer as createViteServer } from "vite";
 import react from "@vitejs/plugin-react";
 import { createLocalJWKSet, exportJWK } from "jose";
+import { filesPath, filesRequest as fileStoreRequest } from "../../src/files/api";
+import { memoryBytes } from "../../src/files/bytes";
+import { FileRecords } from "../../src/files/records";
+import { Files } from "../../src/files/service";
 import { verifyIdentity } from "../../src/membership/auth";
 import { errorResponse, membershipRequest } from "../../src/membership/api";
 import { memoryPhotos } from "../../src/membership/photo";
@@ -45,6 +49,12 @@ const skills = new Skills({
   store: memorySkillStore(),
   origin: `http://127.0.0.1:${port}`,
 });
+// Files (docs/files.md) in the harness: the real service and addresses over the test database and
+// an in-memory bucket that keeps the real one's rules for pieces. Switched on unless a test
+// switches it off through /__e2e/files.
+const fileStore = new Files({ records: new FileRecords(fixture.db), bytes: memoryBytes() });
+let filesOn = true;
+const isFiles = (url = "") => url === "/api/files" || /^\/api\/files[/?]/.test(url);
 // People's pictures in the harness: the real endpoints over an in-memory store.
 const photos = memoryPhotos();
 await createIdentityKey();
@@ -66,12 +76,16 @@ const server = createServer(async (req, res) => {
       req.url?.startsWith("/api/member-apps/") ||
       req.url?.startsWith("/api/skills/") ||
       req.url?.startsWith("/api/photos") ||
+      isFiles(req.url) ||
+      req.url === "/__e2e/files" ||
       req.url === "/__e2e/member-app" ||
       req.url === "/__e2e/app-use" ||
       req.url === "/__e2e/skill"
     ) {
+      // A piece of a file uploaded to Files can be 8 MB; everything else here is far smaller.
+      const most = isFiles(req.url) ? 9 * 1024 * 1024 : 4 * 1024 * 1024;
       const body =
-        req.method === "POST"
+        req.method !== "GET" && req.method !== "HEAD"
           ? // As bytes: files added to a skill from a browser arrive as a form, not as text.
             await new Promise<Buffer>((resolve, reject) => {
               const chunks: Buffer[] = [];
@@ -79,7 +93,7 @@ const server = createServer(async (req, res) => {
               req.on("data", (chunk: Buffer) => {
                 chunks.push(chunk);
                 size += chunk.length;
-                if (size > 4 * 1024 * 1024) req.destroy(new Error("oversized test request"));
+                if (size > most) req.destroy(new Error("oversized test request"));
               });
               req.on("end", () => resolve(Buffer.concat(chunks)));
               req.on("error", reject);
@@ -109,7 +123,16 @@ const server = createServer(async (req, res) => {
             req.url ?? "",
           );
         const photo = /^\/api\/photos(?:\/([0-9a-f]{32}))?$/.exec(req.url ?? "");
-        if (photo)
+        if (isFiles(req.url))
+          response = await fileStoreRequest(request, filesPath(request), identity, {
+            load: () => repo.load(),
+            files: filesOn ? fileStore : undefined,
+          });
+        else if (req.url === "/__e2e/files") {
+          // slice-e2e-only: switches Files on or off, as FILES_ENABLED does.
+          filesOn = (JSON.parse(body?.toString() ?? "{}") as { on?: unknown }).on === true;
+          response = Response.json({ on: filesOn });
+        } else if (photo)
           response = photo[1]
             ? await photoFile(photo[1], { photos })
             : await photoChange(request, identity, repo, { photos });
@@ -204,6 +227,7 @@ const server = createServer(async (req, res) => {
           response = await membershipRequest(request, identity, repo, {
             photos,
             appHost: APP_HOST,
+            files: filesOn,
             usage: (memberId) => ownUsage(fixture.db, memberId),
             usageByDay: (memberId) => ownUsageByDay(fixture.db, memberId),
           });
@@ -219,6 +243,7 @@ const server = createServer(async (req, res) => {
       req.url === "/organization" ||
       req.url === "/platform" ||
       req.url === "/connect-ai" ||
+      req.url === "/files" ||
       // With ?open=manage, the address an app's own frame links to for the people who run it.
       /^\/build\/[a-z][a-z0-9-]{2,31}(?:\?open=manage)?$/.test(req.url ?? "") ||
       /^\/skills\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||

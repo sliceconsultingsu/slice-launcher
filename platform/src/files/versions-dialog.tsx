@@ -49,6 +49,7 @@ export function VersionsDialogView({
                 ) : (
                   <span className="files-version-actions">
                     <a
+                      className="text-button"
                       href={`/api/files/${file.id}/content?version=${version.version}&download=1`}
                       download=""
                     >
