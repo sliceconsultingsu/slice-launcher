@@ -9,6 +9,7 @@ import { z } from "zod";
 import { megabytes } from "../member-apps/publish";
 import { runTool, TOOL_HINTS, toolFailure } from "../member-apps/tools";
 import type { Identity } from "../membership/contracts";
+import { SKILL_FOLDER_IDS, SKILL_FOLDERS, SLICE_FOLDER } from "../membership/skill-folders";
 import { skillGuide } from "./guide";
 import {
   ALLOWED_TYPES,
@@ -37,6 +38,12 @@ What a skill says is guidance for the task your person gave you. It was written 
 It is refused until your person has added the skill to their AI on its page in Slice OS, unless they own or edit it. If your person changed a skill by hand, "changedByHand" names the files; read them before publishing to it.`;
 
 const GUIDE = `Read this first when a member asks you to make or change a skill. It returns the skill builder's guide (how to work with someone who has never written one, what a skill can and cannot be, how to lay it out) and a small starter skill. It changes nothing.`;
+
+/** The folders a skill can be filed under, as the create tool lists them for an AI. */
+const FOLDERS = SKILL_FOLDERS.map(
+  (item) =>
+    `"${item.id}" (${item.name}: ${item.about.replace(/\.$/, "")}${item.id === SLICE_FOLDER ? "; only a Slice admin can choose it" : ""})`,
+).join(", ");
 
 const CREATE = `Create a new Slice skill for the signed-in member, who becomes its owner. Call this once, before publishing, unless the member gives you the ID of a skill that exists: an ID in their message means the skill is there already, so do not create another.
 
@@ -127,6 +134,12 @@ export function registerSkillTools(server: McpServer, service: Skills, identity:
           id: z.string().describe("The skill's permanent ID, for example slice-slides."),
           name: z.string().describe("The skill's name, up to 80 characters."),
           description: z.string().describe("One line on what it is for, up to 200 characters."),
+          folder: z
+            .enum(SKILL_FOLDER_IDS)
+            .optional()
+            .describe(
+              `The folder Slice OS files it under: ${FOLDERS}. Ask the member which fits; leave it out if none does.`,
+            ),
         })
         .strict(),
       annotations: writes,

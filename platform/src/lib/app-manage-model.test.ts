@@ -157,6 +157,12 @@ describe("editing an app's settings", () => {
     });
   });
 
+  it("says which folder a skill is in on every save, none included, and nothing for an app", () => {
+    expect(toCommand({ ...saved, folder: "strategy" }, true)).toMatchObject({ folder: "strategy" });
+    expect(toCommand(saved, true)).toMatchObject({ folder: null });
+    expect(toCommand({ ...saved, folder: "strategy" })).not.toHaveProperty("folder");
+  });
+
   it("asks before opening a private app to everyone, and only then", () => {
     expect(needsPublicConfirmation(saved, { ...saved, visibility: "public" })).toBe(true);
     expect(needsPublicConfirmation(saved, saved)).toBe(false);

@@ -81,9 +81,13 @@ export function setUse(draft: Draft, id: UseCaseId, on: boolean): Draft {
   return { ...draft, uses: knownUseCases([...chosen, id]) };
 }
 
-/** The whole settings as one save; the server tidies and checks them. */
-export function toCommand(draft: Draft): Command {
-  return { type: "app.update", ...draft };
+/**
+ * The whole settings as one save; the server tidies and checks them. A skill's save always says
+ * which folder it is in, none included, so taking it out of its folder is saved too.
+ */
+export function toCommand(draft: Draft, skill = false): Command {
+  const { folder, ...rest } = draft;
+  return { type: "app.update", ...rest, ...(skill ? { folder: folder ?? null } : {}) };
 }
 
 /** Opening a private app to everyone is the one change that asks first. */

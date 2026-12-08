@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppCard } from "@slice/ui";
+import { skillFolder } from "../membership/skill-folders";
 import { useCaseName, type UseCaseId } from "../membership/use-cases";
 import { OwnerChips } from "../people/owner-chips";
 import {
@@ -11,6 +12,7 @@ import {
   groupTiles,
   isGroup,
   isSort,
+  skillFolders,
   SORTS,
   sortTiles,
   usesAmong,
@@ -22,6 +24,7 @@ import { browse, type TabId, type VisibleApp } from "./app-sections";
 import { AppTabsView, SIDE_SLOT, tabForHash } from "./app-tabs";
 import { tabCounts } from "./app-tiles";
 import { getAboutUrl, getAppUrl } from "./apps";
+import { addressWithFolder, folderInAddress, SkillFolders } from "./skill-folder-view";
 
 export type { VisibleApp } from "./app-sections";
 
@@ -72,14 +75,28 @@ function PlusIcon() {
 function Tiles({
   apps,
   onMenu,
+  showFolder = false,
 }: {
   apps: VisibleApp[];
   onMenu?: (kind: AppPopupKind, id: string) => void;
+  /** Whether a skill's card names its folder, as it does while its folder is not on screen. */
+  showFolder?: boolean;
 }) {
   return (
     <div className="app-grid">
       {apps.map(
-        ({ app, kind, isPrivate, canManage, href, unavailable, standing, owners = [], uses }) => (
+        ({
+          app,
+          kind,
+          isPrivate,
+          canManage,
+          href,
+          unavailable,
+          standing,
+          owners = [],
+          uses,
+          folder,
+        }) => (
           <AppCard
             key={app.id}
             name={app.name}
@@ -91,6 +108,7 @@ function Tiles({
             workInProgress={app.workInProgress}
             isPrivate={isPrivate}
             tags={uses?.flatMap((id) => useCaseName(id) ?? [])}
+            folder={showFolder ? skillFolder(folder)?.name : undefined}
             unavailableLabel={unavailable}
             standingLabel={standing}
             owners={
@@ -240,6 +258,7 @@ export function AppGridView({
   startingGroup = "kind",
   startingSort = "name",
   startingUses = [],
+  startingFolder = null,
 }: {
   state: AppGridState;
   /** Opens an app's details or settings. Without it the cards have no three dots. */
@@ -264,6 +283,8 @@ export function AppGridView({
   startingGroup?: GroupBy;
   startingSort?: SortBy;
   startingUses?: readonly UseCaseId[];
+  /** The skill folder that starts open, which only a test asks for; a browser reads the address. */
+  startingFolder?: string | null;
 }) {
   const [query, setQuery] = useState(startingQuery);
   const [tab, setTab] = useState<TabId>(startingTab);
@@ -282,6 +303,18 @@ export function AppGridView({
   const [group, setGroup] = useState<GroupBy>(startingGroup);
   const [sort, setSort] = useState<SortBy>(startingSort);
   const [uses, setUses] = useState<readonly UseCaseId[]>(startingUses);
+  // Which skill folder is open is in the address, so back closes it and a link opens it.
+  const [folder, setFolder] = useState<string | null>(startingFolder);
+  useEffect(() => {
+    const read = () => setFolder(folderInAddress(window.location.search));
+    read();
+    window.addEventListener("popstate", read);
+    return () => window.removeEventListener("popstate", read);
+  }, []);
+  const openFolder = (next: string | null) => {
+    setFolder(next);
+    window.history.pushState(null, "", addressWithFolder(window.location, next));
+  };
   useEffect(() => {
     try {
       const was = JSON.parse(window.localStorage.getItem(ARRANGE_KEY) ?? "null") as {
@@ -525,8 +558,27 @@ export function AppGridView({
             </h2>
             {found > 0 ? (
               arranged.map((item) =>
-                item.title === "" ? (
-                  <Tiles key={item.key} apps={item.tiles} onMenu={onMenu} />
+                // Skills are shown in their folders while nothing narrows them and some are filed.
+                group === "kind" &&
+                item.key === "skills" &&
+                !searching &&
+                uses.length === 0 &&
+                item.tiles.some((tile) => tile.folder) ? (
+                  <section
+                    key={item.key}
+                    className="app-section"
+                    aria-labelledby={`${item.key}-${current.id}`}
+                  >
+                    <SkillFolders
+                      folders={skillFolders(item.tiles)}
+                      open={folder}
+                      onOpen={openFolder}
+                      headingId={`${item.key}-${current.id}`}
+                      renderTiles={(shown) => <Tiles apps={shown.tiles} onMenu={onMenu} />}
+                    />
+                  </section>
+                ) : item.title === "" ? (
+                  <Tiles key={item.key} apps={item.tiles} onMenu={onMenu} showFolder />
                 ) : (
                   <section
                     key={item.key}
@@ -543,7 +595,7 @@ export function AppGridView({
                         </>
                       )}
                     </h3>
-                    <Tiles apps={item.tiles} onMenu={onMenu} />
+                    <Tiles apps={item.tiles} onMenu={onMenu} showFolder />
                   </section>
                 ),
               )

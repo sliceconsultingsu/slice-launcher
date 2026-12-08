@@ -16,16 +16,16 @@ Each tab lists its skills under **Skills** in one alphabetical grid. With three 
 
 ## The folders
 
-| ID | Name | One line | Starts with |
-| --- | --- | --- | --- |
-| `slice` | Slice | The firm's own way of doing things. | Status Reports, Slice organization history |
-| `strategy` | Strategy | Frameworks for a client's position and choices. | SWOT analysis, Porter's five forces, PESTLE analysis, Ansoff matrix, Pre-mortem, Change management, Stakeholder map |
-| `research` | Research | Markets, competitors and customers. | Market sizing, Competitor analysis, Competitive intelligence, Survey design, Personas, Customer research |
-| `finance` | Finance | Statements, models and valuation. | Financial analyst, DCF model, Comparable company analysis, Three-statement model, Competitive landscape deck |
-| `winning-work` | Winning work | Finding clients and writing what wins them. | Account research, Prospecting, Outreach drafts, Cold email, Proposal builder, Contract and proposal writer, Grant and RFP writer, NIH grants |
-| `delivery` | Running projects | Plans, status, process and meetings. | Senior project manager, Status report (general), Process mapper, Process documentation, Meeting summary, Meeting analyzer, Onboarding plan, Internal communications |
-| `marketing` | Marketing | Social, content and analytics. | Social media, Content strategy, Marketing analytics |
-| `writing` | Writing and slides | Decks, pages and clear words. | Board deck builder, Web slides, Humanizer, Prompt master, software-ui-skill |
+| ID             | Name               | One line                                        | Starts with                                                                                                                                                         |
+| -------------- | ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slice`        | Slice              | The firm's own way of doing things.             | Status Reports, Slice organization history                                                                                                                          |
+| `strategy`     | Strategy           | Frameworks for a client's position and choices. | SWOT analysis, Porter's five forces, PESTLE analysis, Ansoff matrix, Pre-mortem, Change management, Stakeholder map                                                 |
+| `research`     | Research           | Markets, competitors and customers.             | Market sizing, Competitor analysis, Competitive intelligence, Survey design, Personas, Customer research                                                            |
+| `finance`      | Finance            | Statements, models and valuation.               | Financial analyst, DCF model, Comparable company analysis, Three-statement model, Competitive landscape deck                                                        |
+| `winning-work` | Winning work       | Finding clients and writing what wins them.     | Account research, Prospecting, Outreach drafts, Cold email, Proposal builder, Contract and proposal writer, Grant and RFP writer, NIH grants                        |
+| `delivery`     | Running projects   | Plans, status, process and meetings.            | Senior project manager, Status report (general), Process mapper, Process documentation, Meeting summary, Meeting analyzer, Onboarding plan, Internal communications |
+| `marketing`    | Marketing          | Social, content and analytics.                  | Social media, Content strategy, Marketing analytics                                                                                                                 |
+| `writing`      | Writing and slides | Decks, pages and clear words.                   | Board deck builder, Web slides, Humanizer, Prompt master, software-ui-skill                                                                                         |
 
 A skill in no folder is shown under **Other**, last.
 
