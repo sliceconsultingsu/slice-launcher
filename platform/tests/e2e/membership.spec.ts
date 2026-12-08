@@ -25,6 +25,8 @@ async function saveAccess(page: Page) {
 test("onboarding, approval, persistent profile, permission changes, revocation and suspension", async ({
   browser,
 }) => {
+  // One long journey: about 26 seconds on a fast CI runner, so a slower one passed 30.
+  test.slow();
   const { context: memberContext, page: member } = await signedPage(browser, "member@example.test");
   const { context: ownerContext, page: owner } = await signedPage(browser, "owner@example.test");
   try {
