@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesDeps, filesEnabled } from "./runtime";
+import { filesDeps, filesEnabled, openWithEnabled } from "./runtime";
 
 describe("the switch for Files", () => {
   const bucket = {};
@@ -14,6 +14,21 @@ describe("the switch for Files", () => {
     expect(filesEnabled({ FILES_ENABLED: "true" })).toBe(false);
     expect(filesEnabled({ FILES: bucket })).toBe(false);
     expect(filesEnabled({})).toBe(false);
+  });
+});
+
+describe("the switch for Open with", () => {
+  const on = { FILES_OPEN_WITH: "true", FILES_ENABLED: "true", FILES: {} };
+
+  it("is on only for the exact setting, while Files itself is on", () => {
+    expect(openWithEnabled(on)).toBe(true);
+  });
+
+  it("stays off for anything else", () => {
+    expect(openWithEnabled({ ...on, FILES_OPEN_WITH: "TRUE" })).toBe(false);
+    expect(openWithEnabled({ ...on, FILES_ENABLED: "false" })).toBe(false);
+    expect(openWithEnabled({ FILES_OPEN_WITH: "true", FILES_ENABLED: "true" })).toBe(false);
+    expect(openWithEnabled({ FILES_ENABLED: "true", FILES: {} })).toBe(false);
   });
 });
 

@@ -47,7 +47,14 @@ export const FILE_LIMITS = {
   /** How much of a table or a text the page draws. */
   previewRows: 200,
   previewBytes: 512 * 1024,
+  /** How long an app keeps a file a person handed it, from the last day it used it. */
+  openDays: 30,
+  /** How many endings one app may say it opens. */
+  openEndings: 20,
 } as const;
+
+/** What an app names a kind of file by: what follows the last full stop of a name. */
+export const ENDING = /^[a-z0-9]{1,10}$/;
 
 const ENDINGS: Record<Exclude<FileKind, "other">, string> = {
   document: "docx doc odt rtf md markdown txt tex",
@@ -99,13 +106,13 @@ const DRAWN: Record<string, [type: string, draw: NonNullable<Served["draw"]>]> =
 };
 
 /** What follows the last full stop of a name, in small letters; empty when there is none. */
-function ending(name: string): string {
+export function endingOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
 export function kindOf(name: string): FileKind {
-  return KIND_OF.get(ending(name)) ?? "other";
+  return KIND_OF.get(endingOf(name)) ?? "other";
 }
 
 /**
@@ -114,7 +121,7 @@ export function kindOf(name: string): FileKind {
  * web page someone uploaded is never shown as a page.
  */
 export function served(name: string): Served {
-  const drawn = Object.hasOwn(DRAWN, ending(name)) ? DRAWN[ending(name)] : undefined;
+  const drawn = Object.hasOwn(DRAWN, endingOf(name)) ? DRAWN[endingOf(name)] : undefined;
   if (!drawn) return { type: "application/octet-stream", inline: false, draw: null };
   return { type: drawn[0], inline: true, draw: drawn[1] };
 }
