@@ -263,11 +263,13 @@ export function SendingView({
   onCopy,
   onNewer,
   onDismiss,
+  onStop,
 }: {
   sending: Sending[];
   onCopy: (item: Sending) => void;
   onNewer: (item: Sending) => void;
   onDismiss: (item: Sending) => void;
+  onStop: (item: Sending) => void;
 }) {
   if (sending.length === 0) return null;
   return (
@@ -283,6 +285,9 @@ export function SendingView({
               <span className="files-sending-note">
                 {showBytes(item.sent)} of {showBytes(item.bytes)}
               </span>
+              <button type="button" className="text-button" onClick={() => onStop(item)}>
+                Stop<span className="sr-only"> sending {item.name}</span>
+              </button>
             </>
           )}
           {item.state === "done" && <span className="files-sending-note">Saved</span>}

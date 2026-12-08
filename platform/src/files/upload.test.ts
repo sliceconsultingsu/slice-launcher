@@ -153,6 +153,18 @@ describe("sending a file", () => {
     expect(calls.some((call) => call.path.endsWith("/2"))).toBe(false);
   });
 
+  it("gives the upload up when finishing it fails for another reason", async () => {
+    const { calls, fetchFn } = server((call) =>
+      call.path.endsWith("/done")
+        ? Response.json({ error: "Files could not be reached. Please try again." }, { status: 500 })
+        : normal(call),
+    );
+    await expect(send(blob(10), { onProgress: () => {}, fetch: fetchFn })).rejects.toThrow(
+      "Files could not be reached. Please try again.",
+    );
+    expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/files/uploads/up1" });
+  });
+
   it("keeps a saved-over upload as a copy", async () => {
     const { calls, fetchFn } = server(() => Response.json({ file: saved }, { status: 201 }));
     expect(await keepAsCopy("up1", fetchFn)).toEqual(saved);

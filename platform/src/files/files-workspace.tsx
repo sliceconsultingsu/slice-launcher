@@ -71,6 +71,8 @@ export function FilesWorkspace() {
   // Files are sent one at a time, in the order they were chosen.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const lines = useRef(0);
+  // One way to stop each file being sent, by its line.
+  const stoppers = useRef(new Map<number, AbortController>());
 
   useEffect(() => {
     const kept = window.localStorage.getItem(LAYOUT_KEY);
@@ -157,11 +159,14 @@ export function FilesWorkspace() {
               },
         ]);
         if (refused) continue;
+        const stopper = new AbortController();
+        stoppers.current.set(key, stopper);
         queue.current = queue.current.then(async () => {
           try {
             const result = await send(file, {
               replaces,
               onProgress: (sent) => change(key, { sent }),
+              signal: stopper.signal,
             });
             if ("savedOver" in result) {
               change(key, { state: "saved-over", upload: result.savedOver.upload });
@@ -180,10 +185,15 @@ export function FilesWorkspace() {
               }
             }
           } catch (error) {
-            change(key, {
-              state: "failed",
-              error: error instanceof Error ? error.message : UNREACHABLE,
-            });
+            // A file the person stopped just goes; the upload was already given up.
+            if (stopper.signal.aborted) drop(key);
+            else
+              change(key, {
+                state: "failed",
+                error: error instanceof Error ? error.message : UNREACHABLE,
+              });
+          } finally {
+            stoppers.current.delete(key);
           }
         });
       }
@@ -497,6 +507,7 @@ export function FilesWorkspace() {
           <SendingView
             sending={sending}
             onDismiss={(item) => drop(keyOf(item))}
+            onStop={(item) => stoppers.current.get(keyOf(item))?.abort()}
             onCopy={(item) => {
               if (!item.upload) return;
               change(keyOf(item), { state: "sending", sent: item.bytes });

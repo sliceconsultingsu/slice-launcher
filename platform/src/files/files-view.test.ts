@@ -210,6 +210,7 @@ describe("uploading from the page", () => {
         onCopy: () => {},
         onNewer: () => {},
         onDismiss: () => {},
+        onStop: () => {},
       }),
     );
 
@@ -229,6 +230,17 @@ describe("uploading from the page", () => {
     expect(html).toContain("812 KB of 4.2 MB");
     expect(html).toContain('<progress max="4404019" value="831488" aria-hidden="true"></progress>');
     expect(html).toContain("notes.txt");
+  });
+
+  it("offers to stop each file while it is being sent", () => {
+    const html = sending([
+      { name: "clip.mp4", bytes: 100, sent: 10, state: "sending" },
+      { name: "notes.txt", bytes: 10, sent: 10, state: "done" },
+    ]);
+    expect(html).toContain(
+      '<button type="button" class="text-button">Stop<span class="sr-only"> sending clip.mp4</span></button>',
+    );
+    expect(html.match(/>Stop</g)).toHaveLength(1);
   });
 
   it("shows the server's sentence for one that failed", () => {

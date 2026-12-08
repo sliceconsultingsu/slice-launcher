@@ -302,6 +302,47 @@ test("a sheet opened on a phone keeps its headings and columns", async ({ browse
   }
 });
 
+test("a member can stop a file while it is being sent, and nothing is kept", async ({
+  browser,
+}) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const kim = await signIn(browser, "kim.files@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, kim.context, "Kim Example");
+    const page = kim.page;
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // The first piece is held until the file has been stopped.
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(/\/api\/files\/uploads\/[^/]+\/1$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/files");
+    await upload(page, [
+      { name: "draft.txt", mimeType: "text/plain", buffer: Buffer.from("A first draft.\n") },
+    ]);
+    const stop = page.getByRole("button", { name: "Stop sending draft.txt" });
+    await expect(stop).toBeVisible();
+    await accessible(page);
+    const given = page.waitForRequest(
+      (request) => request.method() === "DELETE" && /\/api\/files\/uploads\//.test(request.url()),
+    );
+    await stop.click();
+    release();
+    await given;
+    await expect(page.getByRole("list", { name: "Uploads" })).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByText("Nothing here yet. Upload a file, or drop one anywhere on this page."),
+    ).toBeVisible();
+  } finally {
+    await owner.context.close();
+    await kim.context.close();
+  }
+});
+
 test("with Files switched off there is no link, and the page says so", async ({ browser }) => {
   const ana = await signIn(browser, "ana.files@example.test");
   try {

@@ -5,7 +5,7 @@
 // not deleted, as a viewer, and each time they open one nobody shared with them it is noted.
 import { MembershipError, type Member, type State } from "../membership/contracts";
 import { imageType } from "../membership/photo";
-import type { FileBytes } from "./bytes";
+import type { FileBytes, Piece } from "./bytes";
 import type { FileRecords, FileRow, UploadRow } from "./records";
 import {
   FILE_LIMITS,
@@ -70,10 +70,13 @@ export type Shared = { member: { id: string; name: string }; role: "viewer" | "e
 const SCOPES = ["yours", "shared", "deleted"] as const;
 const THUMB_ENDING = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 
-/** Notes a Slice admin opening a file nobody shared with them. It names no file: only IDs. */
-function noteAdmin(admin: string, file: FileRow): void {
+/**
+ * Notes a Slice admin looking at a file nobody shared with them: its details, its bytes or its
+ * small picture. It names no file: only IDs.
+ */
+function noteAdmin(admin: string, file: FileRow, what: "details" | "bytes" | "small picture") {
   console.info(
-    JSON.stringify({ event: "files.admin_opened", admin, file: file.id, owner: file.owner }),
+    JSON.stringify({ event: "files.admin_opened", what, admin, file: file.id, owner: file.owner }),
   );
 }
 
@@ -297,7 +300,15 @@ export class Files {
       throw new MembershipError(400, "That piece is not the size it should be.");
     if (!row.upload) throw new MembershipError(400, "Every piece of this upload has arrived.");
     if (row.fileId) await this.replaceable(me, row.fileId);
-    await this.records.keepPiece(upload, await this.bytes.piece(row.store, row.upload, n, body));
+    let piece: Piece;
+    try {
+      piece = await this.bytes.piece(row.store, row.upload, n, body);
+    } catch (error) {
+      // Given up while this piece was on its way: there is no upload any more.
+      if (!(await this.records.upload(upload))) throw noUpload();
+      throw error;
+    }
+    await this.records.keepPiece(upload, piece);
     return { piece: n };
   }
 
@@ -496,6 +507,7 @@ export class Files {
         throw new MembershipError(403, "Only a Slice admin can see another member's files.");
       if (scope !== "yours")
         throw new MembershipError(400, "An admin sees only a member's files in use.");
+      console.info(JSON.stringify({ event: "files.admin_listed", admin: me.id, member: whose }));
     }
     const kind = KINDS.find((known) => known.id === q.kind)?.id;
     if (q.kind !== undefined && !kind) throw new MembershipError(400, "Choose a kind of file.");
@@ -539,7 +551,8 @@ export class Files {
       shares?: Shared[];
     }
   > {
-    const { file, role } = await this.found(me, id);
+    const { file, role, asAdmin } = await this.found(me, id);
+    if (asAdmin) noteAdmin(me.id, file, "details");
     const view = this.view(file, role, state);
     const versions = await this.records.versions(id);
     return {
@@ -569,7 +582,7 @@ export class Files {
     headers: Record<string, string>;
   }> {
     const { file, asAdmin } = await this.found(me, id);
-    if (asAdmin) noteAdmin(me.id, file);
+    if (asAdmin) noteAdmin(me.id, file, "bytes");
     let { store, bytes: size } = file;
     if (options.version !== undefined && options.version !== file.version) {
       const kept = (await this.records.versions(id)).find(
@@ -658,7 +671,8 @@ export class Files {
     me: Member,
     id: string,
   ): Promise<{ body: ReadableStream<Uint8Array>; headers: Record<string, string> } | null> {
-    const { file } = await this.found(me, id);
+    const { file, asAdmin } = await this.found(me, id);
+    if (asAdmin) noteAdmin(me.id, file, "small picture");
     const object = file.thumb ? await this.bytes.get(file.thumb) : null;
     if (!file.thumb || !object) return null;
     return {

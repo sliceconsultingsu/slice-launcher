@@ -330,7 +330,8 @@ describe("the addresses of Files", () => {
       expect(await told(call(ada, "GET", "?member=ana"))).toMatchObject({
         files: [{ id: file.id, role: "viewer" }],
       });
-      expect(opened).toHaveBeenCalledTimes(1);
+      // The opening and the listing are each noted.
+      expect(opened).toHaveBeenCalledTimes(2);
     } finally {
       opened.mockRestore();
     }

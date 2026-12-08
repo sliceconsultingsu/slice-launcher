@@ -325,6 +325,25 @@ describe("uploading a new file", () => {
     await expect(files.done(ana, state, upload)).rejects.toMatchObject(NO_UPLOAD);
   });
 
+  it("says there is no upload when a piece arrives just after it was given up", async () => {
+    // The upload is given up between the check that it exists and the piece reaching the bucket.
+    let upload = "";
+    const racing: FileBytes = {
+      ...bytes,
+      piece: async (key, bucketUpload, n, body) => {
+        await through.cancel(ana, upload);
+        return bytes.piece(key, bucketUpload, n, body);
+      },
+    };
+    const through = new Files({ records, bytes: racing });
+    const started = await through.start(ana, { name: "a.txt", bytes: 10 });
+    upload = started.upload;
+    await expect(through.piece(ana, started.upload, 1, content(10).buffer)).rejects.toMatchObject(
+      NO_UPLOAD,
+    );
+    expect(reported).not.toHaveBeenCalled();
+  });
+
   it("no longer takes an upload that was left for more than 24 hours", async () => {
     const { upload } = await files.start(ana, { name: "a.txt", bytes: 10 });
     minutes(24 * 60 - 1);
@@ -1344,14 +1363,22 @@ describe("sharing a file", () => {
       expect(about).not.toHaveProperty("shares");
       expect(await read((await files.content(ada, file.id, open)).body)).toEqual(content(10, 4));
       expect(await files.thumb(ada, file.id)).toBeNull();
-      // Opening a file nobody shared with them is noted, by ID only.
+      // Each look at a file nobody shared with them is noted, by ID only.
       expect(opened.mock.calls.map((call) => JSON.parse(String(call[0])))).toEqual([
-        { event: "files.admin_opened", admin: "ada", file: file.id, owner: "ana" },
+        { event: "files.admin_opened", what: "details", admin: "ada", file: file.id, owner: "ana" },
+        { event: "files.admin_opened", what: "bytes", admin: "ada", file: file.id, owner: "ana" },
+        {
+          event: "files.admin_opened",
+          what: "small picture",
+          admin: "ada",
+          file: file.id,
+          owner: "ana",
+        },
       ]);
       // The owner, and someone it was shared with, are not noted.
       await files.content(ana, file.id, open);
       await files.content(max, file.id, open);
-      expect(opened).toHaveBeenCalledTimes(1);
+      expect(opened).toHaveBeenCalledTimes(3);
     } finally {
       opened.mockRestore();
     }
@@ -1439,7 +1466,12 @@ describe("what a Slice admin is shown", () => {
     await files.remove(ana, binned.id);
     await put(max, content(10), { name: "max.txt" });
     const admins = { ...state, members: [...state.members, ada] };
+    const opened = vi.spyOn(console, "info").mockImplementation(() => undefined);
     const listed = await files.list(ada, admins, { member: "ana" });
+    // Seeing a member's list is noted too, by ID only.
+    const noted = opened.mock.calls.map((call) => JSON.parse(String(call[0])));
+    opened.mockRestore();
+    expect(noted).toEqual([{ event: "files.admin_listed", admin: "ada", member: "ana" }]);
     expect(listed.files).toMatchObject([
       { id: kept.id, role: "viewer", owner: { id: "ana", name: "Ana Example" } },
     ]);

@@ -103,7 +103,12 @@ export async function send(
     const told = (await done.json()) as { upload: string; current: number };
     return { savedOver: { upload: told.upload, current: told.current } };
   }
-  if (!done.ok) throw new Error(await sentence(done));
+  if (!done.ok) {
+    const problem = await sentence(done);
+    // Given up, so it does not hold room against the allowance until it is cleared away.
+    await cancel();
+    throw new Error(problem);
+  }
   return { file: ((await done.json()) as { file: FileView }).file };
 }
 

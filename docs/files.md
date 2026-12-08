@@ -56,7 +56,7 @@ A file is private to the person who made it. Its owner shares it with named, act
 | Anyone else     | Nothing: they are told there is no such file                           |
 
 - **Someone who is nothing on a file is answered 404,** never 403, so they are not told that it exists.
-- **A Slice admin can open any member's file,** as a viewer: open it and download it, never rename, share, delete or replace it. Members should know this before they keep something here. A deleted file stays its owner's alone. An admin finds a member's files through **Storage by person**. Each time an admin opens a file nobody shared with them, the log notes it with the admin's, the file's and the owner's IDs. A Slice admin is a member marked **Slice admin** in [membership](membership.md), not a membership admin.
+- **A Slice admin can open any member's file,** as a viewer: open it and download it, never rename, share, delete or replace it. Members should know this before they keep something here. A deleted file stays its owner's alone. An admin finds a member's files through **Storage by person**. Each time an admin lists a member's files, or looks at one nobody shared with them (its details, its bytes or its small picture), the log notes it with IDs only. A Slice admin is a member marked **Slice admin** in [membership](membership.md), not a membership admin.
 - **There is no link for people outside Slice and no "everyone at Slice" setting.**
 - **A file's owner does not change, and a leaver's files stay.** When its owner is no longer an active member, the people it was shared with keep it, a Slice admin can still open it, and it still counts in the admin's table. Nothing is handed over or deleted when someone leaves.
 
@@ -118,7 +118,7 @@ A picture can have a small copy of itself for its tile. The page that uploads th
 - **A file's address is not a secret.** Having it gets nobody in; the check on every request does.
 - **A file's name cannot add to an answer's headers.** The name a download is saved under is sent in a form in which no character of the name appears as itself unless it is a letter, a digit, a space or one of `. - ( )`.
 - **Member apps are not given Files.** No app's page or server code, and no member's AI, can list, read or save a file.
-- **What is written to the log names no file.** A failure to clear something up, and a Slice admin opening a member's file, are noted with IDs only.
+- **What is written to the log names no file.** A failure to clear something up, and a Slice admin looking at a member's files, are noted with IDs only.
 
 ## The addresses
 
