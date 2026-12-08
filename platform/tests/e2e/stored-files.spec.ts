@@ -247,6 +247,37 @@ test("a member keeps, looks at, shares, versions, deletes and restores files", a
   }
 });
 
+test("a sheet opened on a phone keeps its headings and columns", async ({ browser }) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const lee = await signIn(browser, "lee.files@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, lee.context, "Lee Example");
+    const page = lee.page;
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/files");
+    await upload(page, [
+      {
+        name: "budget.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("Item,Owner,Cost\nTravel,Lee,120\nVenue,Sam,300\n"),
+      },
+    ]);
+    await expect(page.getByRole("button", { name: "More for budget.csv" })).toBeVisible();
+    await choose(page, "budget.csv", "Open");
+    const sheet = page.getByRole("dialog", { name: "budget.csv" });
+    await expect(sheet.getByRole("columnheader", { name: "Cost" })).toBeVisible();
+    const cost = sheet.getByRole("cell", { name: "120" });
+    await expect(cost).toBeVisible();
+    // The last column stays in its row, under its heading.
+    expect(await cost.evaluate((cell) => getComputedStyle(cell).position)).toBe("static");
+    await accessible(page);
+  } finally {
+    await owner.context.close();
+    await lee.context.close();
+  }
+});
+
 test("with Files switched off there is no link, and the page says so", async ({ browser }) => {
   const ana = await signIn(browser, "ana.files@example.test");
   try {

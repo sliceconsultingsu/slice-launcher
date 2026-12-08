@@ -4548,11 +4548,29 @@ a.member-row:hover {
   white-space: pre-wrap;
   word-break: break-word;
 }
-.files-preview .files-table {
+/* A sheet keeps its rows and columns at every width, and scrolls when it is wider than the window. */
+.files-sheet {
   max-height: 70vh;
   overflow: auto;
-  box-shadow: none;
-  padding: 0;
+}
+.files-sheet table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.files-sheet th,
+.files-sheet td {
+  padding: 8px 16px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.files-sheet thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 .files-preview-actions {
   margin: 16px 0 0;

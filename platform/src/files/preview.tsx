@@ -70,7 +70,7 @@ export function PreviewView({
         ) : file.draw === "text" ? (
           <pre className="files-preview-text">{text}</pre>
         ) : file.draw === "table" ? (
-          <div className="files-table">
+          <div className="files-sheet">
             <table>
               <thead>
                 <tr>
