@@ -182,16 +182,23 @@ export class FileRecords {
   /**
    * The file and its first version, together. Given the upload it came from, it is made only
    * while that upload is under way, and the upload is forgotten in the same step, so one upload
-   * never makes two files. False when the upload was already finished: then nothing is made.
+   * never makes two files. With `most`, it is made only while everything its owner keeps, their
+   * other uploads under way, and this file come to at most `most` bytes, checked in the same
+   * statement. False when the upload was already finished or it did not fit: then nothing is made.
    */
-  async create(file: FileRow, upload?: string): Promise<boolean> {
+  async create(file: FileRow, upload?: string, most?: number): Promise<boolean> {
     const [made] = await this.db.batch([
       this.db
         .prepare(
           `INSERT INTO files (id, owner, name, kind, version, bytes, store, thumb, made_by,
              created_at, changed_at, changed_by, deleted_at)
            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-           WHERE ? IS NULL OR EXISTS (SELECT 1 FROM file_uploads WHERE id = ?)`,
+           WHERE (? IS NULL OR EXISTS (SELECT 1 FROM file_uploads WHERE id = ?))
+             AND (SELECT COALESCE(SUM(bytes), 0) FROM (
+                    SELECT DISTINCT v.store, v.bytes FROM file_versions v
+                    JOIN files f ON f.id = v.file_id WHERE f.owner = ?))
+               + (SELECT COALESCE(SUM(bytes), 0) FROM file_uploads WHERE owner = ? AND id IS NOT ?)
+               + ? <= ?`,
         )
         .bind(
           file.id,
@@ -209,6 +216,11 @@ export class FileRecords {
           file.deletedAt,
           upload ?? null,
           upload ?? null,
+          file.owner,
+          file.owner,
+          upload ?? null,
+          file.bytes,
+          most ?? Number.MAX_SAFE_INTEGER,
         ),
       this.db
         .prepare(

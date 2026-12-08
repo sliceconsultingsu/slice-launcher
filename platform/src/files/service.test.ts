@@ -642,6 +642,48 @@ describe("putting a newer version in a file's place", () => {
     expect(bytes.keys()).toHaveLength(3);
   });
 
+  it("holds the keeper's allowance when two copies are kept at the same moment", async () => {
+    const first = await put(ana, content(100), { name: "deck.pptx" });
+    await share(first.id, max, "editor");
+    const replaces = { id: first.id, version: 1 };
+    let again: Promise<unknown> | undefined;
+    let armed = false;
+    class Together extends FileRecords {
+      // The second copy is kept whole after the first has read what Max uses, and before it writes.
+      override async used(owner: string): Promise<number> {
+        const value = await super.used(owner);
+        if (armed) {
+          armed = false;
+          again = through.done(max, state, second, { copy: true }).catch((error: unknown) => error);
+          await again;
+        }
+        return value;
+      }
+    }
+    const through: Files = new Files({
+      records: new Together(fixture.db),
+      bytes,
+      now: () => clock,
+    });
+    const one = await send(max, content(300), { replaces }, through);
+    const second = await send(max, content(300), { replaces }, through);
+    await through.done(ana, state, await send(ana, content(200), { replaces }, through));
+    await records.create(stored("maxes", { owner: "max", bytes: 5 * GIB - 400 }));
+    armed = true;
+    const results = [
+      await through.done(max, state, one, { copy: true }).catch((error: unknown) => error),
+      await again,
+    ];
+    expect(results).toContainEqual(
+      expect.objectContaining({
+        status: 413,
+        message: "That would take you over your 5 GB. Delete something first, and empty Deleted.",
+      }),
+    );
+    expect(results.filter((result) => !(result instanceof Error))).toHaveLength(1);
+    expect(await records.used("max")).toBeLessThanOrEqual(5 * GIB);
+  });
+
   it("names a copy after the file, with or without an ending, within 200 characters", async () => {
     const copyOf = async (name: string) => {
       const first = await put(ana, content(1), { name });

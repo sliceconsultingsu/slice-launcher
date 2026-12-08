@@ -296,7 +296,8 @@ export class Files {
     const copy = options.copy === true && row.fileId !== null;
     const replaced = row.fileId && !copy ? await this.replaceable(me, row.fileId) : null;
     if (copy) {
-      // A copy is its keeper's own, so it is their allowance it has to fit in.
+      // A copy is its keeper's own, so it is their allowance it has to fit in. Asked first so the
+      // usual refusal costs nothing; it is held for certain where the copy is written, below.
       const mine = (await this.records.used(me.id)) - (row.owner === me.id ? row.bytes : 0);
       if (mine + row.bytes > FILE_LIMITS.personBytes)
         throw new MembershipError(413, OVER_ALLOWANCE);
@@ -342,7 +343,7 @@ export class Files {
     };
     let made: boolean;
     try {
-      made = await this.records.create(file, upload);
+      made = await this.records.create(file, upload, copy ? FILE_LIMITS.personBytes : undefined);
     } catch (error) {
       // Bytes with no record would be kept for ever and listed nowhere. Bytes another request
       // saved from the same upload are not this one's to remove.
@@ -351,8 +352,13 @@ export class Files {
       await this.records.endUpload(upload).catch(() => undefined);
       throw error;
     }
-    // The same upload was finished at the same moment by another request, which kept the file.
-    if (!made) throw noUpload();
+    if (!made) {
+      // The same upload was finished at the same moment by another request, which kept the file;
+      // or another copy kept in that moment took the room this one needed. Then the upload stays.
+      if (copy && (await this.records.upload(upload)))
+        throw new MembershipError(413, OVER_ALLOWANCE);
+      throw noUpload();
+    }
     return this.view(file, "owner", state);
   }
 

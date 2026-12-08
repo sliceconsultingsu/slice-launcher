@@ -349,6 +349,21 @@ describe("finishing an upload", () => {
     expect(await count("file_versions")).toBe(1);
   });
 
+  it("makes a file only while it fits the allowance it is given, not counting its own upload", async () => {
+    await records.create(file("a", { bytes: 600 }));
+    await records.startUpload(upload("u1", { bytes: 300, store: "files/b/v1" }));
+    await records.startUpload(upload("u2", { bytes: 100, store: "files/x/u2" }));
+    // 600 kept and 100 under way elsewhere: 300 more fits in 1000, 301 does not.
+    expect(await records.create(file("b", { bytes: 301, store: "files/b/v1" }), "u1", 1000)).toBe(
+      false,
+    );
+    expect(await records.upload("u1")).not.toBeNull();
+    expect(await records.create(file("b", { bytes: 300, store: "files/b/v1" }), "u1", 1000)).toBe(
+      true,
+    );
+    expect(await records.upload("u1")).toBeNull();
+  });
+
   it("forgets the upload a newer version came from only if that version was saved", async () => {
     await records.create(file("a"));
     const next = (store: string) => ({
