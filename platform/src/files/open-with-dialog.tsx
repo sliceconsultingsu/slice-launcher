@@ -73,7 +73,7 @@ export function OpenWithView({
           ))}
         </ul>
       )}
-      <p className="field-note">
+      <p className="field-note files-open-note">
         An app is given only this file, and acts as you: it can save a newer version only if you
         can.
       </p>
