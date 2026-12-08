@@ -53,6 +53,16 @@ Dependencies install without lifecycle scripts in production jobs. Production cr
 
 To switch off again, set `OPEN_PAGES_ENABLED` back to `"false"`. From that release no app answers anyone who is not signed in. Each app's setting is kept, and so is what its forms collected.
 
+### Switching Files on
+
+[Files](files.md) ships switched off: `FILES_ENABLED` is `"false"` in `platform/wrangler.jsonc`. While it is off, nothing reads the bucket or the tables from migration 0018, and every address under `/api/files` answers 503. Three things are the maintainer's to do by hand, in this order. None is done by a release.
+
+1. **Create the bucket `slice-files`** on Slice's Cloudflare account (`wrangler r2 bucket create slice-files`). The Worker's configuration names it, so it must exist before the first release that includes Files, switched on or not. If it is skipped, that release fails and the earlier one keeps serving.
+2. **Apply migration `0018_files.sql`** through the [approved process](migrations.md). It adds four empty tables and changes nothing else. If it is skipped and the switch is turned on, every address under `/api/files` still answers 503 `Files are switched off.`, and the log says `files_tables_missing`.
+3. **Set `FILES_ENABLED` to `"true"`** in a pull request of its own, after the page for Files is built and has been tried on a preview. If it is skipped, nothing changes for anyone.
+
+To switch off again, set `FILES_ENABLED` back to `"false"`. Every file and every record is kept, and nothing reads them until it is switched back on.
+
 ## Verification and provenance
 
 Health returns `{ "status": "ok", "release": "<40-character source SHA>" }` with `Cache-Control: no-store`. Local development defaults to `development`. Production verification requires:

@@ -1,6 +1,6 @@
 # Files: a place in Slice OS for what people make
 
-Status: **Ivan approved the larger design this belongs to on December 7, 2026, and asked for this stage to be planned. Nothing is built.** The larger design has five stages: Files, then editors for documents, sheets, slides, video, pictures and vector art that save into Files. This document is stage 1 only, written out in full. Everything marked _(proposed)_ is a recommendation he has not yet read line by line; the three questions at the end are his to answer before the work that depends on them.
+Status: **Ivan approved the larger design this belongs to on December 7, 2026, and asked for this stage to be planned. The store and its addresses were built the same day and are switched off ([the guide](../../files.md)); the page is not built.** The larger design has five stages: Files, then editors for documents, sheets, slides, video, pictures and vector art that save into Files. This document is stage 1 only, written out in full. Everything marked _(proposed)_ is a recommendation he has not yet read line by line; the three questions at the end are his to answer before the work that depends on them.
 
 ## Why
 

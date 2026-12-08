@@ -77,6 +77,16 @@ The builder's guide is held to the code: a test checks that every limit it state
 
 The member apps tests are written the way someone attacking Slice OS through an app would work: a session from another app, a pass replayed or sent to another person's browser, a path that climbs out of the app, a page on one app requesting another, a member suspended between two requests, and two publishes at the same moment. The front door and the pass page were also checked by breaking each access rule in turn and confirming a test failed.
 
+Floors added on December 7, 2026 for [Files](files.md), measured the same way:
+
+| Module        | Statements | Branches | Functions |  Lines | Gate floors (same order) |
+| ------------- | ---------: | -------: | --------: | -----: | ------------------------ |
+| files/rules   |       100% |   98.33% |      100% |   100% | 100 / 98 / 100 / 100     |
+| files/service |     97.79% |   96.83% |    92.75% | 99.61% | 97 / 96 / 92 / 99        |
+| files/api     |     99.13% |   94.89% |      100% |   100% | 99 / 94 / 100 / 100      |
+
+The Files tests run the list against a real local database and the bytes against both a store in memory and Miniflare's stand-in for the bucket; they do not show that Cloudflare's own R2 behaves the same. They are written around what could go wrong for a person: two people saving from the same version at the same moment, many uploads started at once against one allowance, a name or a file meant to run as a page or to add a header, an upload that sends more or less than it declared, someone whose membership or share ends partway through, and the bucket or the database refusing halfway. The 1 GB and 5 GB limits are checked with records of that size; the largest file really stored in a test is 20 MB. `files/bytes` and `files/records` have no floor of their own: they are thin, and every test of the service runs through them.
+
 `auth.ts` is the retired Cloudflare Access verifier. Production no longer calls `verifyIdentity`; it remains because the browser and team test servers sign their synthetic identities with it, and its `readCommand` still guards every write. `ai-connections/oauth.ts` has no floor because its tests run it inside Miniflare, which this measurement cannot see; `oauth-worker.test.ts` and `mcp-worker.test.ts` exercise it.
 
 These floors preserve measured coverage for the specific authorization/persistence modules, rounded down to whole percentages. There is no arbitrary repository-wide percentage. The tests exercise rejection behavior and unchanged state, not implementation strings. Auth's uncovered path is remote JWKS retrieval/cache; the synthetic key resolver deliberately cannot validate live Cloudflare availability. Empty app catalog mapping is measured in contracts but not gated. Coverage does not prove all attacks or state combinations are handled. New sensitive behavior needs scenario review even when these floors pass; do not lower gates just to accommodate an uncovered branch.
