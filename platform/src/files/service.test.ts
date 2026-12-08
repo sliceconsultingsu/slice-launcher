@@ -1331,28 +1331,56 @@ describe("sharing a file", () => {
     });
   });
 
-  it("gives a Slice admin no way into a file that was not shared with them", async () => {
-    const file = await put(ana, content(10), { name: "private.txt" });
+  it("lets a Slice admin open a member's file, and change nothing about it", async () => {
+    const file = await put(ana, content(10, 4), { name: "private.txt" });
     await files.share(ana, state, file.id, "max", "editor");
     const admins = { ...state, members: [...state.members, ada] };
     const open = { range: null, download: false };
-    await expect(files.about(ada, admins, file.id)).rejects.toMatchObject(NOT_HERE);
-    await expect(files.content(ada, file.id, open)).rejects.toMatchObject(NOT_HERE);
-    await expect(files.thumb(ada, file.id)).rejects.toMatchObject(NOT_HERE);
-    await expect(files.rename(ada, admins, file.id, "mine.txt")).rejects.toMatchObject(NOT_HERE);
-    await expect(files.remove(ada, file.id)).rejects.toMatchObject(NOT_HERE);
+    const opened = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      const about = await files.about(ada, admins, file.id);
+      expect(about).toMatchObject({ role: "viewer", owner: { id: "ana", name: "Ana Example" } });
+      // Who else has it stays its owner's to know.
+      expect(about).not.toHaveProperty("shares");
+      expect(await read((await files.content(ada, file.id, open)).body)).toEqual(content(10, 4));
+      expect(await files.thumb(ada, file.id)).toBeNull();
+      // Opening a file nobody shared with them is noted, by ID only.
+      expect(opened.mock.calls.map((call) => JSON.parse(String(call[0])))).toEqual([
+        { event: "files.admin_opened", admin: "ada", file: file.id, owner: "ana" },
+      ]);
+      // The owner, and someone it was shared with, are not noted.
+      await files.content(ana, file.id, open);
+      await files.content(max, file.id, open);
+      expect(opened).toHaveBeenCalledTimes(1);
+    } finally {
+      opened.mockRestore();
+    }
+    await expect(files.rename(ada, admins, file.id, "mine.txt")).rejects.toMatchObject(NOT_YOURS);
+    await expect(files.remove(ada, file.id)).rejects.toMatchObject(NOT_YOURS);
     await expect(files.share(ada, admins, file.id, "ada", "editor")).rejects.toMatchObject(
-      NOT_HERE,
+      NOT_YOURS,
     );
+    await expect(files.setThumb(ada, file.id, new ArrayBuffer(8))).rejects.toMatchObject({
+      status: 403,
+    });
     await expect(
       files.start(ada, { name: "a.txt", bytes: 1, replaces: { id: file.id, version: 1 } }),
     ).rejects.toMatchObject(NOT_HERE);
+    // Their own lists are still their own.
     expect((await files.list(ada, admins, {})).files).toEqual([]);
     expect((await files.list(ada, admins, { scope: "shared" })).files).toEqual([]);
-    // Shared with them, an admin is what the owner made them and no more.
-    await files.share(ana, admins, file.id, "ada", "viewer");
-    expect((await files.about(ada, admins, file.id)).role).toBe("viewer");
-    await expect(files.rename(ada, admins, file.id, "mine.txt")).rejects.toMatchObject(NOT_YOURS);
+    // Someone who is not an admin still has no way in.
+    await expect(files.content(lee, file.id, open)).rejects.toMatchObject(NOT_HERE);
+  });
+
+  it("keeps a deleted file its owner's alone, even from a Slice admin", async () => {
+    const file = await put(ana, content(10), { name: "gone.txt" });
+    await files.remove(ana, file.id);
+    const admins = { ...state, members: [...state.members, ada] };
+    await expect(files.about(ada, admins, file.id)).rejects.toMatchObject(NOT_HERE);
+    await expect(
+      files.content(ada, file.id, { range: null, download: false }),
+    ).rejects.toMatchObject(NOT_HERE);
   });
 
   it("leaves a shared file with the people it was shared with when its owner leaves", async () => {
@@ -1403,6 +1431,38 @@ describe("what a Slice admin is shown", () => {
       { person: { id: "sam", name: "Sam Example", active: false }, files: 1, bytes: 3 },
     ]);
     expect(JSON.stringify(table)).not.toMatch(/Secret|Client|Offsite|docx|xlsx|zip|files\//);
+  });
+
+  it("lists one member's files for a Slice admin, to open and nothing more", async () => {
+    const kept = await put(ana, content(100), { name: "plan.txt" });
+    const binned = await put(ana, content(50), { name: "old.txt" });
+    await files.remove(ana, binned.id);
+    await put(max, content(10), { name: "max.txt" });
+    const admins = { ...state, members: [...state.members, ada] };
+    const listed = await files.list(ada, admins, { member: "ana" });
+    expect(listed.files).toMatchObject([
+      { id: kept.id, role: "viewer", owner: { id: "ana", name: "Ana Example" } },
+    ]);
+    expect(listed.counts.document).toBe(1);
+    expect(listed.used).toBe(150);
+    expect(listed.admin).toBe(true);
+    expect((await files.list(ada, admins, { member: "ana", search: "plan" })).files).toHaveLength(
+      1,
+    );
+    await expect(
+      files.list(ada, admins, { member: "ana", scope: "deleted" }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "An admin sees only a member's files in use.",
+    });
+  });
+
+  it("lists another member's files for nobody else", async () => {
+    await put(ana, content(10), { name: "plan.txt" });
+    await expect(files.list(max, state, { member: "ana" })).rejects.toMatchObject({
+      status: 403,
+      message: "Only a Slice admin can see another member's files.",
+    });
   });
 
   it("is shown to nobody else", async () => {

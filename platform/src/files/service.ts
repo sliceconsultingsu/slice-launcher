@@ -1,8 +1,8 @@
 // Every rule about who may do what with a file (docs/files.md). The caller has already worked
 // out who is signed in and that they are an active member; `me` is always that member. What
 // they are on a file is worked out here, on every call: its owner, someone its owner shared it
-// with, or nobody, who is told there is no such file. A Slice admin is nobody unless a file
-// was shared with them.
+// with, or nobody, who is told there is no such file. A Slice admin may open any file that is
+// not deleted, as a viewer, and each time they open one nobody shared with them it is noted.
 import { MembershipError, type Member, type State } from "../membership/contracts";
 import { imageType } from "../membership/photo";
 import type { FileBytes } from "./bytes";
@@ -70,6 +70,13 @@ export type Shared = { member: { id: string; name: string }; role: "viewer" | "e
 const SCOPES = ["yours", "shared", "deleted"] as const;
 const THUMB_ENDING = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 
+/** Notes a Slice admin opening a file nobody shared with them. It names no file: only IDs. */
+function noteAdmin(admin: string, file: FileRow): void {
+  console.info(
+    JSON.stringify({ event: "files.admin_opened", admin, file: file.id, owner: file.owner }),
+  );
+}
+
 /** Notes a failure to clear something up. It names no file: only IDs, and what went wrong. */
 function report(what: string, id: string, error: unknown): void {
   console.error(
@@ -127,12 +134,25 @@ export class Files {
     this.id = deps.id ?? randomId;
   }
 
-  /** What this person is on a file: nothing unless they own it or it was shared with them. */
+  /**
+   * What this person is on a file: its owner, what its owner shared it as, or, for a Slice admin,
+   * a viewer. Nothing for anyone else.
+   */
   private async roleOn(me: Member, file: FileRow): Promise<FileRole | null> {
-    if (file.owner === me.id) return "owner";
+    return (await this.access(me, file))?.role ?? null;
+  }
+
+  /** As roleOn, and whether the person is in only because they are a Slice admin. */
+  private async access(
+    me: Member,
+    file: FileRow,
+  ): Promise<{ role: FileRole; asAdmin: boolean } | null> {
+    if (file.owner === me.id) return { role: "owner", asAdmin: false };
     // A deleted file is its owner's alone until it is brought back.
     if (file.deletedAt) return null;
-    return this.records.roleOf(file.id, me.id);
+    const shared = await this.records.roleOf(file.id, me.id);
+    if (shared) return { role: shared, asAdmin: false };
+    return me.owner === true ? { role: "viewer", asAdmin: true } : null;
   }
 
   /** The file, if this person may put a newer version in its place; otherwise there is none. */
@@ -393,11 +413,14 @@ export class Files {
   }
 
   /** The file and what this person is on it; for anyone who is nothing on it, there is none. */
-  private async found(me: Member, id: string): Promise<{ file: FileRow; role: FileRole }> {
+  private async found(
+    me: Member,
+    id: string,
+  ): Promise<{ file: FileRow; role: FileRole; asAdmin: boolean }> {
     const file = await this.records.file(id);
-    const role = file ? await this.roleOn(me, file) : null;
-    if (!file || !role) throw noFile();
-    return { file, role };
+    const access = file ? await this.access(me, file) : null;
+    if (!file || !access) throw noFile();
+    return { file, ...access };
   }
 
   /** The file, for its owner alone. */
@@ -455,7 +478,7 @@ export class Files {
   async list(
     me: Member,
     state: State,
-    q: { scope?: string; kind?: string; search?: string; after?: string },
+    q: { scope?: string; kind?: string; search?: string; after?: string; member?: string },
   ): Promise<{
     files: FileView[];
     counts: Record<FileKind, number>;
@@ -466,6 +489,14 @@ export class Files {
   }> {
     const scope = SCOPES.find((known) => known === (q.scope ?? "yours"));
     if (!scope) throw new MembershipError(400, "Choose your files, shared files or deleted files.");
+    // A Slice admin may list one member's files in use, to open them; nobody else may.
+    const whose = q.member && q.member !== me.id ? q.member : me.id;
+    if (whose !== me.id) {
+      if (me.owner !== true)
+        throw new MembershipError(403, "Only a Slice admin can see another member's files.");
+      if (scope !== "yours")
+        throw new MembershipError(400, "An admin sees only a member's files in use.");
+    }
     const kind = KINDS.find((known) => known.id === q.kind)?.id;
     if (q.kind !== undefined && !kind) throw new MembershipError(400, "Choose a kind of file.");
     if (q.after !== undefined && !/^[^,]+,[A-Za-z0-9_-]+$/.test(q.after))
@@ -474,18 +505,20 @@ export class Files {
     const search = q.search?.trim().slice(0, FILE_LIMITS.nameChars) || undefined;
     const [listed, counts, used] = await Promise.all([
       this.records.list({
-        member: me.id,
+        member: whose,
         scope,
         kind,
         search,
         after: q.after,
         limit: FILE_LIMITS.page,
       }),
-      this.records.counts(me.id, scope),
-      this.records.used(me.id),
+      this.records.counts(whose, scope),
+      this.records.used(whose),
     ]);
     return {
-      files: listed.rows.map((row) => this.view(row, row.role ?? "owner", state)),
+      files: listed.rows.map((row) =>
+        this.view(row, whose === me.id ? (row.role ?? "owner") : "viewer", state),
+      ),
       counts,
       used,
       allowance: FILE_LIMITS.personBytes,
@@ -535,7 +568,8 @@ export class Files {
     body: ReadableStream<Uint8Array> | null;
     headers: Record<string, string>;
   }> {
-    const { file } = await this.found(me, id);
+    const { file, asAdmin } = await this.found(me, id);
+    if (asAdmin) noteAdmin(me.id, file);
     let { store, bytes: size } = file;
     if (options.version !== undefined && options.version !== file.version) {
       const kept = (await this.records.versions(id)).find(

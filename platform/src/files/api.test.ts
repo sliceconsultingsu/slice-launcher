@@ -307,7 +307,7 @@ describe("the addresses of Files", () => {
     expect((await call(ana, "PUT", `/${file.id}/thumb`, { body: "<svg/>" })).status).toBe(415);
   });
 
-  it("shares a file, and shows a Slice admin sizes only", async () => {
+  it("shares a file, and lets a Slice admin see sizes and open files", async () => {
     const file = await make(ana, "Secret plan.txt");
     const shared = await call(ana, "PUT", `/${file.id}/shares`, {
       json: { member: "max", role: "editor" },
@@ -323,7 +323,19 @@ describe("the addresses of Files", () => {
       await told(call(ana, "PUT", `/${file.id}/shares`, { json: { member: "max", role: null } })),
     ).toEqual({ shares: [] });
     expect((await call(lee, "GET", `/${file.id}`)).status).toBe(404);
-    expect((await call(ada, "GET", `/${file.id}/content`)).status).toBe(404);
+    // A Slice admin may open it and list Ana's files; nobody else may list them.
+    const opened = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    try {
+      expect((await call(ada, "GET", `/${file.id}/content`)).status).toBe(200);
+      expect(await told(call(ada, "GET", "?member=ana"))).toMatchObject({
+        files: [{ id: file.id, role: "viewer" }],
+      });
+      expect(opened).toHaveBeenCalledTimes(1);
+    } finally {
+      opened.mockRestore();
+    }
+    expect((await call(max, "GET", "?member=ana")).status).toBe(403);
+    expect((await call(ada, "PATCH", `/${file.id}`, { json: { deleted: true } })).status).toBe(403);
     const table = await call(ada, "GET", "/storage");
     const people = await table.text();
     expect([table.status, JSON.parse(people)]).toEqual([

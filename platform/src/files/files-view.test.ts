@@ -172,6 +172,36 @@ describe("the Files page", () => {
   });
 });
 
+describe("a Slice admin looking at one member's files", () => {
+  const viewing = { name: "Ana Reyes", onBack: () => {} };
+  const theirs = listing([file("plan", { role: "viewer" })]);
+
+  it("says whose files they are and that only their owner changes them", () => {
+    const html = render({ viewing, listing: theirs });
+    expect(html).toMatch(/<h2[^>]*>Ana Reyes’s files<\/h2>/);
+    expect(html).toContain("You can open and download them. Only Ana Reyes can change them.");
+    expect(html).toMatch(
+      /<button type="button" class="secondary-button">Back to your files<\/button>/,
+    );
+  });
+
+  it("offers no places to switch between, no upload, and no Shared by", () => {
+    const html = render({
+      viewing,
+      listing: theirs,
+      actions: createElement("button", { type: "button" }, "Upload"),
+    });
+    expect(html).not.toContain("Which files to show");
+    expect(html).not.toContain("Upload");
+    expect(html).not.toContain("Shared by");
+    expect(html).toContain("plan.txt");
+  });
+
+  it("says when they have no files in use", () => {
+    expect(render({ viewing, listing: listing([]) })).toContain("Ana Reyes has no files in use.");
+  });
+});
+
 describe("uploading from the page", () => {
   const sending = (items: Sending[]) =>
     renderToStaticMarkup(

@@ -50,13 +50,16 @@ export type FilesViewProps = {
   rename?: (file: FileView) => ReactNode | null;
   /** Drawn at the foot of the page, under how much the person uses. */
   foot?: ReactNode;
+  /** A Slice admin looking at one member's files: whose they are, and the way back. */
+  viewing?: { name: string; onBack: () => void };
 };
 
 /** Who a file belongs to, for someone it was shared with. */
 const sharedBy = (file: FileView) => (file.role === "owner" ? null : file.owner.name);
 
 function Tile({ file, now, props }: { file: FileView; now: Date; props: FilesViewProps }) {
-  const owner = sharedBy(file);
+  // Looking at one member's files, every file is theirs, as the heading says.
+  const owner = props.viewing ? null : sharedBy(file);
   return (
     <li className="files-tile">
       <div className="files-tile-art">
@@ -127,7 +130,7 @@ function Rows({ files, now, props }: { files: FileView[]; now: Date; props: File
 }
 
 export function FilesView(props: FilesViewProps) {
-  const { listing, scope, kind, search, layout, busy, error, now } = props;
+  const { listing, scope, kind, search, layout, busy, error, now, viewing } = props;
   if (error === SWITCHED_OFF)
     return (
       <section className="files-page" aria-labelledby="files-title">
@@ -141,18 +144,30 @@ export function FilesView(props: FilesViewProps) {
   return (
     <section className="files-page" aria-labelledby="files-title" aria-busy={busy || undefined}>
       <h1 id="files-title">Files</h1>
-      <nav className="account-tabs" aria-label="Which files to show">
-        {SCOPES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={scope === item.id ? "page" : undefined}
-            onClick={() => props.onScope(item.id)}
-          >
-            {item.label}
+      {viewing ? (
+        <div className="files-viewing">
+          <h2>{viewing.name}’s files</h2>
+          <p className="field-note">
+            You can open and download them. Only {viewing.name} can change them.
+          </p>
+          <button type="button" className="secondary-button" onClick={viewing.onBack}>
+            Back to your files
           </button>
-        ))}
-      </nav>
+        </div>
+      ) : (
+        <nav className="account-tabs" aria-label="Which files to show">
+          {SCOPES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={scope === item.id ? "page" : undefined}
+              onClick={() => props.onScope(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      )}
       <div className="app-toolbar">
         <label className="search-label">
           <span className="sr-only">Search files</span>
@@ -176,7 +191,7 @@ export function FilesView(props: FilesViewProps) {
             </button>
           ))}
         </div>
-        {props.actions}
+        {!viewing && props.actions}
       </div>
       {listing && (
         <div className="files-kinds" role="group" aria-label="Narrow to a kind">
@@ -203,7 +218,13 @@ export function FilesView(props: FilesViewProps) {
         !error && <p role="status">Loading your files…</p>
       ) : listing.files.length === 0 ? (
         <div className="empty-catalog">
-          <h2>{narrowed ? "No files match." : SCOPES.find((item) => item.id === scope)?.empty}</h2>
+          <h2>
+            {narrowed
+              ? "No files match."
+              : viewing
+                ? `${viewing.name} has no files in use.`
+                : SCOPES.find((item) => item.id === scope)?.empty}
+          </h2>
         </div>
       ) : layout === "tiles" ? (
         <ul className="files-grid">

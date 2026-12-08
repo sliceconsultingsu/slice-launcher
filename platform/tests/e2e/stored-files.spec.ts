@@ -100,7 +100,7 @@ const shot = (page: Page, name: string) =>
 const tiles = (page: Page) => page.locator(".files-grid > li");
 const tile = (page: Page, name: string) => tiles(page).filter({ hasText: name });
 
-test("a member keeps, looks at, shares, versions, deletes and restores files", async ({
+test("a member keeps, looks at, shares, versions, deletes and restores files, and an admin can open them", async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -240,6 +240,30 @@ test("a member keeps, looks at, shares, versions, deletes and restores files", a
     await page.setViewportSize({ width: 390, height: 844 });
     await accessible(page);
     await shot(page, "list-mobile");
+
+    // A Slice admin opens Ana's files from Storage by person, and can open but not change them.
+    const admin = owner.page;
+    await admin.setViewportSize({ width: 1280, height: 800 });
+    await admin.goto("/files");
+    await admin.getByRole("button", { name: "Storage by person" }).click();
+    await admin.getByRole("button", { name: "Ana Example’s files" }).click();
+    await expect(admin.getByRole("heading", { name: "Ana Example’s files" })).toBeVisible();
+    await expect(tiles(admin)).toHaveCount(2);
+    await expect(admin.getByRole("button", { name: "Upload", exact: true })).toHaveCount(0);
+    await admin.getByRole("button", { name: "More for plan.txt" }).click();
+    await expect(admin.getByRole("button", { name: "Rename plan.txt" })).toHaveCount(0);
+    await expect(admin.getByRole("button", { name: "Share plan.txt" })).toHaveCount(0);
+    await admin.getByRole("button", { name: "Open plan.txt" }).click();
+    await expect(admin.getByRole("dialog", { name: "plan.txt" }).locator("pre")).toHaveText(NOTES);
+    await accessible(admin);
+    await admin.getByRole("button", { name: "Close" }).click();
+    await accessible(admin);
+    await shot(admin, "admin-desktop");
+    await admin.getByRole("button", { name: "Back to your files" }).click();
+    await expect(admin.getByRole("button", { name: "Yours" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   } finally {
     await owner.context.close();
     await ana.context.close();

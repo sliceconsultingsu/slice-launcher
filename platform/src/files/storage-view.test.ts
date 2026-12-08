@@ -22,6 +22,15 @@ describe("what a Slice admin is shown", () => {
     expect(html).not.toContain("Ana Reyes (left Slice)");
   });
 
+  it("lets the admin open each person's files by their name", () => {
+    const html = renderToStaticMarkup(createElement(StorageView, { people, onPerson: () => {} }));
+    expect(html).toContain(
+      '<button type="button" class="text-button" aria-label="Ana Reyes’s files">Ana Reyes</button>',
+    );
+    expect(html).toContain('aria-label="Max Chen’s files">Max Chen</button> (left Slice)');
+    expect(renderToStaticMarkup(createElement(StorageView, { people }))).not.toContain("<button");
+  });
+
   it("says when nobody stores anything", () => {
     expect(renderToStaticMarkup(createElement(StorageView, { people: [] }))).toContain(
       "Nobody stores any files yet.",

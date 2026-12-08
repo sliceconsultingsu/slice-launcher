@@ -39,7 +39,7 @@ Once Files is switched on, every active member has **Files** in the side bar, un
 
    ![A deleted file](images/files/files-deleted-desktop.png)
 
-On a phone the list becomes one card per file, with its menu at the top right ([picture](images/files/files-list-mobile.png)). A Slice admin also has **Storage by person**: how many files each member has and how much room they take, and nothing about what the files are.
+On a phone the list becomes one card per file, with its menu at the top right ([picture](images/files/files-list-mobile.png)). A Slice admin also has **Storage by person**: how many files each member has and how much room they take. Choosing a name shows that member's files, which the admin can open and download but not change ([picture](images/files/files-admin-desktop.png)).
 
 While Files is switched off there is no link in the side bar, and `/files` says only `Files are switched off.`
 
@@ -47,17 +47,23 @@ While Files is switched off there is no link in the side bar, and `/files` says 
 
 A file is private to the person who made it. Its owner shares it with named, active members, one at a time, as a viewer or an editor.
 
-| A person who is                     | Can                                                                    |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| The owner                           | Everything below, and rename it, share it, delete it and bring it back |
-| An editor                           | Open it, download it, and put a newer version in its place             |
-| A viewer                            | Open it and download it                                                |
-| Anyone else, a Slice admin included | Nothing: they are told there is no such file                           |
+| A person who is | Can                                                                    |
+| --------------- | ---------------------------------------------------------------------- |
+| The owner       | Everything below, and rename it, share it, delete it and bring it back |
+| An editor       | Open it, download it, and put a newer version in its place             |
+| A viewer        | Open it and download it                                                |
+| A Slice admin   | Open and download any file that is not deleted, and change nothing     |
+| Anyone else     | Nothing: they are told there is no such file                           |
 
 - **Someone who is nothing on a file is answered 404,** never 403, so they are not told that it exists.
-- **A Slice admin has no way into a file that was not shared with them.** An admin is shown how many files each person has and how much room they take, and nothing about what any file is or is called.
+- **A Slice admin can open any member's file,** as a viewer: open it and download it, never rename, share, delete or replace it. Members should know this before they keep something here. A deleted file stays its owner's alone. An admin finds a member's files through **Storage by person**. Each time an admin opens a file nobody shared with them, the log notes it with the admin's, the file's and the owner's IDs. A Slice admin is a member marked **Slice admin** in [membership](membership.md), not a membership admin.
 - **There is no link for people outside Slice and no "everyone at Slice" setting.**
-- **A file's owner does not change.** When its owner is no longer an active member, the people it was shared with keep it, and it still counts in the admin's table.
+- **A file's owner does not change, and a leaver's files stay.** When its owner is no longer an active member, the people it was shared with keep it, a Slice admin can still open it, and it still counts in the admin's table. Nothing is handed over or deleted when someone leaves.
+
+## Client material
+
+Client material may be kept in Files only where the engagement allows it. Check what the client agreed to before uploading anything of theirs, and share it only with the people working on that engagement. Remember that a Slice admin can open any file. Slice OS cannot tell what a file is, so this is a rule for people, not one it enforces.
+
 - **Every request is checked again.** Who is signed in, that they are an active member, and what they are on that file are worked out on every request, a request for one piece of an upload included. Someone whose membership ended is refused on their next request, whatever they had open.
 
 ## Versions
@@ -112,25 +118,25 @@ A picture can have a small copy of itself for its tile. The page that uploads th
 - **A file's address is not a secret.** Having it gets nobody in; the check on every request does.
 - **A file's name cannot add to an answer's headers.** The name a download is saved under is sent in a form in which no character of the name appears as itself unless it is a letter, a digit, a space or one of `. - ( )`.
 - **Member apps are not given Files.** No app's page or server code, and no member's AI, can list, read or save a file.
-- **What is written to the log names no file.** A failure to clear something up is noted with IDs only.
+- **What is written to the log names no file.** A failure to clear something up, and a Slice admin opening a member's file, are noted with IDs only.
 
 ## The addresses
 
 For Slice OS's own pages, signed in. Every answer but a file's bytes is JSON and is not stored by the browser.
 
-| Method and address                                                                                    | Does                                                             | Answers                                               |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------- |
-| `GET /api/files?scope=&kind=&search=&after=`                                                          | Lists 200 files: `yours` (the default), `shared` or `deleted`    | 200 `{ files, counts, used, allowance, next, admin }` |
-| `GET /api/files/storage`                                                                              | How much each person stores, for a Slice admin                   | 200 `{ people }`                                      |
-| `POST /api/files/uploads` with `{ name, bytes, replaces? }`                                           | Starts an upload; `replaces` is `{ id, version }`                | 201 `{ upload, pieces, pieceBytes }`                  |
-| `PUT /api/files/uploads/<upload>/<n>`, the piece as the body                                          | Takes piece `n`, counted from 1                                  | 200 `{ piece }`                                       |
-| `POST /api/files/uploads/<upload>/done` with `{ copy? }`                                              | Finishes it                                                      | 201 `{ file }`, or 409 `{ error, current, upload }`   |
-| `DELETE /api/files/uploads/<upload>`                                                                  | Gives it up                                                      | 204                                                   |
-| `GET /api/files/<id>`                                                                                 | One file, its versions and, for its owner, who it is shared with | 200 `{ file }`                                        |
-| `PATCH /api/files/<id>` with exactly one of `{ name }`, `{ deleted: boolean }`, `{ version: number }` | Renames it, deletes or restores it, or brings a version back     | 200 `{ file }`                                        |
-| `GET /api/files/<id>/content?version=&download=1`                                                     | The file's bytes, or the part a `Range` header asks for          | 200, 206 or 416                                       |
-| `GET`, `PUT /api/files/<id>/thumb`                                                                    | A picture's small copy                                           | 200 or 404; 204                                       |
-| `PUT /api/files/<id>/shares` with `{ member, role }`                                                  | Shares it; a `null` role takes it back                           | 200 `{ shares }`                                      |
+| Method and address                                                                                    | Does                                                                                                                        | Answers                                               |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `GET /api/files?scope=&kind=&search=&after=&member=`                                                  | Lists 200 files: `yours` (the default), `shared` or `deleted`; with `member`, a Slice admin gets that member's files in use | 200 `{ files, counts, used, allowance, next, admin }` |
+| `GET /api/files/storage`                                                                              | How much each person stores, for a Slice admin                                                                              | 200 `{ people }`                                      |
+| `POST /api/files/uploads` with `{ name, bytes, replaces? }`                                           | Starts an upload; `replaces` is `{ id, version }`                                                                           | 201 `{ upload, pieces, pieceBytes }`                  |
+| `PUT /api/files/uploads/<upload>/<n>`, the piece as the body                                          | Takes piece `n`, counted from 1                                                                                             | 200 `{ piece }`                                       |
+| `POST /api/files/uploads/<upload>/done` with `{ copy? }`                                              | Finishes it                                                                                                                 | 201 `{ file }`, or 409 `{ error, current, upload }`   |
+| `DELETE /api/files/uploads/<upload>`                                                                  | Gives it up                                                                                                                 | 204                                                   |
+| `GET /api/files/<id>`                                                                                 | One file, its versions and, for its owner, who it is shared with                                                            | 200 `{ file }`                                        |
+| `PATCH /api/files/<id>` with exactly one of `{ name }`, `{ deleted: boolean }`, `{ version: number }` | Renames it, deletes or restores it, or brings a version back                                                                | 200 `{ file }`                                        |
+| `GET /api/files/<id>/content?version=&download=1`                                                     | The file's bytes, or the part a `Range` header asks for                                                                     | 200, 206 or 416                                       |
+| `GET`, `PUT /api/files/<id>/thumb`                                                                    | A picture's small copy                                                                                                      | 200 or 404; 204                                       |
+| `PUT /api/files/<id>/shares` with `{ member, role }`                                                  | Shares it; a `null` role takes it back                                                                                      | 200 `{ shares }`                                      |
 
 Every piece of an upload but the last is exactly 8 MB, and the last is exactly what is left. Any other method on one of these addresses is 405, and any other address under `/api/files` is 404. If the switch is on and the tables are not there, because the migration has not been applied, every address answers 503 `Files are switched off.` and the log says the tables are missing.
 
@@ -146,7 +152,7 @@ Every piece of an upload but the last is exactly 8 MB, and the last is exactly w
 
 ## What has not been verified
 
-Everything above is tested against a local database and a local stand-in for the bucket (`platform/src/files/*.test.ts`), and the page is tested in Chromium against the same stand-in (`platform/tests/e2e/stored-files.spec.ts`): uploading, opening, renaming, sharing, a newer version from an editor, bringing a version back, deleting and restoring, at desktop and phone widths. Nothing has run against Cloudflare's own R2, no real phone or touch screen has been used, and the largest file the tests really store is 20 MB: the 1 GB and 5 GB limits are checked with records of that size, not with that many bytes. Three questions in [the design](superpowers/specs/2026-12-07-files-design.md#ivans-to-answer) are still the maintainer's to answer: whether a Slice admin can open a member's private file, whether client material may be kept here, and what happens to the files of someone who leaves.
+Everything above is tested against a local database and a local stand-in for the bucket (`platform/src/files/*.test.ts`), and the page is tested in Chromium against the same stand-in (`platform/tests/e2e/stored-files.spec.ts`): uploading, opening, renaming, sharing, a newer version from an editor, bringing a version back, deleting and restoring, at desktop and phone widths. Nothing has run against Cloudflare's own R2, no real phone or touch screen has been used, and the largest file the tests really store is 20 MB: the 1 GB and 5 GB limits are checked with records of that size, not with that many bytes. The three questions in [the design](superpowers/specs/2026-12-07-files-design.md#ivans-to-answer) were answered on December 8, 2026: a Slice admin can open a member's file, client material may be kept where the engagement allows it, and a leaver's files stay where they are.
 
 ## Where the code is
 

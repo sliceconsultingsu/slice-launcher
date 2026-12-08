@@ -8,7 +8,14 @@ export type Stored = {
   bytes: number;
 };
 
-export function StorageView({ people }: { people: Stored[] }) {
+/** With `onPerson`, each name opens that person's files. */
+export function StorageView({
+  people,
+  onPerson,
+}: {
+  people: Stored[];
+  onPerson?: (person: Stored["person"]) => void;
+}) {
   return (
     <section className="files-storage" aria-labelledby="files-storage-title">
       <h2 id="files-storage-title">Storage by person</h2>
@@ -28,7 +35,18 @@ export function StorageView({ people }: { people: Stored[] }) {
               {people.map((row) => (
                 <tr key={row.person.id}>
                   <th scope="row">
-                    {row.person.name}
+                    {onPerson ? (
+                      <button
+                        type="button"
+                        className="text-button"
+                        aria-label={`${row.person.name}’s files`}
+                        onClick={() => onPerson(row.person)}
+                      >
+                        {row.person.name}
+                      </button>
+                    ) : (
+                      row.person.name
+                    )}
                     {row.person.active ? "" : " (left Slice)"}
                   </th>
                   <td data-label="Files">{row.files}</td>

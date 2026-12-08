@@ -62,6 +62,8 @@ export function FilesWorkspace() {
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [storage, setStorage] = useState<Stored[] | null | "closed">("closed");
+  // A Slice admin looking at one member's files, from Storage by person.
+  const [viewing, setViewing] = useState<{ id: string; name: string } | null>(null);
   const replacing = useRef<{ id: string; version: number } | null>(null);
   // Only the newest question's answer is shown, whatever order the answers arrive in.
   const latest = useRef(0);
@@ -78,7 +80,8 @@ export function FilesWorkspace() {
   const load = useCallback(
     async (after?: string) => {
       const asking = ++latest.current;
-      const query = new URLSearchParams({ scope });
+      const query = new URLSearchParams({ scope: viewing ? "yours" : scope });
+      if (viewing) query.set("member", viewing.id);
       if (kind !== "all") query.set("kind", kind);
       if (asked.trim()) query.set("search", asked.trim());
       if (after) query.set("after", after);
@@ -102,7 +105,7 @@ export function FilesWorkspace() {
         if (asking === latest.current) setBusy(false);
       }
     },
-    [scope, kind, asked],
+    [scope, kind, asked, viewing],
   );
 
   useEffect(() => {
@@ -195,7 +198,8 @@ export function FilesWorkspace() {
     };
     const dropped = (event: DragEvent) => {
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (!files.length) return;
+      // Nothing is uploaded while an admin is looking at someone else's files.
+      if (!files.length || viewing) return;
       event.preventDefault();
       upload(files);
     };
@@ -205,7 +209,7 @@ export function FilesWorkspace() {
       document.removeEventListener("dragover", over);
       document.removeEventListener("drop", dropped);
     };
-  }, [upload]);
+  }, [upload, viewing]);
 
   /** Asks for one change to a file; true when it was made. A refusal is shown in its words. */
   const patch = async (id: string, change: Record<string, unknown>) => {
@@ -432,6 +436,18 @@ export function FilesWorkspace() {
           window.localStorage.setItem(LAYOUT_KEY, next);
         }}
         onMore={() => listing?.next && void load(listing.next)}
+        viewing={
+          viewing
+            ? {
+                name: viewing.name,
+                onBack: () => {
+                  setViewing(null);
+                  setKind("all");
+                  setListing(null);
+                },
+              }
+            : undefined
+        }
         actions={<UploadButton onPick={() => picker.current?.click()} />}
         menu={(file) => <FileMenu file={file} onAction={act} />}
         foot={
@@ -446,7 +462,19 @@ export function FilesWorkspace() {
                 Storage by person
               </button>
               {storage === null && <p role="status">Loading storage…</p>}
-              {Array.isArray(storage) && <StorageView people={storage} />}
+              {Array.isArray(storage) && (
+                <StorageView
+                  people={storage}
+                  onPerson={(person) => {
+                    setViewing({ id: person.id, name: person.name });
+                    setKind("all");
+                    setSearch("");
+                    setAsked("");
+                    setListing(null);
+                    window.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
             </div>
           )
         }

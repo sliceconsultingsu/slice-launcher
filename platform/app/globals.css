@@ -4511,6 +4511,20 @@ a.member-row:hover {
   padding: 0;
   list-style: none;
 }
+/* A Slice admin looking at one member's files: whose they are, and the way back. */
+.files-viewing {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.files-viewing h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.files-viewing .field-note {
+  margin: 0;
+}
 .files-admin {
   margin-top: 32px;
 }
