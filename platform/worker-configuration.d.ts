@@ -22,7 +22,7 @@ interface __BaseEnv_CloudflareEnv {
 	LAUNCHER_ORIGIN: "https://sliceos.app";
 	MEMBER_APPS_ENABLED: "true";
 	OPEN_PAGES_ENABLED: "false";
-	FILES_ENABLED: "false";
+	FILES_ENABLED: "true";
 	MOVED_APPS: "alumni:alumni-directory";
 	APP_MODEL: "gpt-6.2-astra";
 	DETECTOR_APPS: "ai-text-check";
