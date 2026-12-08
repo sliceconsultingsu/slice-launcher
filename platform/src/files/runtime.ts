@@ -1,13 +1,46 @@
-// Production wiring for Files (docs/files.md): whether it is switched on.
+// Production wiring for Files (docs/files.md): whether it is switched on, and what its
+// addresses are given.
 import { env } from "cloudflare:workers";
+import { Repository } from "../membership/repository";
+import type { FilesDeps } from "./api";
+import { r2Bytes } from "./bytes";
+import { FileRecords } from "./records";
+import { Files } from "./service";
 
 type FilesEnv = {
   FILES_ENABLED?: string;
   /** The bucket that holds every file's bytes. Bound when Files is switched on. */
   FILES?: unknown;
 };
+type FilesBindings = FilesEnv & {
+  MEMBERSHIP_DB: D1Database;
+  /** Per person: how many changes to their files they may make in a minute. */
+  FILE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
+};
 
 /** On only when the setting is exactly "true" and the bucket is bound. */
 export function filesEnabled(source: FilesEnv = env as unknown as FilesEnv) {
   return String(source.FILES_ENABLED) === "true" && Boolean(source.FILES);
+}
+
+/**
+ * What the addresses under /api/files are given. While Files is switched off they are given no
+ * Files at all, so nothing reads the bucket or the tables. Where no limit is bound, as on a
+ * developer's computer, there is no pace; where one is bound and cannot be asked, the request
+ * fails.
+ */
+export function filesDeps(source: FilesBindings = env as unknown as FilesBindings): FilesDeps {
+  const limiter = source.FILE_LIMITER;
+  return {
+    load: () => new Repository(source.MEMBERSHIP_DB).load(),
+    files: filesEnabled(source)
+      ? new Files({
+          records: new FileRecords(source.MEMBERSHIP_DB),
+          bytes: r2Bytes(source.FILES as R2Bucket),
+        })
+      : undefined,
+    allow: limiter
+      ? async (subject) => (await limiter.limit({ key: `files:${subject}` })).success
+      : undefined,
+  };
 }
