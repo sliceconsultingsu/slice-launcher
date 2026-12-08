@@ -80,6 +80,7 @@ function addressed(path: readonly string[]): Record<string, Answer> | null {
             kind: asked("kind"),
             search: asked("search"),
             after: asked("after"),
+            member: asked("member"),
           }),
         );
       },

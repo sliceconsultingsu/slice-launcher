@@ -117,7 +117,15 @@ describe("the side bar on every page", () => {
     renderToStaticMarkup(createElement(SiteHeader, { here }));
 
   it("lists the launcher's tabs under Applications, on the launcher and off it", () => {
-    for (const here of ["apps", "organization", "platform", "ai", "account", "other"] as const) {
+    for (const here of [
+      "apps",
+      "files",
+      "organization",
+      "platform",
+      "ai",
+      "account",
+      "other",
+    ] as const) {
       const html = bar(here);
       expect(html).toContain('<p class="site-nav-label">Applications</p>');
       expect(html).toContain('<nav class="app-tabs" aria-label="Which apps to show">');
@@ -131,5 +139,6 @@ describe("the side bar on every page", () => {
     // The open tab is marked on the launcher; nothing else is different.
     expect(launcher.replace(' aria-current="true"', "")).toBe(bar("organization"));
     expect(bar("organization")).toBe(bar("other"));
+    expect(bar("files")).toBe(bar("other"));
   });
 });

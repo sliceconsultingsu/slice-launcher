@@ -128,3 +128,9 @@ Three things are the maintainer's to do by hand, in this order. None is done by 
 1. **Can a Slice admin open a member's private file?** This design says no. The other answer is a line of code, and a different promise to members.
 2. **May client material be kept in Files?** Slice OS cannot tell. It is a rule for people, and belongs in the guide members read.
 3. **What happens to the files of someone who leaves Slice?** This design leaves them where they are. The other choices are handing them to a Slice admin, or deleting them after a wait.
+
+**Answered on December 8, 2026.**
+
+1. Yes: a Slice admin can open and download any member's file that is not deleted, and change nothing. Each such opening is noted in the log by ID. This replaces "A Slice admin cannot open a member's file" above.
+2. Yes, where the engagement allows it. The guide says so.
+3. They stay where they are, as this design proposed.

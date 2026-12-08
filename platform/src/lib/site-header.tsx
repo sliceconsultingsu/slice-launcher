@@ -2,9 +2,11 @@
 // the places a person can go (Applications, and Organization and Platform for whoever is shown
 // them), their AI connection and their account. On a narrow screen it lies
 // across the top instead. The bar is the same on every page: the launcher's tabs under
-// Applications (src/lib/app-tabs.tsx), then the firm's pages under Slice Consulting.
+// Applications (src/lib/app-tabs.tsx) and Files once it is switched on, then the firm's pages
+// under Slice Consulting.
 import type { ReactNode } from "react";
 import { ConnectionStatus } from "../ai-connections/connection-status";
+import { FilesLink } from "../files/files-link";
 import { AccountNav } from "../membership/account-nav";
 import { PlaceLinks } from "../membership/place-links";
 import { AppTabLinks } from "./app-tab-links";
@@ -13,7 +15,7 @@ import { BrandMark } from "./brand-mark";
 
 export { SIDE_SLOT } from "./app-tabs";
 
-type Place = "apps" | "organization" | "platform" | "ai" | "account" | "other";
+type Place = "apps" | "files" | "organization" | "platform" | "ai" | "account" | "other";
 
 function Icon({ children }: { children: ReactNode }) {
   return (
@@ -73,6 +75,7 @@ export function SiteHeader({ here, signedIn = true }: { here: Place; signedIn?: 
           <p className="site-nav-label">Applications</p>
           {here === "apps" && <div id={SIDE_SLOT} />}
           <AppTabLinks onLauncher={here === "apps"} />
+          <FilesLink current={here === "files"} />
         </div>
         <PlaceLinks
           here={here}
