@@ -5,6 +5,7 @@ import Account from "../../app/account/page";
 import Organization from "../../app/organization/page";
 import Platform from "../../app/platform/page";
 import ConnectAi from "../../app/connect-ai/page";
+import FilesPage from "../../app/files/page";
 import { WorkspaceView } from "../../src/build/workspace-view";
 import { AboutView } from "../../src/lib/about-view";
 import { AppPageFrame } from "../../src/lib/app-bar";
@@ -87,6 +88,8 @@ createRoot(document.getElementById("root")!).render(
       <Platform />
     ) : location.pathname === "/connect-ai" ? (
       <ConnectAi />
+    ) : location.pathname === "/files" ? (
+      <FilesPage />
     ) : (
       <Home />
     )}
