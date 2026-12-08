@@ -1,0 +1,172 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { FilesView, type FilesViewProps } from "./files-view";
+import type { Listing } from "./files-model";
+import type { FileView } from "./service";
+
+const now = new Date("2026-12-07T12:00:00.000Z");
+// Made-up people and files.
+const file = (id: string, over: Partial<FileView> = {}): FileView => ({
+  id,
+  name: `${id}.txt`,
+  kind: "document",
+  bytes: 4.2 * 1024 ** 2,
+  version: 1,
+  role: "owner",
+  owner: { id: "ana", name: "Ana Reyes" },
+  changedAt: "2026-12-07T11:48:00.000Z",
+  changedBy: { id: "ana", name: "Ana Reyes" },
+  madeBy: null,
+  deletedAt: null,
+  thumb: false,
+  draw: "text",
+  ...over,
+});
+const listing = (files: FileView[], over: Partial<Listing> = {}): Listing => ({
+  files,
+  counts: {
+    document: files.filter((item) => item.kind === "document").length,
+    sheet: 0,
+    slides: 0,
+    picture: files.filter((item) => item.kind === "picture").length,
+    vector: 0,
+    video: 0,
+    sound: 0,
+    pdf: 0,
+    other: 0,
+  },
+  used: 1.2 * 1024 ** 3,
+  allowance: 5 * 1024 ** 3,
+  next: null,
+  admin: false,
+  ...over,
+});
+const render = (over: Partial<FilesViewProps> = {}) =>
+  renderToStaticMarkup(
+    createElement(FilesView, {
+      listing: listing([file("notes"), file("photo", { kind: "picture", thumb: true })]),
+      scope: "yours",
+      kind: "all",
+      search: "",
+      layout: "tiles",
+      busy: false,
+      error: null,
+      now,
+      onScope: () => {},
+      onKind: () => {},
+      onSearch: () => {},
+      onLayout: () => {},
+      onMore: () => {},
+      ...over,
+    }),
+  );
+
+describe("the Files page", () => {
+  it("offers three places, with the open one marked", () => {
+    const html = render({ scope: "shared" });
+    expect(html).toContain('<nav class="account-tabs" aria-label="Which files to show">');
+    expect(html).toMatch(/<button type="button">Yours<\/button>/);
+    expect(html).toMatch(/<button type="button" aria-current="page">Shared with you<\/button>/);
+    expect(html).toMatch(/<button type="button">Deleted<\/button>/);
+  });
+
+  it("offers a chip for each kind that holds something, with its count, and All", () => {
+    const html = render({ kind: "picture" });
+    expect(html).toContain('role="group" aria-label="Narrow to a kind"');
+    expect(html).toMatch(/aria-pressed="false">All <span class="files-chip-count">2<\/span>/);
+    expect(html).toMatch(/aria-pressed="false">Documents <span class="files-chip-count">1<\/span>/);
+    expect(html).toMatch(/aria-pressed="true">Pictures <span class="files-chip-count">1<\/span>/);
+    expect(html).not.toContain(">Video");
+  });
+
+  it("has a search box labelled Search files", () => {
+    expect(render()).toMatch(
+      /<label class="search-label"><span class="sr-only">Search files<\/span><input type="search"/,
+    );
+  });
+
+  it("shows each file as a tile: its name, its icon or small picture, its size and when it changed", () => {
+    const html = render();
+    expect(html).toContain('<ul class="files-grid">');
+    expect(html).toContain("notes.txt");
+    expect(html).toContain("photo.txt");
+    expect(html).toContain('<img src="/api/files/photo/thumb" alt=""');
+    expect(html.match(/<img /g)).toHaveLength(1);
+    expect(html).toContain("4.2 MB · 12 minutes ago");
+    expect(html).not.toContain("<table");
+  });
+
+  it("shows the same files as a list", () => {
+    const html = render({ layout: "list" });
+    expect(html).toContain("<table");
+    for (const heading of ["Name", "Kind", "Size", "Changed", "Owner"])
+      expect(html).toContain(`<th scope="col">${heading}</th>`);
+    expect(html).toContain('<th scope="row">');
+    expect(html).toContain("notes.txt");
+    expect(html).toContain(">Document<");
+    expect(html).toContain(">Picture<");
+    expect(html).toContain(">You<");
+    expect(html).not.toContain('class="files-grid"');
+  });
+
+  it("lets the person choose tiles or a list, with the one in use marked", () => {
+    const html = render({ layout: "list" });
+    expect(html).toMatch(/aria-pressed="false"[^>]*>Tiles<\/button>/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>List<\/button>/);
+  });
+
+  it("names the owner of a file shared with the person", () => {
+    const shared = file("plan", { role: "editor", owner: { id: "ana", name: "Ana Reyes" } });
+    expect(render({ scope: "shared", listing: listing([shared]) })).toContain(
+      "Shared by Ana Reyes",
+    );
+    expect(render()).not.toContain("Shared by");
+    expect(render({ scope: "shared", layout: "list", listing: listing([shared]) })).toContain(
+      ">Ana Reyes<",
+    );
+  });
+
+  it("says why there is nothing, in each place and for a search", () => {
+    const empty = listing([]);
+    expect(render({ listing: empty })).toContain(
+      "Nothing here yet. Upload a file, or drop one anywhere on this page.",
+    );
+    expect(render({ listing: empty, scope: "shared" })).toContain(
+      "Nobody has shared a file with you yet.",
+    );
+    expect(render({ listing: empty, scope: "deleted" })).toContain(
+      "Nothing is waiting to be removed.",
+    );
+    expect(render({ listing: empty, search: "budget" })).toContain("No files match.");
+    expect(render({ listing: empty, kind: "video" })).toContain("No files match.");
+  });
+
+  it("offers more only when there is more", () => {
+    expect(render()).not.toContain("Show more");
+    expect(render({ listing: listing([file("a")], { next: "x,a" }) })).toContain(
+      ">Show more</button>",
+    );
+  });
+
+  it("says how much the person is using at the foot", () => {
+    expect(render()).toContain('<p class="files-used">1.2 GB of 5.0 GB used</p>');
+  });
+
+  it("shows only that Files is switched off, when it is", () => {
+    const html = render({ listing: null, error: "Files are switched off." });
+    expect(html).toContain("Files are switched off.");
+    expect(html).not.toContain("account-tabs");
+    expect(html).not.toContain("Search files");
+    expect(html).not.toContain("files-used");
+  });
+
+  it("says when it is waiting, and what went wrong", () => {
+    expect(render({ listing: null })).toContain('<p role="status">Loading your files…</p>');
+    const html = render({ error: "Files could not be reached. Please try again." });
+    expect(html).toContain(
+      '<p class="notice error-notice" role="alert">Files could not be reached. Please try again.</p>',
+    );
+    expect(html).toContain("notes.txt");
+  });
+});
