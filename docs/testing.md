@@ -105,7 +105,8 @@ The Open with tests are written around what an app's code, which nobody reads, m
 - Before a Slice admin agreed, the second member's list of files said `openWith: []`. The admin chose **Let members open files with this app** on the app's page, and it then said `["csv"]`.
 - The second member chose **Open with** on a made-up `budget.csv` and landed on `/build/sheets-example?file=<id>`. The app, in its frame at its own address and signed in by the front door's pass, showed the file's text, and saved version 2, which Files then showed.
 - Asked from inside the frame, the file's bytes came back with `Content-Security-Policy: sandbox; default-src 'none'; style-src 'unsafe-inline'`, `X-Content-Type-Options: nosniff` and as an attachment. A file the app was not handed answered 404 `This app was not given that file. Open it from Files.`, and `/__slice/files` itself answered 404.
-- After **Take away**, the app opened with the same address said it was not given that file.
+- While the app had the file, the list of files said one file was held by an app; after **Take away** it said none, and the app opened with the same address said it was not given that file.
+- The run was repeated on the final code of the pull request, after the two fixes its review made.
 
 Not run, there or anywhere: Cloudflare's own R2 and D1, a release with the switch on, a real phone, a file of more than 9 MB saved from an app, two browsers saving at the same moment through an app, and any app but that example. The script is not in the repository; `pnpm smoke:launcher` does not cover Open with, which is off in the configuration it runs.
 
