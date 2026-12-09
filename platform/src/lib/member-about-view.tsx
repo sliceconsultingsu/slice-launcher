@@ -45,6 +45,11 @@ export type MemberAppInfo = {
    * this app, and whether open pages are switched on for all of Slice OS. For everyone.
    */
   open?: { allowed: boolean; on: boolean };
+  /**
+   * The kinds of file a person can hand this app from Files, by ending, and which of them a
+   * Slice admin agreed to. For everyone; left out for an app that opens nothing.
+   */
+  files?: { opens: string[]; allowed: string[] };
   /** Who the app is shared with, for its owners and editors. */
   sharing?: {
     visibility: "private" | "public";
@@ -272,6 +277,68 @@ export function MemberAppOpen({
   );
 }
 
+/** "csv", "csv and xlsx", "csv, tsv and xlsx". */
+const listed = (words: readonly string[]) =>
+  words.length < 2
+    ? words.join("")
+    : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+
+/**
+ * Which kinds of file a person can hand this app from Files, and whether a Slice admin has
+ * agreed to it being offered to the people it is shared with (docs/files.md, "Opening a file
+ * with an app"). Everyone who sees the app's page is told; only a Slice admin can change it.
+ */
+export function MemberAppFiles({
+  told,
+  info,
+  admin,
+  save,
+  busy,
+}: {
+  told: AppView;
+  info: MemberAppInfo;
+  admin: boolean;
+  save: (command: Command) => void;
+  busy: boolean;
+}) {
+  if (!info.files?.opens.length) return null;
+  const { opens, allowed } = info.files;
+  const waiting = opens.filter((ending) => !allowed.includes(ending));
+  return (
+    <div className="member-panel">
+      <h3>Files</h3>
+      <p>
+        {waiting.length === 0
+          ? `Members who can open this app are offered it in Files for ${listed(opens)} files. It is given only a file a person chooses, and acts as that person.`
+          : `This app says it opens ${listed(opens)} files. Until a Slice admin agrees, only the people who run it are offered it in Files${
+              waiting.length < opens.length ? ` for ${listed(waiting)} files` : ""
+            }.`}
+      </p>
+      {admin ? (
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            save({
+              type: "memberapp.files",
+              id: told.id,
+              // The list this page was shown: one that changed since is refused, not agreed to.
+              opens: waiting.length === 0 ? null : opens,
+            })
+          }
+        >
+          {waiting.length === 0
+            ? "Stop offering this app in Files"
+            : "Let members open files with this app"}
+        </button>
+      ) : (
+        told.canEdit && <p>Only a Slice admin can change this.</p>
+      )}
+    </div>
+  );
+}
+
 /** Where the app stands, and the ways to take it offline or delete it. For its owners. */
 export function MemberAppPanel({
   told,
@@ -489,6 +556,15 @@ export function MemberAboutContent({
                   busy={busy}
                 />
               )}
+              {!told.canManage && (
+                <MemberAppFiles
+                  told={told}
+                  info={info}
+                  admin={view.me.owner}
+                  save={save}
+                  busy={busy}
+                />
+              )}
             </>
           )}
         </>
@@ -498,6 +574,7 @@ export function MemberAboutContent({
       <MemberAppHistory told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppModel told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppOpen told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
+      <MemberAppFiles told={told} info={info} admin={view.me.owner} save={save} busy={busy} />
       <MemberAppPanel told={told} address={address} save={save} busy={busy} />
     </AboutContent>
   );

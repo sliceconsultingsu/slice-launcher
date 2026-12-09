@@ -72,6 +72,8 @@ export async function reset(db: Awaited<ReturnType<typeof database>>["db"]) {
     db.prepare("DELETE FROM file_versions"),
     db.prepare("DELETE FROM file_shares"),
     db.prepare("DELETE FROM file_uploads"),
+    db.prepare("DELETE FROM file_opens"),
+    db.prepare("DELETE FROM file_app_uploads"),
     db.prepare("DELETE FROM projects"),
     db.prepare("DELETE FROM access_levels WHERE id != 'member'"),
     db.prepare("DELETE FROM mutation_guard"),

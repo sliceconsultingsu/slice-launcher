@@ -19,8 +19,12 @@ import { historyForServer, type Asking } from "../history/for-apps";
 import { modelForServer } from "../models/for-apps";
 import { kvPhotos } from "../membership/photo";
 import { photoFile } from "../membership/photo-api";
+import { appFilesRequest } from "../files/for-apps";
+import { appFilesDeps, openWithEnabled, type FilesBindings } from "../files/runtime";
 
-type MemberAppsEnv = {
+// Files' own settings and bindings are read here too, for what an app's page may ask about a
+// file it was handed (handedFiles, below).
+type MemberAppsEnv = FilesBindings & {
   MEMBER_APPS_ENABLED?: string;
   LAUNCHER_ORIGIN?: string;
   /** The launcher's file store. Bound when member apps are switched on. */
@@ -163,6 +167,17 @@ const serverCode = (source: MemberAppsEnv) =>
       }
     : {};
 
+/**
+ * What the front door is given for a file a person handed to an app (docs/files.md, "Open
+ * with"): Files' own addresses for apps, or nothing at all while Open with is switched off.
+ */
+export function handedFiles(source: MemberAppsEnv): Pick<FrontDoorDeps, "handed"> {
+  const deps = appFilesDeps(source);
+  return deps
+    ? { handed: (request, path, asking) => appFilesRequest(request, path, asking, deps) }
+    : {};
+}
+
 /** Version records never change once saved, so the ones tools were read from are remembered. */
 const records = new Map<string, VersionRecord>();
 async function remembered(repository: Repository, appId: string, version: number) {
@@ -224,6 +239,7 @@ export function memberAppRequest(
         recordCount(source.MEMBERSHIP_DB, memberId, id, kind, name),
     },
     open: openLimits(source),
+    ...handedFiles(source),
     // Every call an app's server code makes to anywhere else goes to the outbound Worker bound
     // to the namespace, which refuses.
     ...serverCode(source),
@@ -261,6 +277,7 @@ export function memberAppsService(request: Request, source: MemberAppsEnv): Memb
     origin: launcherOrigin(request, source),
     cloud: appCloud(source),
     openPages: openPagesEnabled(source),
+    openWith: openWithEnabled(source),
     startUpload: (identity, appId, preview) =>
       startUpload(source.MEMBERSHIP_DB, identity, appId, preview),
   });

@@ -22,6 +22,8 @@ export type { Job, PersonProfile } from "./profile";
 export { track } from "./count";
 export { useData } from "./data";
 export type { Data, Entry } from "./data";
+export { useFile } from "./file";
+export type { FileHandle, OpenFile, Saved } from "./file";
 export type { AppAbout, BarSection, IconName } from "./names";
 
 /**

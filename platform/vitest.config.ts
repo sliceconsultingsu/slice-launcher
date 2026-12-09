@@ -25,8 +25,9 @@ export default defineConfig({
         "src/app-shape/{rules,compile,build,page}.ts",
         // The server side of the kit: the rules on what an app keeps, applied for every app.
         "src/app-shape/server/index.ts",
-        // Files: what a file is from its name, who may do what with it, and its addresses.
-        "src/files/{rules,service,api}.ts",
+        // Files: what a file is from its name, who may do what with it, and its addresses; and
+        // Open with: what was handed to which app, who may hand it, and what an app's page may ask.
+        "src/files/{rules,service,api,opens,open-records,for-apps}.ts",
         // oauth.ts is left out: its tests run it inside Miniflare, which V8 here cannot measure.
         "src/ai-connections/{activity,connections,consent,status}.ts",
       ],
@@ -109,6 +110,15 @@ export default defineConfig({
         "src/files/rules.ts": { statements: 100, branches: 98, functions: 100, lines: 100 },
         "src/files/service.ts": { statements: 97, branches: 96, functions: 92, lines: 99 },
         "src/files/api.ts": { statements: 99, branches: 94, functions: 100, lines: 100 },
+        // Open with: who is offered, handed and allowed what; its tables; an app's addresses.
+        "src/files/opens.ts": { statements: 99, branches: 95, functions: 97, lines: 100 },
+        "src/files/open-records.ts": {
+          statements: 100,
+          branches: 100,
+          functions: 100,
+          lines: 100,
+        },
+        "src/files/for-apps.ts": { statements: 100, branches: 97, functions: 100, lines: 100 },
         // Guarded dispatch for apps and AI tools.
         "src/platform/access.ts": { statements: 100, branches: 100, functions: 100, lines: 100 },
         "src/platform/dispatch.ts": { statements: 100, branches: 100, functions: 100, lines: 100 },

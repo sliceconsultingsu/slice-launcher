@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  ENDING,
   FILE_LIMITS,
   KINDS,
   byteHeaders,
   cleanName,
   disposition,
+  endingOf,
   kindOf,
   parseRange,
   served,
@@ -24,6 +26,23 @@ describe("what a file is, from its name alone", () => {
       "PDF",
       "Other",
     ]);
+  });
+
+  it("reads the ending of a name in small letters, and none where there is no full stop", () => {
+    expect(endingOf("Q3 Plan.XLSX")).toBe("xlsx");
+    expect(endingOf("notes")).toBe("");
+    expect(endingOf("archive.tar.gz")).toBe("gz");
+  });
+
+  it("knows what an ending an app may name looks like", () => {
+    expect(ENDING.test("csv")).toBe(true);
+    expect(ENDING.test("mp4")).toBe(true);
+    expect(ENDING.test("CSV")).toBe(false);
+    expect(ENDING.test(".csv")).toBe(false);
+    expect(ENDING.test("")).toBe(false);
+    expect(ENDING.test("abcdefghijk")).toBe(false);
+    expect(FILE_LIMITS.openDays).toBe(30);
+    expect(FILE_LIMITS.openEndings).toBe(20);
   });
 
   it("takes a file's kind from the ending of its name, whatever its case", () => {
@@ -255,6 +274,8 @@ describe("sizes", () => {
       thumbBytes: 200 * 1024,
       previewRows: 200,
       previewBytes: 512 * 1024,
+      openDays: 30,
+      openEndings: 20,
     });
   });
 });

@@ -829,6 +829,111 @@ describe("what a Slice admin says an app is told about people", () => {
   });
 });
 
+describe("the kinds of file an app says it opens", () => {
+  it("are the live version's: a publish sets them, a preview leaves them, and going offline keeps them", () => {
+    const { state } = organization();
+    let s = act(act(state, create(), "ana"), publish(), "ana");
+    expect(app(s).opens ?? []).toEqual([]);
+    s = act(s, publish("notes", { opens: ["csv", "tsv"] }), "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+    s = act(s, publish("notes", { opens: ["xlsx"], preview: true }), "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+    s = act(s, { type: "memberapp.live", id: "notes", version: null }, "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv"]);
+  });
+
+  it("follow the version that is made live, as its record describes it", () => {
+    const { state } = organization();
+    let s = act(act(state, create(), "ana"), publish("notes", { opens: ["csv"] }), "ana");
+    s = act(s, publish("notes", { opens: ["xlsx"], preview: true }), "ana");
+    const as = { name: "Team notes", description: "Notes the team shares.", powers: [] };
+    s = act(s, { type: "memberapp.live", id: "notes", version: 2, as: { ...as, opens: ["xlsx"] } });
+    expect(app(s).opens).toEqual(["xlsx"]);
+    // A version that opens nothing says so.
+    s = act(s, { type: "memberapp.live", id: "notes", version: 1, as });
+    expect(app(s).opens).toEqual([]);
+  });
+
+  it("are refused when one is not an ending", () => {
+    const { state } = organization();
+    const s = act(state, create(), "ana");
+    expect(status(() => act(s, publish("notes", { opens: ["CSV"] }), "ana"))).toBe(400);
+    expect(
+      status(() =>
+        act(s, publish("notes", { opens: Array.from({ length: 21 }, (_, at) => `k${at}`) }), "ana"),
+      ),
+    ).toBe(400);
+  });
+});
+
+describe("a Slice admin's say on which apps are offered in Files", () => {
+  const agree = (opens: string[] | null, id = "notes") => ({ type: "memberapp.files", id, opens });
+  const made = () => {
+    const { state, ids } = organization();
+    const s = act(act(state, create(), "ana"), publish("notes", { opens: ["csv", "tsv"] }), "ana");
+    return { ids, state: s };
+  };
+
+  it("is no until a Slice admin agrees to the list they were shown, and nobody else can", () => {
+    const { state, ids } = made();
+    expect(app(state).filesAllowed ?? null).toBeNull();
+    // Not the person who runs the app, and not someone who does not.
+    let said = "";
+    try {
+      act(state, agree(["csv", "tsv"]), "ana");
+    } catch (error) {
+      said = (error as Error).message;
+    }
+    expect(said).toBe("Only a Slice admin can say which apps open members' files.");
+    expect(status(() => act(state, agree(["csv", "tsv"]), "ana"))).toBe(403);
+    expect(status(() => act(state, agree(["csv", "tsv"]), "max"))).toBe(403);
+    const told = act(state, agree(["csv", "tsv"]));
+    expect(app(told).filesAllowed).toEqual({
+      opens: ["csv", "tsv"],
+      by: ids.owner,
+      at: "2026-11-19T12:00:00Z",
+    });
+    expect(app(act(told, agree(null))).filesAllowed).toBeNull();
+  });
+
+  it("refuses a list that is not the app's own just now, so nothing is agreed to unseen", () => {
+    const { state } = made();
+    let said = "";
+    try {
+      act(state, agree(["csv"]));
+    } catch (error) {
+      said = (error as Error).message;
+    }
+    expect(said).toBe("This app's list of files changed. Reload and read it again.");
+    expect(status(() => act(state, agree(["csv"])))).toBe(409);
+    expect(status(() => act(state, agree(["csv", "tsv", "xlsx"])))).toBe(409);
+  });
+
+  it("keeps what was agreed to when the app later adds an ending, which nobody agreed to", () => {
+    const { state } = made();
+    let s = act(state, agree(["csv", "tsv"]));
+    s = act(s, publish("notes", { opens: ["csv", "tsv", "xlsx"] }), "ana");
+    expect(app(s).opens).toEqual(["csv", "tsv", "xlsx"]);
+    expect(app(s).filesAllowed!.opens).toEqual(["csv", "tsv"]);
+  });
+
+  it("is never given to a skill, to an app that opens nothing or is offline, or to one that is not there", () => {
+    const { state } = made();
+    expect(status(() => act(state, agree(["csv"], "nowhere")))).toBe(404);
+    expect(status(() => act(state, { type: "memberapp.files", id: "notes", opens: "csv" }))).toBe(
+      400,
+    );
+    const skilled = act(state, create("playbook", { kind: "skill" }), "ana");
+    expect(status(() => act(skilled, agree([], "playbook")))).toBe(400);
+    const plain = act(act(state, create("plain"), "ana"), publish("plain"), "ana");
+    expect(status(() => act(plain, agree([], "plain")))).toBe(409);
+    const off = act(state, { type: "memberapp.live", id: "notes", version: null }, "ana");
+    expect(status(() => act(off, agree(["csv", "tsv"])))).toBe(409);
+    // Taking the say back is always possible, whatever the app has become.
+    expect(app(act(off, agree(null))).filesAllowed ?? null).toBeNull();
+  });
+});
+
 describe("a Slice admin's say on whether an app may ask the outside model", () => {
   const allow = (yes: boolean, id = "notes") => ({ type: "memberapp.model", id, allow: yes });
   const made = () => {

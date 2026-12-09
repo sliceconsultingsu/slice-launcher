@@ -290,6 +290,11 @@ export interface MemberApp {
    */
   toolsApproved?: { digest: string; by: string; at: string } | null;
   /**
+   * The endings of the files the live version says it opens, from its app.json (docs/files.md,
+   * "Opening a file with an app"). Missing or empty: none, so it is offered for no file.
+   */
+  opens?: string[];
+  /**
    * How much of what Slice's history says about a person beyond their place in Slice this app is
    * told (docs/history.md), with which Slice admin said so and when. "offered" is what people
    * gave so members could reach them, and their studies and work; "all" adds the rest, for the
@@ -311,6 +316,14 @@ export interface MemberApp {
    * null: only members can open it, as for every app until an admin says otherwise.
    */
   openPages?: { by: string; at: string } | null;
+  /**
+   * The endings a Slice admin agreed this app may be offered for in Files to the people it is
+   * shared with (docs/files.md, "Opening a file with an app"), with who and when. An app's code
+   * is reviewed by nobody and is handed a member's file, so a Slice admin decides, app by app.
+   * It is the list the admin was shown: an ending the app adds later is not in it. Missing or
+   * null: only the people who run the app are offered it.
+   */
+  filesAllowed?: { opens: string[]; by: string; at: string } | null;
   /**
    * What its maker said when they started it on the Build page the launcher once had, so the
    * message for their AI can be written again at any time. Missing or null for every other app.
@@ -391,6 +404,11 @@ export interface VersionRecord {
    * members know it by. Missing in versions from before screens were counted.
    */
   sections?: { screen: string; label: string }[];
+  /**
+   * The endings of the files this version of an app in the shape opens, from its app.json.
+   * Missing in versions that open none.
+   */
+  opens?: string[];
   /** The tools this version offers to a member's AI. Missing in versions with none. */
   tools?: AppToolDeclaration[];
   /** The fingerprint of `tools`, or null with none. */
@@ -664,6 +682,14 @@ const toolsSummary = z
   .strictObject({ digest: toolsDigest, count: z.number().int().min(1).max(50) })
   .nullable()
   .default(null);
+/**
+ * What an app names a kind of file by (docs/files.md, "Opening a file with an app"): what follows
+ * the last full stop of a file's name, in small letters and digits.
+ */
+export const FILE_ENDING = /^[a-z0-9]{1,10}$/;
+/** How many endings one app may say it opens. */
+export const MOST_FILE_ENDINGS = 20;
+const appOpens = z.array(z.string().regex(FILE_ENDING)).max(MOST_FILE_ENDINGS).default([]);
 /** Whether a version's files hold an icon.svg or an icon.png; null: neither. */
 const appIconKind = z.enum(["svg", "png"]).nullable().default(null);
 export const emailSchema = z
@@ -871,6 +897,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     tools: toolsSummary,
     /** Whether this version's files hold the app's own icon, and which kind. */
     icon: appIconKind,
+    /** The endings of the files this version opens, from its app.json. */
+    opens: appOpens,
   }),
   // Which version people get. null takes the app offline and keeps everything else.
   z.strictObject({
@@ -888,6 +916,7 @@ export const commandSchema = z.discriminatedUnion("type", [
         powers: appPowers,
         tools: toolsSummary,
         icon: appIconKind,
+        opens: appOpens,
       })
       .optional(),
   }),
@@ -912,6 +941,13 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("memberapp.model"), id, allow: z.boolean() }),
   // A Slice admin's say on whether people outside Slice can open an app's pages under /open/.
   z.strictObject({ type: z.literal("memberapp.open"), id, allow: z.boolean() }),
+  // A Slice admin's say on whether an app is offered in Files to the people it is shared with.
+  // `opens` is the list of endings the admin was shown; null takes the say back.
+  z.strictObject({
+    type: z.literal("memberapp.files"),
+    id,
+    opens: z.array(z.string().regex(FILE_ENDING)).max(MOST_FILE_ENDINGS).nullable(),
+  }),
   // Whether the sender's own AI can read a skill they can open (docs/skills.md). Nobody can add a
   // skill for someone else.
   z.strictObject({ type: z.literal("skill.add"), id, add: z.boolean() }),

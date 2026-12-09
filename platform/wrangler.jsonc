@@ -58,6 +58,12 @@
     // address under /api/files answers. Before switching it on, follow docs/deployment.md,
     // "Switching Files on".
     "FILES_ENABLED": "true",
+    // Open with (docs/files.md, "Opening a file with an app";
+    // docs/superpowers/specs/2026-12-08-file-editors-design.md): a person hands one file to one
+    // member app. On only while this is exactly "true" and Files is on. Off: no file's menu
+    // offers it and no app's address answers under /__slice/files. Before switching it on, follow
+    // docs/deployment.md, "Switching Open with on".
+    "FILES_OPEN_WITH": "false",
     // Built-in apps that have moved to a member app, as "old:new" pairs with commas between
     // (docs/member-apps.md, "A built-in app that has moved"). The old addresses lead to the new
     // app. The Alumni directory moved on December 1, 2026; its built-in code is gone.

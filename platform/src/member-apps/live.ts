@@ -1,5 +1,5 @@
-// Making a version live describes the app as that version did: its name, description, powers and
-// tools come from the version's saved record. The membership rules are pure and cannot read records, so
+// Making a version live describes the app as that version did: its name, description, powers,
+// tools and the kinds of file it opens come from the version's saved record. The membership rules are pure and cannot read records, so
 // the record is read here and handed to them, replacing anything the caller sent.
 import type { Repository } from "../membership/repository";
 import { iconAmong } from "./app-icon";
@@ -20,6 +20,7 @@ export async function liveCommand(repository: Repository, id: string, version: n
             powers: record.powers,
             tools: toolsSummary(record),
             icon: iconAmong(record.files),
+            opens: record.opens ?? [],
           },
         }
       : {}),

@@ -342,6 +342,33 @@ describe("what an app counts for the people who run it", () => {
   });
 });
 
+describe("which kinds of file an app opens", () => {
+  const withOpens = (opens: unknown) =>
+    files().map((file) =>
+      file.path === "app.json"
+        ? { path: file.path, text: JSON.stringify({ ...JSON.parse(file.text!), opens }) }
+        : file,
+    );
+
+  it("reads the endings from app.json, and none when it lists none", () => {
+    expect(buildApp(files(), most).opens).toEqual([]);
+    expect(buildApp(withOpens(["csv", "tsv"]), most).opens).toEqual(["csv", "tsv"]);
+  });
+
+  it("refuses what is not an ending, an ending listed twice, and too many", () => {
+    const not = (value: string) =>
+      `app.json, "opens": "${value}" cannot be an ending. Use what follows the last full stop of a file's name, in small letters and digits, such as "csv".`;
+    expect(said(withOpens(["CSV"]))).toBe(not("CSV"));
+    expect(said(withOpens([".csv"]))).toBe(not(".csv"));
+    expect(said(withOpens(["csv", "csv"]))).toBe('app.json, "opens": "csv" is listed twice.');
+    expect(said(withOpens(Array.from({ length: 21 }, (_, at) => `kind${at}`)))).toContain(
+      'app.json, "opens"',
+    );
+    // What app.json may hold names it, so a builder's AI learns of it from a refusal.
+    expect(said(withOpens("csv"))).toContain('"opens" (up to 20 endings');
+  });
+});
+
 describe("an app that saves data on Slice OS", () => {
   const on = { ...most, server: true };
   const list = () => listStarter("Shared list", "A list everyone on the team adds to.");

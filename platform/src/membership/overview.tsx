@@ -38,6 +38,7 @@ const DID: Record<string, (what: string) => string> = {
   "memberapp.history": (what) => `Changed what ${what} is told about people`,
   "memberapp.model": (what) => `Changed whether ${what} may ask an outside model`,
   "memberapp.open": (what) => `Changed whether ${what} has pages open to people outside Slice`,
+  "memberapp.files": (what) => `Changed whether ${what} is offered in Files`,
   "memberapp.delete": () => "Deleted an app",
   "skill.add": (what) => `Changed whether your AI can read ${what}`,
   "member.add": () => "Added a member",

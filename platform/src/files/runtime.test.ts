@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filesDeps, filesEnabled } from "./runtime";
+import { appFilesDeps, filesDeps, filesEnabled, openWithEnabled } from "./runtime";
 
 describe("the switch for Files", () => {
   const bucket = {};
@@ -17,6 +17,21 @@ describe("the switch for Files", () => {
   });
 });
 
+describe("the switch for Open with", () => {
+  const on = { FILES_OPEN_WITH: "true", FILES_ENABLED: "true", FILES: {} };
+
+  it("is on only for the exact setting, while Files itself is on", () => {
+    expect(openWithEnabled(on)).toBe(true);
+  });
+
+  it("stays off for anything else", () => {
+    expect(openWithEnabled({ ...on, FILES_OPEN_WITH: "TRUE" })).toBe(false);
+    expect(openWithEnabled({ ...on, FILES_ENABLED: "false" })).toBe(false);
+    expect(openWithEnabled({ FILES_OPEN_WITH: "true", FILES_ENABLED: "true" })).toBe(false);
+    expect(openWithEnabled({ FILES_ENABLED: "true", FILES: {} })).toBe(false);
+  });
+});
+
 describe("what the Files addresses are given in production", () => {
   // Stand-ins for the bindings. Nothing here is asked for anything but the limiter.
   const bound = { MEMBERSHIP_DB: {} as D1Database, FILES: {} as R2Bucket };
@@ -30,6 +45,39 @@ describe("what the Files addresses are given in production", () => {
 
   it("gives them Files once it is switched on and the bucket is bound", () => {
     expect(filesDeps({ ...bound, FILES_ENABLED: "true" }).files).toBeDefined();
+  });
+
+  it("gives them Open with only while its own switch is on too", () => {
+    expect(filesDeps({ ...bound, FILES_ENABLED: "true" }).opens).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "false" }).opens,
+    ).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" }).opens,
+    ).toBeUndefined();
+    expect(
+      filesDeps({ ...bound, FILES_ENABLED: "true", FILES_OPEN_WITH: "true" }).opens,
+    ).toBeDefined();
+  });
+
+  it("gives an app's address nothing while Open with is off, and the person's own pace while it is on", async () => {
+    expect(appFilesDeps({ ...bound, FILES_ENABLED: "true" })).toBeNull();
+    expect(appFilesDeps({ ...bound, FILES_ENABLED: "false", FILES_OPEN_WITH: "true" })).toBeNull();
+    const asked: string[] = [];
+    const on = appFilesDeps({
+      ...bound,
+      FILES_ENABLED: "true",
+      FILES_OPEN_WITH: "true",
+      FILE_LIMITER: {
+        limit: async ({ key }) => {
+          asked.push(key);
+          return { success: false };
+        },
+      },
+    })!;
+    expect(on.opens).toBeDefined();
+    expect(await on.allow!("ana-sub")).toBe(false);
+    expect(asked).toEqual(["files:ana-sub"]);
   });
 
   it("paces each person on their own, and does not pace where no limit is bound", async () => {

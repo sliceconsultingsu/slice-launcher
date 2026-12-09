@@ -1,8 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { database, migrate, reset } from "../../tests/database";
-import type { Member, SignedInIdentity, State } from "../membership/contracts";
+import type { Member, MemberApp, SignedInIdentity, State } from "../membership/contracts";
 import { filesPath, filesRequest, type FilesDeps } from "./api";
 import { memoryBytes } from "./bytes";
+import { OpenRecords } from "./open-records";
+import { FileOpens } from "./opens";
 import { FileRecords } from "./records";
 import { FILE_LIMITS } from "./rules";
 import { Files } from "./service";
@@ -636,4 +638,210 @@ describe("when Files cannot answer", () => {
       error: "Error",
     });
   });
+});
+
+describe("Open with, from Slice OS's own page", () => {
+  // A made-up app that opens csv files, live, shared with Ana and agreed to by a Slice admin.
+  const APP = "sheets-example";
+  const sheets: MemberApp = {
+    id: APP,
+    name: "Sheets example",
+    description: "Opens tables.",
+    powers: [],
+    createdBy: "lee",
+    createdAt: "2026-12-01T09:00:00.000Z",
+    live: 1,
+    latest: 1,
+    publicApproved: false,
+    publicRequestedBy: null,
+    deletedAt: null,
+    database: null,
+    preview: null,
+    opens: ["csv"],
+    filesAllowed: { opens: ["csv"], by: "ada", at: "2026-12-02T09:00:00.000Z" },
+  };
+  const withApp = (): State => ({
+    ...base,
+    members: [ana, max, lee, ada],
+    memberApps: [sheets],
+    apps: [
+      {
+        id: APP,
+        visibility: "private",
+        managers: ["lee"],
+        people: [{ memberId: "ana", powers: [] }],
+      },
+    ],
+  });
+  let on: FilesDeps;
+  beforeEach(() => {
+    state = withApp();
+    on = {
+      ...deps,
+      opens: new FileOpens({ files: deps.files!, records: new OpenRecords(fixture.db) }),
+    };
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.mocked(console.info).mockRestore();
+  });
+
+  it("tells the list which endings this person has an app for", async () => {
+    await make(ana, "budget.csv");
+    expect((await told<{ openWith: string[] }>(call(ana, "GET", "", {}, on))).openWith).toEqual([
+      "csv",
+    ]);
+    // Max cannot open the app, so no menu of his offers it.
+    expect((await told<{ openWith: string[] }>(call(max, "GET", "", {}, on))).openWith).toEqual([]);
+    // An admin looking at another member's files is handed nothing of theirs.
+    expect(
+      (await told<{ openWith: string[] }>(call(ada, "GET", "?member=ana", {}, on))).openWith,
+    ).toEqual([]);
+    expect((await told<{ openWith: string[] }>(call(ada, "GET", "", {}, on))).openWith).toEqual([
+      "csv",
+    ]);
+  });
+
+  it("lists the apps for a file, hands it to one, and takes it away again", async () => {
+    const budget = await make(ana, "budget.csv");
+    const apps = `/${budget.id}/apps`;
+    expect(await told(call(ana, "GET", apps, {}, on))).toEqual({
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
+    });
+    const handed = await call(ana, "PUT", `${apps}/${APP}`, {}, on);
+    expect([handed.status, await told(handed)]).toEqual([
+      200,
+      { open: `/build/${APP}?file=${budget.id}` },
+    ]);
+    expect(handed.headers.get("cache-control")).toBe("private, no-store");
+    // The list of files says which of them an app has, so their menus offer the way to take it
+    // back; never for another member's files.
+    expect((await told<{ held: string[] }>(call(ana, "GET", "", {}, on))).held).toEqual([
+      budget.id,
+    ]);
+    expect((await told<{ held: string[] }>(call(ada, "GET", "?member=ana", {}, on))).held).toEqual(
+      [],
+    );
+    const listed = await told<{ apps: { until: string | null }[] }>(call(ana, "GET", apps, {}, on));
+    expect(listed.apps[0].until).toMatch(/^20\d\d-/);
+    const taken = await call(ana, "DELETE", `${apps}/${APP}`, {}, on);
+    expect(taken.status).toBe(204);
+    expect(await told(call(ana, "GET", apps, {}, on))).toEqual({
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
+    });
+  });
+
+  it("refuses in Files' own words: no file, no app, the wrong kind", async () => {
+    const budget = await make(ana, "budget.csv");
+    const notes = await make(ana, "notes.txt");
+    const refused = async (me: Member, method: string, address: string) => {
+      const answer = await call(me, method, address, {}, on);
+      return [answer.status, ((await answer.json()) as { error: string }).error];
+    };
+    expect(await refused(max, "GET", `/${budget.id}/apps`)).toEqual([
+      404,
+      "There is no file here.",
+    ]);
+    expect(await refused(ana, "PUT", `/${budget.id}/apps/nowhere`)).toEqual([
+      404,
+      "There is no app here.",
+    ]);
+    expect(await refused(ana, "PUT", `/${notes.id}/apps/${APP}`)).toEqual([
+      400,
+      "Sheets example does not open this kind of file.",
+    ]);
+    expect(await refused(ana, "POST", `/${budget.id}/apps/${APP}`)).toEqual([
+      405,
+      "Method not allowed.",
+    ]);
+    expect(await refused(ana, "GET", `/${budget.id}/apps/${APP}/more`)).toEqual([
+      404,
+      "There is nothing at this address.",
+    ]);
+  });
+
+  it("refuses to hand over or take away from anywhere but Slice OS's own page", async () => {
+    const budget = await make(ana, "budget.csv");
+    for (const method of ["PUT", "DELETE"]) {
+      const refused = await call(
+        ana,
+        method,
+        `/${budget.id}/apps/${APP}`,
+        { origin: "https://sheets-example.slice.example" },
+        on,
+      );
+      expect([refused.status, await told(refused)], method).toEqual([
+        403,
+        { error: "This request must come from the Slice app." },
+      ]);
+    }
+    expect(await told(call(ana, "GET", `/${budget.id}/apps`, {}, on))).toEqual({
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
+    });
+  });
+
+  it("has none of it while Open with is switched off", async () => {
+    const budget = await make(ana, "budget.csv");
+    // `deps` has Files and no Open with, as while its switch is off.
+    for (const [method, address] of [
+      ["GET", `/${budget.id}/apps`],
+      ["PUT", `/${budget.id}/apps/${APP}`],
+      ["DELETE", `/${budget.id}/apps/${APP}`],
+    ]) {
+      const refused = await call(ana, method, address);
+      expect([refused.status, await told(refused)], `${method} ${address}`).toEqual([
+        404,
+        { error: "There is nothing at this address." },
+      ]);
+    }
+    expect((await told<{ openWith: string[] }>(call(ana, "GET", ""))).openWith).toEqual([]);
+    expect((await told<{ held: string[] }>(call(ana, "GET", ""))).held).toEqual([]);
+  });
+
+  it("says Files is switched off, and still lists files, while its own tables are missing", async () => {
+    const half = await database();
+    try {
+      await migrate(half.db);
+      await half.db.batch([
+        half.db.prepare("DROP TABLE file_opens"),
+        half.db.prepare("DROP TABLE file_app_uploads"),
+      ]);
+      const files = new Files({ records: new FileRecords(half.db), bytes });
+      const unready: FilesDeps = {
+        load: deps.load,
+        files,
+        opens: new FileOpens({ files, records: new OpenRecords(half.db) }),
+      };
+      const started = await told<{ upload: string }>(
+        call(ana, "POST", "/uploads", { json: { name: "budget.csv", bytes: 4 } }, unready),
+      );
+      await call(ana, "PUT", `/uploads/${started.upload}/1`, { body: content(4) }, unready);
+      const { file } = await told<FileTold>(
+        call(ana, "POST", `/uploads/${started.upload}/done`, {}, unready),
+      );
+      // The list asks no table of Open with, so it still answers, and still offers the app.
+      const listed = await call(ana, "GET", "", {}, unready);
+      expect(listed.status).toBe(200);
+      const answer = await told<{ openWith: string[]; held: string[]; files: unknown[] }>(listed);
+      expect(answer.openWith).toEqual(["csv"]);
+      // Which files an app has cannot be asked without the tables: the list says none, and
+      // still lists the files.
+      expect(answer.held).toEqual([]);
+      expect(answer.files).toHaveLength(1);
+      for (const [method, address] of [
+        ["GET", `/${file.id}/apps`],
+        ["PUT", `/${file.id}/apps/${APP}`],
+      ]) {
+        const refused = await call(ana, method, address, {}, unready);
+        const text = await refused.text();
+        expect([refused.status, JSON.parse(text)], `${method} ${address}`).toEqual([
+          503,
+          SWITCHED_OFF,
+        ]);
+        expect(text).not.toContain("no such table");
+      }
+    } finally {
+      await half.runtime.dispose();
+    }
+  }, 30_000);
 });

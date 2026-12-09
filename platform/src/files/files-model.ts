@@ -11,6 +11,13 @@ export type Listing = {
   allowance: number;
   next: string | null;
   admin: boolean;
+  /**
+   * The endings of the files this person has a member app for (docs/files.md, "Open with").
+   * Empty while Open with is switched off, and for another member's files.
+   */
+  openWith?: string[];
+  /** Which of the files listed an app already has (docs/files.md, "Open with"). */
+  held?: string[];
 };
 export type Scope = "yours" | "shared" | "deleted";
 export type Layout = "tiles" | "list";
@@ -44,6 +51,13 @@ export function when(iso: string, now: Date): string {
   if (gone < 60 * MINUTE) return plural(Math.floor(gone / MINUTE), "minute");
   if (gone < 24 * 60 * MINUTE) return plural(Math.floor(gone / (60 * MINUTE)), "hour");
   if (gone < 48 * 60 * MINUTE) return "yesterday";
+  return day(iso);
+}
+
+/** A day as the page writes it, past or still to come: "Dec 7, 2026". */
+export function day(iso: string): string {
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) return "";
   return new Date(at).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",

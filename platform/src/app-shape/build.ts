@@ -3,7 +3,7 @@
 // launcher already stores and serves, with the source kept beside it. A build either works or
 // throws a ShapeError; it never hands back part of an app.
 import { z } from "zod";
-import type { AppToolDeclaration } from "../membership/contracts";
+import { FILE_ENDING, MOST_FILE_ENDINGS, type AppToolDeclaration } from "../membership/contracts";
 import { readTools } from "../member-apps/app-tools";
 import { decode, megabytes, pathPattern, type Bundle, type SentFile } from "../member-apps/publish";
 import type { StoredFile } from "../member-apps/files";
@@ -66,6 +66,9 @@ const about = z.strictObject({
     .array(z.strictObject({ name: z.string().max(80), label: z.string().trim().min(1).max(60) }))
     .max(MOST_EVENTS)
     .default([]),
+  // The kinds of file a person can hand the app from Files, by ending. Each is checked below,
+  // in words.
+  opens: z.array(z.string().max(40)).max(MOST_FILE_ENDINGS).default([]),
   // What the app offers a member's AI, answered by server.ts. Read by readTools, which words
   // each refusal for the builder's AI.
   tools: z.unknown().optional(),
@@ -99,6 +102,8 @@ export interface Built {
   tools: AppToolDeclaration[];
   /** What the app counts for itself, from its app.json. */
   events: { name: string; label: string }[];
+  /** The endings of the files a person can hand it from Files, from its app.json. */
+  opens: string[];
 }
 
 /** What a build may hold: its sizes, and whether an app can have server code just now. */
@@ -182,7 +187,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join(".");
     refuse(
-      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers", "tools" and "events" (up to ${MOST_EVENTS}, each { "name", "label" }).`,
+      `app.json${where ? `, "${where}"` : ""}: ${issue?.message ?? "it is not right"}. It holds "shape": 1, "name", "description", "sections" (up to ${MOST_SECTIONS}, each { "screen", "label" } and, if it has one, "icon": ${ICONS.join(", ")}) and, if the app has them, "powers", "tools", "events" (up to ${MOST_EVENTS}, each { "name", "label" }) and "opens" (up to ${MOST_FILE_ENDINGS} endings of the files it opens, such as "csv").`,
     );
   }
   let tools: AppToolDeclaration[];
@@ -200,6 +205,15 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
       );
     if (counted.has(event.name)) refuse(`app.json, "events": "${event.name}" is listed twice.`);
     counted.add(event.name);
+  }
+  const opened = new Set<string>();
+  for (const ending of parsed.data.opens) {
+    if (!FILE_ENDING.test(ending))
+      refuse(
+        `app.json, "opens": "${ending.slice(0, 40)}" cannot be an ending. Use what follows the last full stop of a file's name, in small letters and digits, such as "csv".`,
+      );
+    if (opened.has(ending)) refuse(`app.json, "opens": "${ending}" is listed twice.`);
+    opened.add(ending);
   }
   const guide = read("guide.md")?.trim();
   if (!guide) refuse("An app in the shape has a guide.md that says how to use it.");
@@ -328,6 +342,7 @@ export function buildApp(files: readonly SentFile[], most: BuildLimits): Built {
     server,
     tools,
     events: parsed.data.events,
+    opens: parsed.data.opens,
   };
 }
 
@@ -373,6 +388,7 @@ export function readShaped(value: unknown, most: BuildLimits): Bundle & { source
     tools: app.tools,
     source: app.source,
     events: app.events,
+    opens: app.opens,
     sections: app.sections.map(({ screen, label }) => ({ screen, label })),
   };
 }

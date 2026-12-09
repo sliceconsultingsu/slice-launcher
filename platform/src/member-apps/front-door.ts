@@ -2,7 +2,7 @@
 // publishes runs here: the launcher signs the person in, checks membership and app access on
 // every request, and serves the live version's files itself, with the browser rules it chooses.
 import { editsApp } from "../membership/app-access";
-import type { State, VersionRecord } from "../membership/contracts";
+import type { Member, MemberApp, State, VersionRecord } from "../membership/contracts";
 import { appSeesFirm, effectivePermissions, organizationView } from "../membership/domain";
 import { appAddress } from "../platform/address";
 import { cookie } from "../membership/session";
@@ -21,6 +21,7 @@ import type { Asking } from "../history/for-apps";
 import { OPEN_PAGE } from "../app-shape/page";
 import { KIT, KIT_FILES, KIT_FONTS, openScreenName, screenName } from "../app-shape/rules";
 import { PEOPLE_PATH, personForApp } from "../people/for-apps";
+import { FILES_PATH } from "../files/rules";
 
 export type FrontDoorDeps = {
   db: Pick<D1Database, "prepare" | "batch">;
@@ -64,6 +65,18 @@ export type FrontDoorDeps = {
    * shape has nothing to run on.
    */
   kit?: (name: string) => Promise<{ body: ArrayBuffer; type: string } | null>;
+  /**
+   * Answers what an app's page asks about a file a person handed to the app (docs/files.md,
+   * "Open with"; src/files/for-apps.ts). `path` is what follows /__slice/files, and `opens` is
+   * what the version this person is shown says it opens. Asked only for an active member who
+   * may open the app, of a version that opens something. Left out while Open with is switched
+   * off: no app then has such an address.
+   */
+  handed?: (
+    request: Request,
+    path: readonly string[],
+    asking: { me: Member; state: State; app: MemberApp; opens: readonly string[] },
+  ) => Promise<Response>;
   /**
    * Pages open to people outside Slice (docs/member-apps.md, "Pages open to people outside
    * Slice"). Left out, or with `enabled` false, no app answers anyone who is not signed in.
@@ -123,10 +136,23 @@ export const APP_POLICY = appPolicy();
 /** The launcher's own answers that set a cookie: the two steps of signing in at an app. */
 const allowedCookies = new WeakSet<Response>();
 
+/** Answers that carry the bytes of a person's file (asFile). */
+const fileAnswers = new WeakSet<Response>();
+/**
+ * Marks an answer as the bytes of a file from Files (docs/files.md), which come with headers of
+ * their own: a sandbox, a download, no sniffing. The app's policy is for the app's pages, and is
+ * not put in their place, so a file a person was sent is never a page of the app.
+ */
+export function asFile(response: Response): Response {
+  fileAnswers.add(response);
+  return response;
+}
+
 /** The headers every answer from an app's address carries, whatever else it says. */
 function guarded(response: Response, frameBy: string | null): Response {
   const headers = new Headers(response.headers);
-  headers.set("Content-Security-Policy", appPolicy(frameBy));
+  if (!fileAnswers.has(response) || !headers.has("Content-Security-Policy"))
+    headers.set("Content-Security-Policy", appPolicy(frameBy));
   headers.set("X-Content-Type-Options", "nosniff");
   // The older header can only say "never", so it is left off the one answer that may be framed.
   if (frameBy === null) headers.set("X-Frame-Options", "DENY");
@@ -596,6 +622,19 @@ export function createFrontDoor(deps: FrontDoorDeps) {
       });
     }
     if (url.pathname.startsWith(`${KIT}/`)) return kitFile(request, url.pathname);
+    // A file this person handed to this app from Files, for the app's own page to read and
+    // save. There is such an address only while Open with is on, and only at a version that
+    // says it opens something; which file, and whether the person handed it over, is decided
+    // where the request is passed on to.
+    if (url.pathname === FILES_PATH || url.pathname.startsWith(`${FILES_PATH}/`)) {
+      const opens = deps.handed ? ((await record(appId, shown))?.opens ?? []) : [];
+      if (!deps.handed || !opens.length) return text(404, "Not found");
+      return deps.handed(
+        request,
+        url.pathname.slice(FILES_PATH.length).split("/").filter(Boolean),
+        { me: member, state, app, opens },
+      );
+    }
     // Everything else under /__slice/ is the launcher's. An app's tools are answered there
     // (/__slice/tools/<name>), so a page can never call one: only the launcher does, for an AI.
     if (url.pathname.startsWith("/__slice/")) return text(404, "Not found");

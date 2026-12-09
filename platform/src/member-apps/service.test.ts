@@ -1930,6 +1930,24 @@ describe("an app in the shape", () => {
     return file ? new TextDecoder().decode(file.body) : null;
   };
 
+  it("keeps the kinds of file it says it opens, on the version and, once live, on the app", async () => {
+    const { apps, repository } = await setup();
+    await apps.create(who("ana"), notes);
+    const opening = (opens: string[]) => ({
+      files: shaped().files.map((file) =>
+        file.path === "app.json"
+          ? { path: file.path, text: JSON.stringify({ ...JSON.parse(file.text!), opens }) }
+          : file,
+      ),
+    });
+    await apps.publish(who("ana"), "notes", shaped());
+    // A version that opens nothing keeps no list at all.
+    expect(await repository.version("notes", 1)).not.toHaveProperty("opens");
+    await apps.publish(who("ana"), "notes", { ...opening(["csv", "tsv"]), replaces: 1 });
+    expect((await repository.version("notes", 2))!.opens).toEqual(["csv", "tsv"]);
+    expect((await repository.load()).memberApps[0].opens).toEqual(["csv", "tsv"]);
+  });
+
   it("is published as source, built by Slice OS, and kept as both", async () => {
     const { apps, repository, files } = await setup();
     await apps.create(who("ana"), notes);

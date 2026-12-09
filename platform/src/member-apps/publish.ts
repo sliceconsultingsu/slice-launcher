@@ -90,6 +90,8 @@ export interface Bundle {
   source?: StoredFile[];
   /** For an app in the shape: what it counts for itself, from its app.json. */
   events?: { name: string; label: string }[];
+  /** For an app in the shape: the endings of the files it opens, from its app.json. */
+  opens?: string[];
   /** For an app in the shape: which screen each section of its bar opens, and its label. */
   sections?: { screen: string; label: string }[];
 }

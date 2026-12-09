@@ -66,6 +66,23 @@ const FRAME_RULES =
  */
 const FRAME_ALLOW = "clipboard-write";
 
+/** A file's ID, as Files makes them (src/files/service.ts). */
+const FILE_ID = /^[A-Za-z0-9_-]{22}$/;
+/**
+ * The address an app is shown at in its frame. A person who chose "Open with" on a file arrives
+ * at this page with ?file=<id> (docs/files.md, "Open with"), and the app is told the same. Only
+ * that one thing is passed on, and only when it is a file's ID: nothing else in this page's
+ * address reaches the app.
+ */
+export function frameAddress(address: string, search: string): string {
+  const file = new URLSearchParams(search).get("file");
+  return file !== null && FILE_ID.test(file)
+    ? `${address.replace(/\/$/, "")}/?file=${file}`
+    : address;
+}
+/** This page's own query, or none where there is no page (a test that draws to text). */
+const pageSearch = () => (typeof window === "undefined" ? "" : window.location.search);
+
 type Actions = {
   onOpen: (path: string) => void;
   onType: (text: string) => void;
@@ -502,7 +519,7 @@ function Running({
       key={frame}
       className="build-frame"
       title={`${app.name}, running`}
-      src={app.address}
+      src={frameAddress(app.address, pageSearch())}
       sandbox={FRAME_RULES}
       allow={FRAME_ALLOW}
     />
@@ -563,7 +580,7 @@ function Opened({
               key={frame}
               className="build-frame"
               title={`${app.name}, running`}
-              src={app.address!}
+              src={frameAddress(app.address!, pageSearch())}
               sandbox={FRAME_RULES}
               allow={FRAME_ALLOW}
             />

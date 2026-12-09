@@ -20,7 +20,9 @@ afterAll(async () => {
 
 const who = (name: string) => ({ subject: `${name}-sub`, email: `${name}@example.test` });
 /** An owner and active members Ana and Max; Pia has only asked to join. */
-async function setup(options: { memberApps?: boolean; server?: boolean; open?: boolean } = {}) {
+async function setup(
+  options: { memberApps?: boolean; server?: boolean; open?: boolean; openWith?: boolean } = {},
+) {
   const repository = new Repository(fixture.db);
   for (const name of ["owner", "ana", "max", "pia"]) {
     let state = await repository.load();
@@ -59,6 +61,7 @@ async function setup(options: { memberApps?: boolean; server?: boolean; open?: b
     origin: "https://slice.example",
     startUpload: async () => "t".repeat(43),
     ...(options.open ? { openPages: true } : {}),
+    ...(options.openWith ? { openWith: true } : {}),
     ...(options.server
       ? {
           cloud: { ensureDatabase: async () => "db-1", uploadServer: async () => {} },
@@ -314,6 +317,25 @@ describe("the tools a builder's AI gets", () => {
         }
       ).guide,
     ).toContain("cannot have screens for people outside Slice yet");
+  });
+
+  it("hands over the part of the guide about opening a person's files, as far as it is switched on", async () => {
+    const off = await setup();
+    const guide = async (made: typeof off, about?: string) =>
+      (
+        (await made.call("ana", "slice_app_guide", about ? { about } : {})).structuredContent as {
+          guide: string;
+        }
+      ).guide;
+    // Open with is off for all of Slice OS here, as it is when Slice OS is released.
+    expect(await guide(off, "files")).toContain("An app cannot open a person's files yet");
+    expect(await guide(off)).not.toContain('"about": "files"');
+    await reset(fixture.db);
+    const on = await setup({ openWith: true });
+    expect(await guide(on)).toContain('call slice_app_guide again with { "about": "files" }');
+    const told = await guide(on, "files");
+    expect(told).toContain("# Opening a person's files");
+    expect(told).toContain("useFile()");
   });
 
   it("publishes the guide's starter in the app shape as source, with no name sent beside it", async () => {

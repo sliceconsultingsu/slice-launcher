@@ -158,6 +158,30 @@ export class Files {
     return me.owner === true ? { role: "viewer", asAdmin: true } : null;
   }
 
+  /**
+   * What this person is on a file that is in use, with what an app is told of it, and without a
+   * Slice admin's reach: a file an admin could open only as an admin is answered like none, and
+   * so is a deleted one, even to its owner. For a member app the person handed the file to
+   * (src/files/opens.ts). Nothing is noted, since nothing an admin alone could see is told.
+   */
+  async inUse(
+    me: Member,
+    id: string,
+  ): Promise<{
+    name: string;
+    kind: FileKind;
+    bytes: number;
+    version: number;
+    role: FileRole;
+  } | null> {
+    const file = await this.records.file(id);
+    if (!file || file.deletedAt) return null;
+    const access = await this.access(me, file);
+    if (!access || access.asAdmin) return null;
+    const { name, kind, bytes, version } = file;
+    return { name, kind, bytes, version, role: access.role };
+  }
+
   /** The file, if this person may put a newer version in its place; otherwise there is none. */
   private async replaceable(me: Member, id: string): Promise<FileRow> {
     const file = await this.records.file(id);
@@ -191,6 +215,15 @@ export class Files {
     const row = await this.records.upload(upload);
     if (!row || row.by !== me.id || row.expiresAt <= this.now().toISOString()) throw noUpload();
     return row;
+  }
+
+  /**
+   * The file this person's upload would put a newer version of, or null when it is of a new
+   * file. For what finishes a save on someone's behalf and has its own say over the file
+   * (src/files/opens.ts).
+   */
+  async replacing(me: Member, upload: string): Promise<string | null> {
+    return (await this.ownUpload(me, upload)).fileId;
   }
 
   /**
@@ -316,12 +349,14 @@ export class Files {
    * Finishes an upload. A new file becomes version 1. A newer version is saved only if the
    * file is still at the version the person started from; otherwise SavedOver is thrown and
    * nothing of theirs is lost: asking again with `copy` keeps it as a file of their own.
+   * `madeBy` is the member app whose page sent it: a file this makes, new or a copy, is recorded
+   * as that app's work. A newer version of a file that is already there stays whose it was.
    */
   async done(
     me: Member,
     state: State,
     upload: string,
-    options: { copy?: boolean } = {},
+    options: { copy?: boolean; madeBy?: string } = {},
   ): Promise<FileView> {
     const row = await this.ownUpload(me, upload);
     const copy = options.copy === true && row.fileId !== null;
@@ -366,7 +401,7 @@ export class Files {
       bytes: row.bytes,
       store: row.store,
       thumb: null,
-      madeBy: null,
+      madeBy: options.madeBy ?? null,
       createdAt: at,
       changedAt: at,
       changedBy: me.id,

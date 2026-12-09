@@ -1513,3 +1513,62 @@ it("notes nothing when nothing went wrong", async () => {
   await files.list(ana, state, {});
   expect(notes()).toEqual([]);
 });
+
+describe("what a person is on a file in use, without a Slice admin's reach", () => {
+  const admin = person("cy", "Cy Example", { owner: true });
+
+  it("is their own role, with what an app is told of the file", async () => {
+    const file = await put(ana, content(10), { name: "budget.csv" });
+    expect(await files.inUse(ana, file.id)).toEqual({
+      name: "budget.csv",
+      kind: "sheet",
+      bytes: 10,
+      version: 1,
+      role: "owner",
+    });
+    await share(file.id, max, "viewer");
+    expect((await files.inUse(max, file.id))?.role).toBe("viewer");
+    expect(await files.inUse(lee, file.id)).toBeNull();
+    expect(await files.inUse(ana, "nothing-here")).toBeNull();
+  });
+
+  it("is nothing for a Slice admin it was not shared with, and nothing is noted", async () => {
+    const noted = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const file = await put(ana, content(10));
+    expect(await files.inUse(admin, file.id)).toBeNull();
+    expect(noted).not.toHaveBeenCalled();
+    noted.mockRestore();
+    await share(file.id, admin, "editor");
+    expect((await files.inUse(admin, file.id))?.role).toBe("editor");
+  });
+
+  it("is nothing for a deleted file, even to its owner", async () => {
+    const file = await put(ana, content(10));
+    await files.remove(ana, file.id);
+    expect(await files.inUse(ana, file.id)).toBeNull();
+  });
+});
+
+describe("which app made a file", () => {
+  it("is recorded on a new file and on a copy, and left alone on a newer version", async () => {
+    const made = await files.done(ana, state, await send(ana, content(10)), {
+      madeBy: "sheets-example",
+    });
+    expect(made.madeBy).toBe("sheets-example");
+    // A newer version of a file someone uploaded does not make it the app's.
+    const uploaded = await put(ana, content(10));
+    const newer = await files.done(
+      ana,
+      state,
+      await send(ana, content(12), { replaces: { id: uploaded.id, version: 1 } }),
+      { madeBy: "sheets-example" },
+    );
+    expect(newer).toMatchObject({ version: 2, madeBy: null });
+    // A copy kept after someone saved first is the app's work.
+    const late = await send(ana, content(14), { replaces: { id: uploaded.id, version: 1 } });
+    const copy = await files.done(ana, state, late, { copy: true, madeBy: "sheets-example" });
+    expect(copy).toMatchObject({ version: 1, madeBy: "sheets-example" });
+    // And nothing is recorded when nothing is said, as for every upload from the Files page.
+    expect((await put(ana, content(10))).madeBy).toBeNull();
+  });
+});

@@ -466,7 +466,8 @@ export function applyCommand(
     command.type === "memberapp.tools" ||
     command.type === "memberapp.history" ||
     command.type === "memberapp.model" ||
-    command.type === "memberapp.open"
+    command.type === "memberapp.open" ||
+    command.type === "memberapp.files"
   ) {
     const made =
       state.memberApps.find((item) => item.id === command.id && !item.deletedAt) ??
@@ -503,6 +504,7 @@ export function applyCommand(
         made.description = command.description;
         made.powers = command.powers;
         made.tools = command.tools;
+        made.opens = command.opens;
         made.icon = command.icon ? { version: made.latest, kind: command.icon } : null;
         made.live = made.latest;
         made.preview = null;
@@ -524,6 +526,7 @@ export function applyCommand(
         made.description = command.as.description;
         made.powers = command.as.powers;
         made.tools = command.as.tools;
+        made.opens = command.as.opens;
         made.icon = command.as.icon ? { version: command.version, kind: command.as.icon } : null;
       }
     } else if (command.type === "memberapp.preview") {
@@ -562,6 +565,24 @@ export function applyCommand(
         fail(403, "Only a Slice admin can open an app's pages to people outside Slice.");
       if (made.kind === "skill") fail(400, "A skill has no pages to open.");
       made.openPages = command.allow ? { by: actor.id, at: meta.now } : null;
+    } else if (command.type === "memberapp.files") {
+      // An app that opens a file is handed a member's work, and its code is written by the people
+      // who run it with nobody reading it first. A Slice admin says which apps the rest of Slice
+      // is offered in Files, for the kinds of file they were shown, and nobody else can.
+      if (!actor.owner) fail(403, "Only a Slice admin can say which apps open members' files.");
+      if (made.kind === "skill") fail(400, "A skill runs nothing, so it opens nothing.");
+      if (command.opens === null) made.filesAllowed = null;
+      else {
+        const opens = made.live === null ? [] : (made.opens ?? []);
+        if (!opens.length) fail(409, "This app opens no files.");
+        // The say is for the list the admin read. One that changed since is read again first.
+        if (
+          opens.length !== command.opens.length ||
+          opens.some((e, at) => e !== command.opens![at])
+        )
+          fail(409, "This app's list of files changed. Reload and read it again.");
+        made.filesAllowed = { opens: [...opens], by: actor.id, at: meta.now };
+      }
     } else {
       if (!owns) fail(403, "Only an owner of this app can delete it.");
       made.deletedAt = meta.now;

@@ -4513,6 +4513,15 @@ a.member-row:hover {
   align-items: center;
   gap: 12px;
 }
+/* An app a file can be opened with (src/files/open-with-dialog.tsx): its name, and under it
+   until when it can open the file. */
+.files-open-app {
+  display: grid;
+  gap: 2px;
+}
+.files-open-note {
+  margin-top: 12px;
+}
 /* Sharing a file (src/files/share-dialog.tsx) and an admin's table of who stores how much. */
 .files-share-add {
   margin: 20px 0;

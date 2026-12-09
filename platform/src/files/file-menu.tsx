@@ -2,14 +2,23 @@
 // What a person can do with one file (docs/files.md), offered from the three dots on its tile or
 // row. It offers only what their role allows; the server checks every change again.
 import { useEffect, useRef, useState } from "react";
-import { FILE_LIMITS } from "./rules";
+import { FILE_LIMITS, endingOf } from "./rules";
 import type { FileView } from "./service";
 
 export type FileAction =
-  "open" | "download" | "rename" | "share" | "versions" | "new-version" | "delete" | "restore";
+  | "open"
+  | "open-with"
+  | "download"
+  | "rename"
+  | "share"
+  | "versions"
+  | "new-version"
+  | "delete"
+  | "restore";
 
 const LABELS: Record<FileAction, string> = {
   open: "Open",
+  "open-with": "Open with",
   download: "Download",
   rename: "Rename",
   share: "Share",
@@ -19,10 +28,23 @@ const LABELS: Record<FileAction, string> = {
   restore: "Bring back",
 };
 
-/** What this person can do with this file, in the order the menu lists it. */
-export function actionsFor(file: FileView): FileAction[] {
+/**
+ * What this person can do with this file, in the order the menu lists it. `openWith` is the
+ * endings they have a member app for (docs/files.md, "Open with"): a file with one of them can
+ * be opened with an app, whatever the person's role on it. `held` is whether an app already has
+ * this file: its menu then offers Open with whatever its kind, since that is where the app is
+ * taken off it.
+ */
+export function actionsFor(
+  file: FileView,
+  openWith: readonly string[] = [],
+  held = false,
+): FileAction[] {
   if (file.deletedAt) return file.role === "owner" ? ["restore"] : [];
-  const actions: FileAction[] = file.draw ? ["open", "download"] : ["download"];
+  const actions: FileAction[] = file.draw ? ["open"] : [];
+  const ending = endingOf(file.name);
+  if (held || (ending && openWith.includes(ending))) actions.push("open-with");
+  actions.push("download");
   if (file.role === "owner") actions.push("rename", "share");
   if (file.role === "owner" || file.role === "editor") actions.push("versions", "new-version");
   if (file.role === "owner") actions.push("delete");
@@ -44,16 +66,22 @@ export function leftFor(deletedAt: string, now: Date): string {
 /** The three dots and, when open, the list. Download is a link; everything else a button. */
 export function FileMenuView({
   file,
+  openWith,
+  held,
   open,
   onToggle,
   onAction,
 }: {
   file: FileView;
+  /** The endings this person has a member app for. */
+  openWith?: readonly string[];
+  /** Whether an app already has this file. */
+  held?: boolean;
   open: boolean;
   onToggle: () => void;
   onAction: (action: FileAction) => void;
 }) {
-  const actions = actionsFor(file);
+  const actions = actionsFor(file, openWith, held);
   if (actions.length === 0) return null;
   return (
     <>
@@ -96,9 +124,14 @@ export function FileMenuView({
 /** The menu with its open state, closed by Escape, by a press outside it, or by choosing. */
 export function FileMenu({
   file,
+  openWith,
+  held,
   onAction,
 }: {
   file: FileView;
+  openWith?: readonly string[];
+  /** Whether an app already has this file. */
+  held?: boolean;
   onAction: (action: FileAction, file: FileView) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -128,6 +161,8 @@ export function FileMenu({
     >
       <FileMenuView
         file={file}
+        openWith={openWith}
+        held={held}
         open={open}
         onToggle={() => setOpen((was) => !was)}
         onAction={(action) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chips, usedLine, when } from "./files-model";
+import { chips, day, usedLine, when } from "./files-model";
 import type { FileKind } from "./rules";
 
 const none: Record<FileKind, number> = {
@@ -66,5 +66,15 @@ describe("when a file changed", () => {
 
   it("is said plainly for a time it cannot read", () => {
     expect(when("not a time", now)).toBe("");
+  });
+});
+
+describe("a day still to come", () => {
+  it("is written as a day long past is", () => {
+    expect(day("2027-01-07T12:00:00.000Z")).toBe("Jan 7, 2027");
+    expect(day("2026-11-02T12:00:00.000Z")).toBe(
+      when("2026-11-02T12:00:00.000Z", new Date("2026-12-07T12:00:00.000Z")),
+    );
+    expect(day("not a time")).toBe("");
   });
 });

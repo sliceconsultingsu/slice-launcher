@@ -1,7 +1,7 @@
 // What Files decides from a file's name alone (docs/files.md): its kind, what it is served as,
 // and whether its name is one Slice OS will keep. Nothing here is taken from what the browser
 // that uploaded a file claimed about it. Every limit is in FILE_LIMITS, so it is easy to change.
-import { MembershipError } from "../membership/contracts";
+import { FILE_ENDING, MembershipError, MOST_FILE_ENDINGS } from "../membership/contracts";
 
 export type FileKind =
   "document" | "sheet" | "slides" | "picture" | "vector" | "video" | "sound" | "pdf" | "other";
@@ -47,7 +47,14 @@ export const FILE_LIMITS = {
   /** How much of a table or a text the page draws. */
   previewRows: 200,
   previewBytes: 512 * 1024,
+  /** How long an app keeps a file a person handed it, from the last day it used it. */
+  openDays: 30,
+  /** How many endings one app may say it opens. */
+  openEndings: MOST_FILE_ENDINGS,
 } as const;
+
+/** What an app names a kind of file by: what follows the last full stop of a name. */
+export const ENDING = FILE_ENDING;
 
 const ENDINGS: Record<Exclude<FileKind, "other">, string> = {
   document: "docx doc odt rtf md markdown txt tex",
@@ -99,13 +106,13 @@ const DRAWN: Record<string, [type: string, draw: NonNullable<Served["draw"]>]> =
 };
 
 /** What follows the last full stop of a name, in small letters; empty when there is none. */
-function ending(name: string): string {
+export function endingOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot < 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
 export function kindOf(name: string): FileKind {
-  return KIND_OF.get(ending(name)) ?? "other";
+  return KIND_OF.get(endingOf(name)) ?? "other";
 }
 
 /**
@@ -114,7 +121,7 @@ export function kindOf(name: string): FileKind {
  * web page someone uploaded is never shown as a page.
  */
 export function served(name: string): Served {
-  const drawn = Object.hasOwn(DRAWN, ending(name)) ? DRAWN[ending(name)] : undefined;
+  const drawn = Object.hasOwn(DRAWN, endingOf(name)) ? DRAWN[endingOf(name)] : undefined;
   if (!drawn) return { type: "application/octet-stream", inline: false, draw: null };
   return { type: drawn[0], inline: true, draw: drawn[1] };
 }
@@ -167,6 +174,9 @@ export function disposition(name: string, inline: boolean): string {
   );
   return `${inline ? "inline" : "attachment"}; filename="${plain}"; filename*=UTF-8''${full}`;
 }
+
+/** Where an app's own page asks about a file it was handed, at the app's address (./for-apps.ts). */
+export const FILES_PATH = "/__slice/files";
 
 /**
  * The headers of every answer that carries a file's bytes. They are made here, beside the type,

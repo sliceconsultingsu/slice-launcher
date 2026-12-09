@@ -6,6 +6,9 @@ import react from "@vitejs/plugin-react";
 import { createLocalJWKSet, exportJWK } from "jose";
 import { filesPath, filesRequest as fileStoreRequest } from "../../src/files/api";
 import { memoryBytes } from "../../src/files/bytes";
+import { appFilesRequest } from "../../src/files/for-apps";
+import { OpenRecords } from "../../src/files/open-records";
+import { FileOpens } from "../../src/files/opens";
 import { FileRecords } from "../../src/files/records";
 import { Files } from "../../src/files/service";
 import { verifyIdentity } from "../../src/membership/auth";
@@ -16,7 +19,10 @@ import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
 import { iconRequest } from "../../src/member-apps/icon-route";
 import { appInfo } from "../../src/member-apps/info";
+import { appsOnly, memberAppDescriptor, shownVersion } from "../../src/member-apps/registry";
 import { MemberApps } from "../../src/member-apps/service";
+import { editsApp } from "../../src/membership/app-access";
+import { effectivePermissions } from "../../src/membership/domain";
 import { downloadRequest, fileRequest, infoRequest, saveRequest } from "../../src/skills/routes";
 import { Skills } from "../../src/skills/service";
 import { memorySkillStore } from "../../src/skills/store";
@@ -54,7 +60,15 @@ const skills = new Skills({
 // switches it off through /__e2e/files.
 const fileStore = new Files({ records: new FileRecords(fixture.db), bytes: memoryBytes() });
 let filesOn = true;
+// Open with (docs/files.md) in the harness: off, as it is where Slice OS runs, until a test
+// switches it on through /__e2e/files.
+const fileOpens = new FileOpens({ files: fileStore, records: new OpenRecords(fixture.db) });
+let openWithOn = false;
 const isFiles = (url = "") => url === "/api/files" || /^\/api\/files[/?]/.test(url);
+// slice-e2e-only: what an app's own page asks about a file it was handed, which in production
+// is asked at the app's address under /__slice/files. The harness serves nothing at an app's
+// address, so a test passes those requests on to here.
+const APP_FILES = /^\/__e2e\/app-files\/([a-z][a-z0-9-]{2,31})((?:\/[\w-]+)*)(?:\?.*)?$/;
 // People's pictures in the harness: the real endpoints over an in-memory store.
 const photos = memoryPhotos();
 await createIdentityKey();
@@ -77,13 +91,15 @@ const server = createServer(async (req, res) => {
       req.url?.startsWith("/api/skills/") ||
       req.url?.startsWith("/api/photos") ||
       isFiles(req.url) ||
+      APP_FILES.test(req.url ?? "") ||
       req.url === "/__e2e/files" ||
       req.url === "/__e2e/member-app" ||
       req.url === "/__e2e/app-use" ||
       req.url === "/__e2e/skill"
     ) {
       // A piece of a file uploaded to Files can be 8 MB; everything else here is far smaller.
-      const most = isFiles(req.url) ? 9 * 1024 * 1024 : 4 * 1024 * 1024;
+      const most =
+        isFiles(req.url) || APP_FILES.test(req.url ?? "") ? 9 * 1024 * 1024 : 4 * 1024 * 1024;
       const body =
         req.method !== "GET" && req.method !== "HEAD"
           ? // As bytes: files added to a skill from a browser arrive as a form, not as text.
@@ -127,11 +143,47 @@ const server = createServer(async (req, res) => {
           response = await fileStoreRequest(request, filesPath(request), identity, {
             load: () => repo.load(),
             files: filesOn ? fileStore : undefined,
+            opens: filesOn && openWithOn ? fileOpens : undefined,
           });
-        else if (req.url === "/__e2e/files") {
-          // slice-e2e-only: switches Files on or off, as FILES_ENABLED does.
-          filesOn = (JSON.parse(body?.toString() ?? "{}") as { on?: unknown }).on === true;
-          response = Response.json({ on: filesOn });
+        else if (APP_FILES.test(req.url ?? "")) {
+          // slice-e2e-only: stands in for the front door (src/member-apps/front-door.ts), whose
+          // own checks have their own tests: an active member who may open the app, at a
+          // version that says it opens something, while Open with is on. What is answered is
+          // production's, for that person.
+          const [, appId, rest] = APP_FILES.exec(req.url ?? "")!;
+          const state = await repo.load();
+          const me = state.members.find(
+            (member) => member.subject === identity.subject && member.status === "active",
+          );
+          const app = appsOnly(state).find((item) => item.id === appId);
+          const shown =
+            me &&
+            app &&
+            effectivePermissions(state, me, [memberAppDescriptor(app)]).includes(
+              `app.${appId}.open`,
+            )
+              ? shownVersion(app, editsApp(state, me, appId))
+              : null;
+          const opens = shown === null ? [] : ((await repo.version(appId, shown))?.opens ?? []);
+          response =
+            filesOn && openWithOn && me && app && opens.length
+              ? await appFilesRequest(
+                  request,
+                  rest.split("/").filter(Boolean),
+                  { me, state, app, opens },
+                  { opens: fileOpens },
+                )
+              : new Response("Not found", { status: 404 });
+        } else if (req.url === "/__e2e/files") {
+          // slice-e2e-only: switches Files on or off, as FILES_ENABLED does, and Open with, as
+          // FILES_OPEN_WITH does. Open with stays as it was when the request does not name it.
+          const asked = JSON.parse(body?.toString() ?? "{}") as {
+            on?: unknown;
+            openWith?: unknown;
+          };
+          filesOn = asked.on === true;
+          if (asked.openWith !== undefined) openWithOn = asked.openWith === true;
+          response = Response.json({ on: filesOn, openWith: openWithOn });
         } else if (photo)
           response = photo[1]
             ? await photoFile(photo[1], { photos })
@@ -247,7 +299,8 @@ const server = createServer(async (req, res) => {
       req.url === "/connect-ai" ||
       req.url === "/files" ||
       // With ?open=manage, the address an app's own frame links to for the people who run it.
-      /^\/build\/[a-z][a-z0-9-]{2,31}(?:\?open=manage)?$/.test(req.url ?? "") ||
+      // or with ?file=<id>, where a person lands after choosing Open with on a file.
+      /^\/build\/[a-z][a-z0-9-]{2,31}(?:\?(?:open=manage|file=[\w-]{22}))?$/.test(req.url ?? "") ||
       /^\/skills\/[a-z][a-z0-9-]{2,31}$/.test(req.url ?? "") ||
       /^\/apps\/[a-z][a-z0-9-]{0,39}(?:\/[a-z0-9-]+)*$/.test(req.url ?? "") ||
       /^\/about\/[a-z][a-z0-9-]{0,39}$/.test(req.url ?? "") ||
