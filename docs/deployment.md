@@ -63,6 +63,16 @@ To switch off again, set `OPEN_PAGES_ENABLED` back to `"false"`. From that relea
 
 To switch off again, set `FILES_ENABLED` back to `"false"`. Every file and every record is kept, and nothing reads them until it is switched back on.
 
+### Switching Open with on
+
+[Open with](files.md#opening-a-file-with-an-app) ships switched off: `FILES_OPEN_WITH` is `"false"` in `platform/wrangler.jsonc`. While it is off, nothing reads the two tables from migration 0019, no file's menu offers it and no app's address answers under `/__slice/files`, so the release that adds it needs no migration first. These steps change production and need the maintainer.
+
+1. **Apply migration `0019_file_opens.sql` by hand, on its own,** after noting a restore point for the database. It adds two empty tables and two indexes and changes nothing else. Do not run every outstanding migration: `0017_open_changes.sql` is deliberately not applied while open pages are off, and `0018` was applied on its own for the same reason. Record what was run as the [approved process](migrations.md) asks.
+2. **Set `FILES_OPEN_WITH` to `"true"`** in a pull request of its own. If step 1 was skipped, the addresses under `/api/files/<id>/apps` and `/__slice/files` answer 503 `Files are switched off.`, the log says `files_tables_missing`, and the rest of Files works as before.
+3. **Try one file** straight after that release, with a made-up file and an app in the shape that lists its ending under `"opens"`: as someone who runs the app, choose **Open with**, see the file in the app, save, and find the new version in Files; as a Slice admin, agree to the app on its page; as a member who does not run it, see it offered only after that; then **Take away**, and see the app refused. Record what was and was not seen in [Files](files.md#what-has-not-been-verified). If anything is wrong, set the switch back.
+
+To switch off again, set `FILES_OPEN_WITH` back to `"false"`. From that release no app is answered about any file. What was handed over, each Slice admin's agreement and every file an app saved are kept.
+
 ## Verification and provenance
 
 Health returns `{ "status": "ok", "release": "<40-character source SHA>" }` with `Cache-Control: no-store`. Local development defaults to `development`. Production verification requires:
