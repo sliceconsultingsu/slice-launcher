@@ -104,6 +104,11 @@ describe("opening a file with an app", () => {
     expect(actionsFor(budget(), [])).not.toContain("open-with");
   });
 
+  it("is offered for a file an app has, whatever its kind, so the app can be taken off it", () => {
+    expect(actionsFor(budget(), [], true)).toContain("open-with");
+    expect(actionsFor(budget(), [], false)).not.toContain("open-with");
+  });
+
   it("is a line of the menu, in plain words", () => {
     const html = renderToStaticMarkup(
       createElement(FileMenuView, {

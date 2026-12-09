@@ -31,13 +31,19 @@ const LABELS: Record<FileAction, string> = {
 /**
  * What this person can do with this file, in the order the menu lists it. `openWith` is the
  * endings they have a member app for (docs/files.md, "Open with"): a file with one of them can
- * be opened with an app, whatever the person's role on it.
+ * be opened with an app, whatever the person's role on it. `held` is whether an app already has
+ * this file: its menu then offers Open with whatever its kind, since that is where the app is
+ * taken off it.
  */
-export function actionsFor(file: FileView, openWith: readonly string[] = []): FileAction[] {
+export function actionsFor(
+  file: FileView,
+  openWith: readonly string[] = [],
+  held = false,
+): FileAction[] {
   if (file.deletedAt) return file.role === "owner" ? ["restore"] : [];
   const actions: FileAction[] = file.draw ? ["open"] : [];
   const ending = endingOf(file.name);
-  if (ending && openWith.includes(ending)) actions.push("open-with");
+  if (held || (ending && openWith.includes(ending))) actions.push("open-with");
   actions.push("download");
   if (file.role === "owner") actions.push("rename", "share");
   if (file.role === "owner" || file.role === "editor") actions.push("versions", "new-version");
@@ -61,6 +67,7 @@ export function leftFor(deletedAt: string, now: Date): string {
 export function FileMenuView({
   file,
   openWith,
+  held,
   open,
   onToggle,
   onAction,
@@ -68,11 +75,13 @@ export function FileMenuView({
   file: FileView;
   /** The endings this person has a member app for. */
   openWith?: readonly string[];
+  /** Whether an app already has this file. */
+  held?: boolean;
   open: boolean;
   onToggle: () => void;
   onAction: (action: FileAction) => void;
 }) {
-  const actions = actionsFor(file, openWith);
+  const actions = actionsFor(file, openWith, held);
   if (actions.length === 0) return null;
   return (
     <>
@@ -116,10 +125,13 @@ export function FileMenuView({
 export function FileMenu({
   file,
   openWith,
+  held,
   onAction,
 }: {
   file: FileView;
   openWith?: readonly string[];
+  /** Whether an app already has this file. */
+  held?: boolean;
   onAction: (action: FileAction, file: FileView) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -150,6 +162,7 @@ export function FileMenu({
       <FileMenuView
         file={file}
         openWith={openWith}
+        held={held}
         open={open}
         onToggle={() => setOpen((was) => !was)}
         onAction={(action) => {

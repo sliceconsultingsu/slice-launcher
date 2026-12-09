@@ -26,8 +26,14 @@ export type AppFile = {
   /** What the person using the app is on it. */
   role: FileRole;
 };
-/** An app a person is offered for a file. `until` is set while the app holds that file. */
-export type Offered = { id: string; name: string; until: string | null };
+/**
+ * An app in a file's Open with list. `canOpen` is whether this person can hand it the file just
+ * now. `until` is set while the app holds that file, and such an app is listed whether or not it
+ * can be handed the file again, so that whatever an app has can be seen and taken away.
+ */
+export type Offered = { id: string; name: string; until: string | null; canOpen: boolean };
+/** How many handed files the list of files is told of at once. */
+const MOST_HELD = 1000;
 
 const DAY = 86_400_000;
 const noFile = () => new MembershipError(404, "There is no file here.");
@@ -101,26 +107,50 @@ export class FileOpens {
     return [...found].sort();
   }
 
-  /** The apps this person is offered for this file, by name, with which already hold it. */
+  /**
+   * The apps in this file's Open with list, by name: each app this person is offered for it,
+   * and each app that holds it for them, offered or not. An app can hold a file it would not be
+   * offered for today: its list of endings changed, a Slice admin's say did, or it made the
+   * file itself. It is listed all the same, because the list is where it is taken away.
+   */
   async offered(me: Member, state: State, fileId: string): Promise<Offered[]> {
     const file = await this.files.inUse(me, fileId);
     if (!file) throw noFile();
     const ending = endingOf(file.name);
-    const apps = appsOnly(state).filter((app) => notOffered(state, me, app, ending) === null);
-    if (!apps.length) return [];
     const held = await this.records.heldBy(fileId, me.id, this.since());
-    return apps
-      .map((app) => {
-        const row = held.find((item) => item.app === app.id);
-        return {
-          id: app.id,
-          name: app.name,
-          until: row
-            ? new Date(Date.parse(row.usedAt) + FILE_LIMITS.openDays * DAY).toISOString()
-            : null,
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    return (
+      appsOnly(state)
+        // An app this person cannot open is answered nothing at its address, and is not shown.
+        .filter((app) => opensApp(state, me, app))
+        .map((app) => {
+          const row = held.find((item) => item.app === app.id);
+          return {
+            id: app.id,
+            name: app.name,
+            until: row
+              ? new Date(Date.parse(row.usedAt) + FILE_LIMITS.openDays * DAY).toISOString()
+              : null,
+            canOpen: notOffered(state, me, app, ending) === null,
+          };
+        })
+        .filter((app) => app.canOpen || app.until !== null)
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    );
+  }
+
+  /**
+   * The files this person has handed to an app they can still open, so the list of files can
+   * offer Open with on each of them, whatever its kind: that is where an app is taken off a file.
+   */
+  async heldFiles(me: Member, state: State): Promise<string[]> {
+    const apps = new Set(
+      appsOnly(state)
+        .filter((app) => opensApp(state, me, app))
+        .map((app) => app.id),
+    );
+    if (!apps.size) return [];
+    const rows = await this.records.heldFor(me.id, this.since(), MOST_HELD);
+    return [...new Set(rows.filter((row) => apps.has(row.app)).map((row) => row.fileId))];
   }
 
   /**

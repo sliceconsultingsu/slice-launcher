@@ -231,19 +231,45 @@ describe("handing a file to an app", () => {
     const ana = who(state, "ana");
     const budget = await put(state, "ana", "Budget.CSV");
     expect(await opens.offered(ana, state, budget.id)).toEqual([
-      { id: APP, name: "Sheets example", until: null },
+      { id: APP, name: "Sheets example", until: null, canOpen: true },
     ]);
     expect(await opens.hand(ana, state, budget.id, APP)).toEqual({
       open: `/build/${APP}?file=${budget.id}`,
     });
     // It is held for 30 days from its last use.
     expect(await opens.offered(ana, state, budget.id)).toEqual([
-      { id: APP, name: "Sheets example", until: "2027-01-07T12:00:00.000Z" },
+      { id: APP, name: "Sheets example", until: "2027-01-07T12:00:00.000Z", canOpen: true },
     ]);
     // Noted with IDs only: no name of a person, an app or a file.
     expect(noted.mock.calls.map((call: unknown[]) => JSON.parse(String(call[0])))).toEqual([
       { event: "files.app_handed", app: APP, member: ana.id, file: budget.id },
     ]);
+  });
+
+  it("lists the apps that open a kind by name", async () => {
+    let state = slice();
+    // Made second and named to come first.
+    state = act(
+      state,
+      { type: "memberapp.create", id: "grid-example", name: "Grid", description: "More." },
+      "dee",
+    );
+    state = act(
+      state,
+      {
+        type: "memberapp.publish",
+        id: "grid-example",
+        name: "Grid example",
+        description: "More.",
+        powers: [],
+        opens: ["csv"],
+      },
+      "dee",
+    );
+    const mine = await put(state, "dee", "mine.csv");
+    expect(
+      (await opens.offered(who(state, "dee"), state, mine.id)).map((item) => item.name),
+    ).toEqual(["Grid example", "Sheets example"]);
   });
 
   it("offers nothing for a kind no app opens, and refuses to hand it over", async () => {
@@ -324,6 +350,69 @@ describe("handing a file to an app", () => {
     // Once it is shared with them, they are like anyone it was shared with.
     await share(budget.id, cy, "viewer");
     expect(await page(state, "cy").about(budget.id)).toMatchObject({ role: "viewer" });
+  });
+
+  it("still lists an app that holds a file it is no longer offered for, so it can be taken away", async () => {
+    let state = agree(slice());
+    const ana = who(state, "ana");
+    const budget = await put(state, "ana", "budget.csv");
+    const notes = await put(state, "ana", "notes.txt", "words");
+    await opens.hand(ana, state, budget.id, APP);
+    expect(await opens.heldFiles(ana, state)).toEqual([budget.id]);
+    // The app stops opening csv files. It still has the budget, and the list still says so.
+    state = publish(state, ["txt"]);
+    expect(opens.endings(ana, state)).toEqual([]);
+    expect(await page(state, "ana").about(budget.id)).toMatchObject({ id: budget.id });
+    expect(await opens.offered(ana, state, budget.id)).toEqual([
+      { id: APP, name: "Sheets example", until: "2027-01-07T12:00:00.000Z", canOpen: false },
+    ]);
+    expect(await opens.heldFiles(ana, state)).toEqual([budget.id]);
+    // It cannot be handed the file again, and a file it never had lists nothing.
+    expect(await refusal(() => opens.hand(ana, state, budget.id, APP))).toEqual({
+      status: 400,
+      message: "Sheets example does not open this kind of file.",
+    });
+    expect(await opens.offered(ana, state, notes.id)).toEqual([]);
+    // Taken away, it is gone from both.
+    await opens.take(ana, budget.id, APP);
+    expect(await opens.offered(ana, state, budget.id)).toEqual([]);
+    expect(await opens.heldFiles(ana, state)).toEqual([]);
+    expect(await refusal(() => page(state, "ana").about(budget.id))).toEqual(NOT_HANDED);
+  });
+
+  it("lists a file an app made, of a kind it does not open, as one the app has", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    const made = await (await save(page(state, "ana"), "Plan.docx", "words")).done();
+    expect(await opens.heldFiles(ana, state)).toEqual([made.id]);
+    expect(await opens.offered(ana, state, made.id)).toEqual([
+      { id: APP, name: "Sheets example", until: "2027-01-07T12:00:00.000Z", canOpen: false },
+    ]);
+  });
+
+  it("lists nothing as held by an app the person can no longer open, or by other people", async () => {
+    let state = agree(slice());
+    const ana = who(state, "ana");
+    const budget = await put(state, "ana", "budget.csv");
+    await share(budget.id, who(state, "ben"), "viewer");
+    await opens.hand(ana, state, budget.id, APP);
+    // Ben was shared the file and never handed it to anything.
+    expect(await opens.heldFiles(who(state, "ben"), state)).toEqual([]);
+    expect((await opens.offered(who(state, "ben"), state, budget.id))[0].until).toBeNull();
+    // Ana is taken off the app: its address no longer answers her, so there is nothing to show.
+    state = act(
+      state,
+      {
+        type: "app.update",
+        id: APP,
+        visibility: "private",
+        managers: [who(state, "dee").id],
+        people: [{ memberId: who(state, "ben").id, powers: [] }],
+      },
+      "dee",
+    );
+    expect(await opens.heldFiles(ana, state)).toEqual([]);
+    expect(await opens.offered(ana, state, budget.id)).toEqual([]);
   });
 
   it("is taken away by the person who handed it over, and only theirs", async () => {
@@ -639,5 +728,63 @@ describe("saving from an app's page", () => {
     expect(await handed.started(saving.upload, APP, ana.id)).toBe(false);
     expect(await refusal(() => saving.done())).toEqual(NO_UPLOAD);
     expect((await files.list(ana, state, {})).files).toEqual([]);
+  });
+});
+
+describe("when the database refuses partway", () => {
+  const refuses = () => Promise.reject(new Error("D1_ERROR: made up for this test"));
+
+  it("gives an upload up when it cannot be noted as the app's, so it holds no room", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    vi.spyOn(handed, "startedBy").mockImplementationOnce(refuses);
+    const asked = page(state, "ana");
+    await expect(asked.start({ name: "new.csv", bytes: 4 })).rejects.toThrow("D1_ERROR");
+    // Nothing is left under way to count against her, and the next save starts as usual.
+    expect((await files.list(ana, state, {})).used).toBe(0);
+    expect((await (await save(asked, "new.csv", "x,y\n")).done()).name).toBe("new.csv");
+  });
+
+  it("still hands a file over when clearing up after others fails", async () => {
+    const state = agree(slice());
+    const budget = await put(state, "ana", "budget.csv");
+    vi.spyOn(handed, "sweep").mockImplementationOnce(refuses);
+    expect(await opens.hand(who(state, "ana"), state, budget.id, APP)).toEqual({
+      open: `/build/${APP}?file=${budget.id}`,
+    });
+    expect(await page(state, "ana").about(budget.id)).toMatchObject({ id: budget.id });
+  });
+
+  it("still answers about a file when its use that day cannot be noted", async () => {
+    const state = agree(slice());
+    const budget = await put(state, "ana", "budget.csv");
+    await opens.hand(who(state, "ana"), state, budget.id, APP);
+    days(2);
+    vi.spyOn(handed, "touch").mockImplementationOnce(refuses);
+    expect(await page(state, "ana").about(budget.id)).toMatchObject({ name: "budget.csv" });
+  });
+
+  it("keeps a file it made when handing it to the app fails: the person hands it over", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    const saving = await save(page(state, "ana"), "new.csv", "x,y\n");
+    vi.spyOn(handed, "hand").mockImplementationOnce(refuses);
+    const made = await saving.done();
+    expect(await records.file(made.id)).toMatchObject({ owner: ana.id, madeBy: APP });
+    expect(await refusal(() => page(state, "ana").about(made.id))).toEqual(NOT_HANDED);
+    await opens.hand(ana, state, made.id, APP);
+    expect(await page(state, "ana").about(made.id)).toMatchObject({ id: made.id });
+  });
+
+  it("finishes a save, and gives one up, when the note of the upload cannot be removed", async () => {
+    const state = agree(slice());
+    const ana = who(state, "ana");
+    const first = await save(page(state, "ana"), "one.csv", "1\n");
+    vi.spyOn(handed, "ended").mockImplementationOnce(refuses);
+    expect((await first.done()).name).toBe("one.csv");
+    const second = await save(page(state, "ana"), "two.csv", "2\n");
+    vi.spyOn(handed, "ended").mockImplementationOnce(refuses);
+    await page(state, "ana").cancel(second.upload);
+    expect((await files.list(ana, state, {})).files.map((file) => file.name)).toEqual(["one.csv"]);
   });
 });

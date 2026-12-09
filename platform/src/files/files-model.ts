@@ -16,6 +16,8 @@ export type Listing = {
    * Empty while Open with is switched off, and for another member's files.
    */
   openWith?: string[];
+  /** Which of the files listed an app already has (docs/files.md, "Open with"). */
+  held?: string[];
 };
 export type Scope = "yours" | "shared" | "deleted";
 export type Layout = "tiles" | "list";

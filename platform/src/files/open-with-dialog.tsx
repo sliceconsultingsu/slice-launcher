@@ -1,8 +1,9 @@
 "use client";
 // Choosing a member app to open a file with (docs/files.md, "Open with"), in the pop-up the
-// launcher uses. Each app listed is one this person can use that opens this kind of file. An
-// app is handed the one file, for this person only; where it still holds the file, the row
-// says until when and offers to take it away.
+// launcher uses. Each app listed is one this person can use that opens this kind of file, or
+// one that already has the file. An app is handed the one file, for this person only; where it
+// still holds the file, the row says until when and offers to take it away. An app that has the
+// file and can no longer be handed it has only that.
 import { AppDialog } from "../lib/app-dialog";
 import { day } from "./files-model";
 import type { Offered } from "./opens";
@@ -60,14 +61,16 @@ export function OpenWithView({
                     Take away<span className="sr-only"> from {app.name}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="secondary-button"
-                  disabled={busy}
-                  onClick={() => onOpen(app.id)}
-                >
-                  Open in {app.name}
-                </button>
+                {app.canOpen && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={busy}
+                    onClick={() => onOpen(app.id)}
+                  >
+                    Open in {app.name}
+                  </button>
+                )}
               </span>
             </li>
           ))}

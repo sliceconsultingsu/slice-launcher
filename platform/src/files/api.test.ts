@@ -706,7 +706,7 @@ describe("Open with, from Slice OS's own page", () => {
     const budget = await make(ana, "budget.csv");
     const apps = `/${budget.id}/apps`;
     expect(await told(call(ana, "GET", apps, {}, on))).toEqual({
-      apps: [{ id: APP, name: "Sheets example", until: null }],
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
     });
     const handed = await call(ana, "PUT", `${apps}/${APP}`, {}, on);
     expect([handed.status, await told(handed)]).toEqual([
@@ -714,12 +714,20 @@ describe("Open with, from Slice OS's own page", () => {
       { open: `/build/${APP}?file=${budget.id}` },
     ]);
     expect(handed.headers.get("cache-control")).toBe("private, no-store");
+    // The list of files says which of them an app has, so their menus offer the way to take it
+    // back; never for another member's files.
+    expect((await told<{ held: string[] }>(call(ana, "GET", "", {}, on))).held).toEqual([
+      budget.id,
+    ]);
+    expect((await told<{ held: string[] }>(call(ada, "GET", "?member=ana", {}, on))).held).toEqual(
+      [],
+    );
     const listed = await told<{ apps: { until: string | null }[] }>(call(ana, "GET", apps, {}, on));
     expect(listed.apps[0].until).toMatch(/^20\d\d-/);
     const taken = await call(ana, "DELETE", `${apps}/${APP}`, {}, on);
     expect(taken.status).toBe(204);
     expect(await told(call(ana, "GET", apps, {}, on))).toEqual({
-      apps: [{ id: APP, name: "Sheets example", until: null }],
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
     });
   });
 
@@ -768,7 +776,7 @@ describe("Open with, from Slice OS's own page", () => {
       ]);
     }
     expect(await told(call(ana, "GET", `/${budget.id}/apps`, {}, on))).toEqual({
-      apps: [{ id: APP, name: "Sheets example", until: null }],
+      apps: [{ id: APP, name: "Sheets example", until: null, canOpen: true }],
     });
   });
 
@@ -787,6 +795,7 @@ describe("Open with, from Slice OS's own page", () => {
       ]);
     }
     expect((await told<{ openWith: string[] }>(call(ana, "GET", ""))).openWith).toEqual([]);
+    expect((await told<{ held: string[] }>(call(ana, "GET", ""))).held).toEqual([]);
   });
 
   it("says Files is switched off, and still lists files, while its own tables are missing", async () => {
@@ -813,7 +822,12 @@ describe("Open with, from Slice OS's own page", () => {
       // The list asks no table of Open with, so it still answers, and still offers the app.
       const listed = await call(ana, "GET", "", {}, unready);
       expect(listed.status).toBe(200);
-      expect((await told<{ openWith: string[] }>(listed)).openWith).toEqual(["csv"]);
+      const answer = await told<{ openWith: string[]; held: string[]; files: unknown[] }>(listed);
+      expect(answer.openWith).toEqual(["csv"]);
+      // Which files an app has cannot be asked without the tables: the list says none, and
+      // still lists the files.
+      expect(answer.held).toEqual([]);
+      expect(answer.files).toHaveLength(1);
       for (const [method, address] of [
         ["GET", `/${file.id}/apps`],
         ["PUT", `/${file.id}/apps/${APP}`],

@@ -355,7 +355,9 @@ export function FilesWorkspace() {
       }
       if (!give) {
         setOpeningWith((open) => open && { ...open, error: null });
+        // The pop-up's list again, and the page's: a file no app has any more may lose the item.
         await showOpenWith(file);
+        void load();
         return;
       }
       // The app's page on Slice OS, which shows the app with this file in it.
@@ -531,7 +533,12 @@ export function FilesWorkspace() {
         }
         actions={<UploadButton onPick={() => picker.current?.click()} />}
         menu={(file) => (
-          <FileMenu file={file} openWith={viewing ? [] : listing?.openWith} onAction={act} />
+          <FileMenu
+            file={file}
+            openWith={viewing ? [] : listing?.openWith}
+            held={!viewing && (listing?.held ?? []).includes(file.id)}
+            onAction={act}
+          />
         )}
         foot={
           listing?.admin && (

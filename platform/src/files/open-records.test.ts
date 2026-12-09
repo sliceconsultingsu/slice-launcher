@@ -78,6 +78,19 @@ describe("what a person handed to an app", () => {
     ]);
   });
 
+  it("lists every file one person handed to any app, with the app, leaving out the lapsed", async () => {
+    await opens.hand(row());
+    await opens.hand(row({ fileId: "plan", app: "notes-example" }));
+    await opens.hand(row({ fileId: "old", usedAt: on(-31) }));
+    await opens.hand(row({ member: "ben", fileId: "bens" }));
+    expect(await opens.heldFor("ana", on(-30), 10)).toEqual([
+      { fileId: "budget", app: "sheets-example" },
+      { fileId: "plan", app: "notes-example" },
+    ]);
+    // No more than it was asked for.
+    expect(await opens.heldFor("ana", on(-30), 1)).toHaveLength(1);
+  });
+
   it("notes a use at most once a day, so a busy editor writes little", async () => {
     await opens.hand(row());
     // Within a day of the last note: nothing changes.

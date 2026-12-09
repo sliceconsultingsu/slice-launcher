@@ -54,6 +54,25 @@ export class OpenRecords {
   }
 
   /**
+   * Which files one person has handed to which apps, used on or after `since`: up to `most`,
+   * by file. For the list of files, which says which of them an app has.
+   */
+  async heldFor(
+    member: string,
+    since: string,
+    most: number,
+  ): Promise<{ fileId: string; app: string }[]> {
+    const found = await this.db
+      .prepare(
+        `SELECT file_id AS fileId, app FROM file_opens
+         WHERE member = ? AND used_at >= ? ORDER BY file_id, app LIMIT ?`,
+      )
+      .bind(member, since, most)
+      .all<{ fileId: string; app: string }>();
+    return found.results;
+  }
+
+  /**
    * Notes that the app used the file at `now`, only if the last note is older than `before`, so
    * an editor that reads and saves all day writes here once.
    */

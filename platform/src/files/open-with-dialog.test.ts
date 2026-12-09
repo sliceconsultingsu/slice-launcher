@@ -8,8 +8,13 @@ import type { FileView } from "./service";
 // A made-up file and made-up apps.
 const file = { id: "f1", name: "budget.csv", version: 2, role: "editor" } as FileView;
 const apps: Offered[] = [
-  { id: "sheets-example", name: "Sheets example", until: "2027-01-07T12:00:00.000Z" },
-  { id: "charts-example", name: "Charts example", until: null },
+  {
+    id: "sheets-example",
+    name: "Sheets example",
+    until: "2027-01-07T12:00:00.000Z",
+    canOpen: true,
+  },
+  { id: "charts-example", name: "Charts example", until: null, canOpen: true },
 ];
 const render = (over: Partial<Parameters<typeof OpenWithView>[0]> = {}) =>
   renderToStaticMarkup(
@@ -44,6 +49,22 @@ describe("choosing an app to open a file with", () => {
     const none = render({ apps: [apps[1]] });
     expect(none).not.toContain("Can open this file until");
     expect(none).not.toContain("Take away");
+  });
+
+  it("lists an app that has the file and no longer opens its kind, with only a way to take it away", () => {
+    const html = render({
+      apps: [
+        {
+          id: "old-example",
+          name: "Old example",
+          until: "2027-01-07T12:00:00.000Z",
+          canOpen: false,
+        },
+      ],
+    });
+    expect(html).toContain("Can open this file until Jan 7, 2027");
+    expect(html).toContain('Take away<span class="sr-only"> from Old example</span>');
+    expect(html).not.toContain("Open in Old example");
   });
 
   it("says what an app is given", () => {

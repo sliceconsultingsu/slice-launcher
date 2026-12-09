@@ -93,10 +93,23 @@ function addressed(path: readonly string[], openWith: boolean): Record<string, A
           after: asked("after"),
           member,
         });
-        // The endings this person has an app for, so the page knows which menus offer Open
-        // with. None of another member's files, which an admin can open but never hand on.
+        // The endings this person has an app for, and which of these files an app already has,
+        // so the page knows which menus offer Open with. None of another member's files, which
+        // an admin can open but never hand on.
         const theirs = member !== undefined && member !== me.id;
-        return json({ ...listed, openWith: opens && !theirs ? opens.endings(me, state) : [] });
+        if (!opens || theirs) return json({ ...listed, openWith: [], held: [] });
+        const shown = new Set(listed.files.map((file) => file.id));
+        // The list of files never fails because of Open with: where its tables cannot be read,
+        // it says no file is held, and the addresses that hand a file over say why.
+        const held = await opens.heldFiles(me, state).catch(() => {
+          console.error(JSON.stringify({ event: "files_held_unreadable" }));
+          return [] as string[];
+        });
+        return json({
+          ...listed,
+          openWith: opens.endings(me, state),
+          held: held.filter((id) => shown.has(id)),
+        });
       },
     };
   if (first === "storage")
