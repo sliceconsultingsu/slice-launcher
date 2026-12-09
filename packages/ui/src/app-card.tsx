@@ -27,6 +27,8 @@ export interface AppCardProps {
   owners?: ReactNode;
   /** What the app is for, as short names, shown under its description. Leave out when untagged. */
   tags?: readonly string[];
+  /** For a skill: the name of the folder it is filed in, shown under its description. */
+  folder?: string;
 }
 
 /** Marks an app that is still being built; used on its launcher card and guide page. */
@@ -67,6 +69,7 @@ export function AppCard({
   standingLabel,
   owners,
   tags = [],
+  folder,
 }: AppCardProps) {
   return (
     <article
@@ -93,6 +96,18 @@ export function AppCard({
         )}
       </h3>
       <p className="mt-1.5 line-clamp-3 text-[13.5px] leading-5 text-(--muted)">{description}</p>
+      {folder && (
+        <p className="m-0 mt-2.5 flex items-center gap-1.5 text-[11.5px] leading-4 font-medium text-(--ink-soft)">
+          <svg width="12" height="12" viewBox="0 0 44 44" aria-hidden="true">
+            <path
+              d="M4 11a4 4 0 0 1 4-4h9.2a4 4 0 0 1 3 1.4L23 11.5h13a4 4 0 0 1 4 4V34a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"
+              fill="currentColor"
+            />
+          </svg>
+          <span className="sr-only">In the folder </span>
+          {folder}
+        </p>
+      )}
       {tags.length > 0 && (
         <ul aria-label="Use cases" className="m-0 mt-2.5 flex list-none flex-wrap gap-1.5 p-0">
           {tags.map((tag) => (

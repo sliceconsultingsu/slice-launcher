@@ -22,6 +22,7 @@ import { MembershipError } from "../membership/contracts";
 import type { Identity, Member, MemberApp, State, VersionRecord } from "../membership/contracts";
 import { applyCommand, effectivePermissions } from "../membership/domain";
 import type { Repository } from "../membership/repository";
+import type { SkillFolderId } from "../membership/skill-folders";
 import { authorizeMember } from "../platform/access";
 import {
   checkChanges,
@@ -175,7 +176,10 @@ export class Skills {
   }
 
   /** Reserves the ID and records the caller as the skill's first owner. */
-  async create(identity: Identity, input: { id: string; name: string; description: string }) {
+  async create(
+    identity: Identity,
+    input: { id: string; name: string; description: string; folder?: SkillFolderId },
+  ) {
     const state = await this.deps.repository.load();
     const member = authorizeMember(state, identity);
     // Slice's admins are not held to the day's limit, as with apps.
@@ -240,7 +244,8 @@ export class Skills {
     options: { preview: boolean; edit?: VersionRecord["edit"] },
   ) {
     const { id } = app;
-    await this.pace(member, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+    // Slice's admins are not held to the hour's limit, as with apps.
+    if (!member.owner) await this.pace(member, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
     const stamp = meta();
     const apply = (name: string, description: string) =>
       applyCommand(

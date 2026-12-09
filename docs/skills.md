@@ -31,17 +31,17 @@ A skill can also be started with no AI at all: on the empty skill's page, choose
 
 ## What a skill can be
 
-| Limit             | Value                                                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Required          | `SKILL.md`: three lines of front matter (`name:`, `description:`), then instructions                                 |
-| Folders           | `references/`, `examples/`, `media/`; anything else is listed under Other files                                      |
-| File types        | md, txt, csv, json; png, jpg, jpeg, gif, webp, svg; pdf, pptx, potx, docx, xlsx                                      |
-| Size              | 100 files; 512 KB a text file; 10 MB a picture or document; 25 MB a version                                          |
-| Instructions      | Up to 20,000 characters, after the front matter                                                                      |
-| One tool call     | 1 MB; more goes through an upload address                                                                            |
-| ID                | The rules an app's ID has, from the same pool; permanent; never reused                                               |
-| Skills per member | Five at a time, counted apart from their five apps (Slice admins have no limit)                                      |
-| Pace              | 30 publishes an hour and 10 new apps or skills a day per member, counted together (Slice admins have no daily limit) |
+| Limit             | Value                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Required          | `SKILL.md`: three lines of front matter (`name:`, `description:`), then instructions                                |
+| Folders           | `references/`, `examples/`, `media/`; anything else is listed under Other files                                     |
+| File types        | md, txt, csv, json; png, jpg, jpeg, gif, webp, svg; pdf, pptx, potx, docx, xlsx                                     |
+| Size              | 100 files; 512 KB a text file; 10 MB a picture or document; 25 MB a version                                         |
+| Instructions      | Up to 20,000 characters, after the front matter                                                                     |
+| One tool call     | 1 MB; more goes through an upload address                                                                           |
+| ID                | The rules an app's ID has, from the same pool; permanent; never reused                                              |
+| Skills per member | Five at a time, counted apart from their five apps (Slice admins have no limit)                                     |
+| Pace              | 30 publishes an hour and 10 new apps or skills a day per member, counted together (Slice admins have neither limit) |
 
 The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and the tools' descriptions are written from them.
 
@@ -66,6 +66,17 @@ The numbers are in `platform/src/skills/rules.ts`, and the builder's guide and t
 - **An empty skill** shows the one-line message for its maker's AI.
 
 In Slice OS, skills are a section inside the tabs that hold apps, not a tab of their own. Each tab lists its apps and then, under a **Skills** heading, its skills: a skill is on **Your apps** when you are one of its owners, on **Slice apps** when it is open to everyone, and on **Shared with you** when it is private and someone else owns it, by the rules an app follows. **All apps** lists every skill once. A skill's card shows its owners' pictures in its lower corner, as an app's does. A tab's number counts both, and search looks through both. Ivan asked for this on November 30, 2026, after seeing skills on a fifth tab, which is how they first shipped that day.
+
+## Folders
+
+A skill can be filed in one folder, so a long list of skills reads as a few shelves. The folders are the firm's, kept in `platform/src/membership/skill-folders.ts`, in this order: **Slice** (the firm's own skills), **Strategy**, **Research**, **Finance**, **Winning work**, **Running projects**, **Marketing** and **Writing and slides**. Nobody can add to the list, for the same reason as use cases: two folders for the same thing would split the shelf.
+
+- **Who files a skill.** Its owners, under **Folder** in its **Settings**, or the AI that makes it, which can name a folder when it creates the skill. A skill in no folder is shown under **Other**. An app cannot be put in a folder.
+- **The Slice folder** is for what the firm stands behind, so only a Slice admin can put a skill in it or take one out. Any other owner of a skill there sees the folder but cannot change it.
+- **On the launcher.** When the tiles are grouped by **App or skill** and nothing is being searched or picked by use case, a tab's **Skills** section shows a tile for each folder that has a skill on that tab: its name, how many skills, a line on what it holds and the first few skills' icons. Opening one lists its skills under **Skills › name**, with **All folders** to go back, and puts `?folder=<id>` in the address, so the browser's Back button and a shared link work. A skill's page links back to its folder. If no skill on the tab is filed, the skills are listed as before.
+- **Elsewhere,** while searching, picking use cases or grouping another way, the skills are listed among the rest and each card names its folder beside the folder icon. A skill's **Details** say which folder it is in.
+
+Ivan asked for folders, with a Slice folder, on December 8, 2026, after 41 skills from public collections were added at once.
 
 ## How an AI gets a skill
 

@@ -229,6 +229,56 @@ describe("the pace of new skills", () => {
   });
 });
 
+describe("the pace of publishing", () => {
+  const refusal = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (error) {
+      return (error as { status?: number }).status;
+    }
+    return undefined;
+  };
+  /** Records this many publishes by this member a minute ago, the way Slice OS records them. */
+  const earlier = (memberId: string, count: number) => {
+    const at = new Date(Date.now() - 60_000).toISOString();
+    return fixture.db.batch(
+      Array.from({ length: count }, (_, n) =>
+        fixture.db.prepare("INSERT INTO access_audit(id, at, document) VALUES (?, ?, ?)").bind(
+          `earlier-${memberId}-${n}`,
+          at,
+          JSON.stringify({
+            id: `earlier-${memberId}-${n}`,
+            at,
+            actorId: memberId,
+            action: "memberapp.publish",
+          }),
+        ),
+      ),
+    );
+  };
+
+  it("stops a member at 30 publishes in an hour, apps and skills together", async () => {
+    const { skills } = await setup();
+    await earlier("ana-member", 30);
+    expect(await refusal(() => skills.publish(ana, id, { files: [md("SKILL.md", SKILL)] }))).toBe(
+      429,
+    );
+  });
+
+  it("does not hold a Slice admin to 30 publishes in an hour", async () => {
+    const { skills } = await setup();
+    const owner = who("owner");
+    await skills.create(owner, { id: "admin-deck", name: "Deck", description: "A deck." });
+    await earlier("owner-member", 30);
+    for (let n = 1; n <= 2; n += 1)
+      expect(
+        await refusal(() =>
+          skills.publish(owner, "admin-deck", { files: [md("SKILL.md", SKILL)] }),
+        ),
+      ).toBeUndefined();
+  });
+});
+
 describe("reading a skill", () => {
   it("is not read by another member's AI until they add it", async () => {
     const { skills, share, add } = await setup();

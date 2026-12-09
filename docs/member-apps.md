@@ -28,7 +28,7 @@ An app's [tools for a member's AI](#tools-for-a-members-ai) were built on Novemb
 
 In Slice OS a list on the left narrows the apps to one of four tabs, each in alphabetical order. A tab lists its [skills](skills.md) under its apps, in a section headed **Skills**. **All apps** is where everyone lands, with each app shown once. **Your apps** holds the apps a person is named as an owner of, built in or made by a member. **Slice apps** holds the firm's built-in apps and the member apps open to everyone. **Shared with you** holds private apps someone else runs. An app can be on more than one: a Public app is on its owner's **Your apps** and on **Slice apps**. A Slice admin can run every app without being named on it, and that does not put an app on their **Your apps**. Nor is a private app shared with them by that: one nobody put them on is kept off all four tabs, and off a search. A Slice admin who has any of these has a box above the tiles, **Private**, with how many there are; ticking it lists them under **All apps**, marked Private, until the browser tab is closed. Nobody else is shown the box. A search box above the tiles looks through every app by name and description, and each tab then says how many of its apps match. The same four tabs are listed in the side bar of every other Slice OS page, as links that open the launcher on that tab.
 
-**What an app is for.** An app's owners can tag it with up to three use cases, under **What it is for** in its **Settings**: Recruiting, Client work, Operations, Alumni, Marketing or Training. The list is the firm's and is kept in `platform/src/membership/use-cases.ts`; an owner picks from it and cannot add to it, so two apps for the same thing are never filed under two spellings. A built-in app and a skill are tagged the same way. Everyone who is told about an app sees its use cases on its card.
+**What an app is for.** An app's owners can tag it with up to three use cases, under **What it is for** in its **Settings**: Recruiting, Client work, Operations, Alumni, Marketing or Training. The list is the firm's and is kept in `platform/src/membership/use-cases.ts`; an owner picks from it and cannot add to it, so two apps for the same thing are never filed under two spellings. A built-in app and a skill are tagged the same way. Everyone who is told about an app sees its use cases on its card. A skill can also be filed in one of the firm's [folders](skills.md#folders); an app cannot.
 
 Under the search box, the launcher offers a button for each use case that at least one of a person's apps has. Pressing one keeps the apps tagged with it, on every tab; pressing a second keeps the apps with either. Beside them, **Group by** gathers the tiles under headings: **App or skill** (how the launcher starts: the apps, then the skills), **Use case** (an app with two is under both, and the untagged come last), **Owner** (the person's own first, as **You**) or **Nothing** (one list). **Sort by** orders them by **Name**, **Last updated** (newest first, by when the version people get last changed; a built-in app does not say, so it comes last, and an app last changed before December 7, 2026 goes by the day it was started) or **Most used by you** (by the person's own time in each app over the last 30 days, read only when they ask for that order). The browser remembers the grouping and the order; the use cases picked start empty on each visit.
 
@@ -89,17 +89,17 @@ What it does not count: anything inside an app from before the shape, which has 
 
 ## What an app can be
 
-| Limit           | Value                                                                                    |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| Kind            | Screens: HTML, CSS, JavaScript, images and fonts                                         |
-| First screen    | `index.html` is required                                                                 |
-| File types      | html, css, js, mjs, json, txt, md, csv, svg, png, jpg, jpeg, gif, webp, ico, woff2       |
-| Size            | 50 files, 512 KB each, 1 MB in one publish                                               |
-| ID              | 3 to 32 lower-case letters, digits and single hyphens; permanent; never reused           |
-| Apps per member | Five at a time (Slice admins have no limit)                                              |
-| Pace            | 30 publishes an hour and 10 new apps a day per member (Slice admins have no daily limit) |
-| Extra powers    | Up to 20, named by the app, given to people on the app's page                            |
-| Guide           | Markdown, up to 20,000 characters, shown on the app's page                               |
+| Limit           | Value                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------- |
+| Kind            | Screens: HTML, CSS, JavaScript, images and fonts                                        |
+| First screen    | `index.html` is required                                                                |
+| File types      | html, css, js, mjs, json, txt, md, csv, svg, png, jpg, jpeg, gif, webp, ico, woff2      |
+| Size            | 50 files, 512 KB each, 1 MB in one publish                                              |
+| ID              | 3 to 32 lower-case letters, digits and single hyphens; permanent; never reused          |
+| Apps per member | Five at a time (Slice admins have no limit)                                             |
+| Pace            | 30 publishes an hour and 10 new apps a day per member (Slice admins have neither limit) |
+| Extra powers    | Up to 20, named by the app, given to people on the app's page                           |
+| Guide           | Markdown, up to 20,000 characters, shown on the app's page                              |
 
 **What it cannot do.** It cannot load from, call or post to any other site: no CDN scripts, web fonts, outside images or outside APIs. Until server code is switched on it also cannot save anything between visits or share data between the people using it, which makes screens-only apps good for calculators, checklists, reference pages and guides, and not for trackers or sign-up sheets.
 
@@ -251,7 +251,7 @@ Offered to every active member's connected AI while member apps are on:
 
 **A larger app.** An AI that can run commands asks for an upload address and posts the same content as a publish to it. The address works once, for ten minutes, for one app and one member, and allows 100 files, 2 MB each, 5 MB in all. It is the credential, so it needs no browser session; membership and whether the person may still change the app are checked again when it is used.
 
-The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. A member's AI can also make an app Public or Private (`slice_app_share`) and put a version live or take the app offline (`slice_app_live`), under the same rules as the member: only an owner changes who sees an app or takes it offline. Naming the particular people an app is shared with, and deleting it, are done by a person on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with Slice OS's plus button, under the same limits: five apps at a time and ten new ones a day, neither of which applies to a Slice admin. Until December 8, 2026 a Slice admin was held to ten new ones a day too.
+The tools' descriptions carry the rules above, so an AI that has never seen this page can follow them. A member's AI can also make an app Public or Private (`slice_app_share`) and put a version live or take the app offline (`slice_app_live`), under the same rules as the member: only an owner changes who sees an app or takes it offline. Naming the particular people an app is shared with, and deleting it, are done by a person on the app's page. Publishing a whole app happens only through these tools; the membership API refuses it. A person can save changes to the text of an existing version from the workspace, which goes through the same checks and limits. Creating an app, which only reserves its ID, can also be done by a person with Slice OS's plus button, under the same limits: five apps at a time and ten new ones a day, neither of which applies to a Slice admin. Until December 8, 2026 a Slice admin was held to ten new ones a day too,, and to 30 publishes an hour until later that day.
 
 ## Pages open to people outside Slice
 

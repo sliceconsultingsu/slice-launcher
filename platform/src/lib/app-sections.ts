@@ -1,6 +1,7 @@
 // Which of the launcher's lists each of a person's apps is on, and how search narrows them. Kept
 // apart from React so it can be tested directly. What anyone may open is decided by the server.
 import type { AppOwner, AppView } from "../membership/contracts";
+import type { SkillFolderId } from "../membership/skill-folders";
 import type { UseCaseId } from "../membership/use-cases";
 import type { LauncherApp } from "./apps";
 
@@ -32,6 +33,8 @@ export type VisibleApp = {
   owners?: readonly AppOwner[];
   /** What the app is for, as its owners tagged it. Shown on its card; missing when untagged. */
   uses?: readonly UseCaseId[];
+  /** For a skill: the folder the launcher files it under. Missing when it is in none. */
+  folder?: SkillFolderId;
   /** When what people get last changed. Only an app or skill a member made says. */
   updatedAt?: string;
   /** Where a click goes when it is not the built-in route; null when the app cannot be opened. */

@@ -1,6 +1,7 @@
 // How the launcher's tiles are put in order and gathered under headings, and which use cases
 // they can be narrowed to. Kept apart from React so it can be tested directly. It arranges only
 // what a person was already told about; what anyone may open is decided by the server.
+import { NO_FOLDER, SKILL_FOLDERS } from "../membership/skill-folders";
 import { USE_CASES, type UseCaseId } from "../membership/use-cases";
 import type { VisibleApp } from "./app-sections";
 
@@ -122,4 +123,23 @@ export function groupTiles(
     ];
   } else groups = [{ key: "all", title: "", tiles: [...tiles] }];
   return groups.filter((group) => group.tiles.length > 0);
+}
+
+/** One folder of skills on the launcher (docs/skills.md#folders), with the skills it holds. */
+export type SkillFolderGroup = { id: string; name: string; about: string; tiles: VisibleApp[] };
+
+/**
+ * The skills gathered into their folders, in the list's order, then the ones in no folder under
+ * Other. Each folder keeps the order the skills came in. A folder with none of them is left out.
+ */
+export function skillFolders(skills: readonly VisibleApp[]): SkillFolderGroup[] {
+  return [
+    ...SKILL_FOLDERS.map((folder): SkillFolderGroup => ({
+      id: folder.id,
+      name: folder.name,
+      about: folder.about,
+      tiles: skills.filter((tile) => tile.folder === folder.id),
+    })),
+    { ...NO_FOLDER, tiles: skills.filter((tile) => !tile.folder) },
+  ].filter((folder) => folder.tiles.length > 0);
 }

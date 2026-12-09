@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { apps } from "../lib/apps";
+import { SKILL_FOLDER_IDS, type SkillFolderId } from "./skill-folders";
 import { knownUseCases, MOST_USE_CASES, USE_CASE_IDS, type UseCaseId } from "./use-cases";
 
 /** What a member can do across Slice. These come from access levels and individual grants. */
@@ -227,6 +228,11 @@ export interface AppSettings {
    * Missing from an app nobody has tagged.
    */
   uses?: UseCaseId[];
+  /**
+   * For a skill only: the folder the launcher files it under (src/membership/skill-folders.ts),
+   * chosen by its owners. Missing from a skill in no folder, and from every app.
+   */
+  folder?: SkillFolderId;
 }
 /**
  * An app a member made and published through the launcher (docs/member-apps.md). It lives at its
@@ -561,6 +567,8 @@ export interface AppView {
   owners: AppOwner[];
   /** What the app is for, as use case IDs. Left out when its owners chose none. */
   uses?: UseCaseId[];
+  /** For a skill: the folder it is filed under. Left out when it is in none. */
+  folder?: SkillFolderId;
   /** The full settings, only for someone who can manage the app. */
   settings?: AppSettings & { editors: string[] };
   /** Set for an app a member made (docs/member-apps.md); built-in apps are in the catalog. */
@@ -855,6 +863,8 @@ export const commandSchema = z.discriminatedUnion("type", [
       .max(MOST_USE_CASES)
       .transform((values) => knownUseCases(values))
       .optional(),
+    // A skill's folder. Null takes it out of its folder; left out, it keeps the one it has.
+    folder: z.enum(SKILL_FOLDER_IDS).nullable().optional(),
   }),
   // Member apps (docs/member-apps.md). The ID's own rules are checked where it is created, so
   // the refusal can say what is wrong with it.
@@ -865,6 +875,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     description: appDescription,
     /** Set to start a skill (docs/skills.md); left out for an app. */
     kind: z.literal("skill").optional(),
+    /** For a skill: the folder to file it under. Slice's own folder only for a Slice admin. */
+    folder: z.enum(SKILL_FOLDER_IDS).optional(),
     /** Set by the former Build page. The plus button, which replaced it, sends none. */
     brief: z
       .strictObject({ audience: z.enum(["me", "team", "everyone"]), saves: z.boolean() })

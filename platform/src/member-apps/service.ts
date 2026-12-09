@@ -100,7 +100,10 @@ export const MAX_OFFERED_TOOLS = 60;
 const plainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** How often one member can publish, and create apps. Every one adds a history entry. */
+/**
+ * How often one member can publish, and create apps. Every one adds a history entry. Slice's admins
+ * are held to neither: they publish and create for the whole firm, in batches.
+ */
 export const PUBLISHES_PER_HOUR = 30;
 
 const meta = () => ({ id: crypto.randomUUID(), now: new Date().toISOString() });
@@ -256,6 +259,12 @@ export class MemberApps {
   }
 
   /** Refuses once this member has done this many times since the window began. */
+  /** The hour's limit on publishing. Slice's admins are not held to it, as they are not held to the day's. */
+  private async pacePublishing(state: State, identity: Identity) {
+    if (authorizeMember(state, identity).owner) return;
+    await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+  }
+
   private async pace(state: State, identity: Identity, action: string, most: number, ms: number) {
     const member = authorizeMember(state, identity);
     const since = new Date(Date.now() - ms).toISOString();
@@ -346,7 +355,7 @@ export class MemberApps {
   ) {
     const { preview } = options;
     const state = options.state ?? (await this.load(identity));
-    await this.pace(state, identity, "memberapp.publish", PUBLISHES_PER_HOUR, 3600_000);
+    await this.pacePublishing(state, identity);
     const stamp = meta();
     const digest = await toolsDigest(bundle.tools);
     const tools = digest ? { digest, count: bundle.tools.length } : null;

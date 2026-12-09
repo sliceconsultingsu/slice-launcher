@@ -291,6 +291,8 @@ const server = createServer(async (req, res) => {
       res.end(Buffer.from(await response.arrayBuffer()));
     } else if (
       req.url === "/" ||
+      // The launcher with one skill folder open (docs/skills.md#folders).
+      /^\/\?folder=[a-z][a-z-]{0,39}$/.test(req.url ?? "") ||
       req.url === "/account" ||
       req.url === "/organization" ||
       req.url === "/platform" ||
