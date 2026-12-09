@@ -359,7 +359,7 @@ export default function Home() {
           <Button onClick={() => run(async () => { await over.keepCopy(); setOver(null); return "Kept as a copy in your Files."; })}>
             Keep mine as a copy
           </Button>{" "}
-          <Button kind="secondary" onClick={() => run(async () => { await over.giveUp(); setOver(null); return ""; })}>
+          <Button kind="secondary" onClick={() => run(async () => { await over.giveUp(); setOver(null); setText(new TextDecoder().decode(await open.read())); return "This is the newer version."; })}>
             Drop my changes
           </Button>
         </Notice>
@@ -393,8 +393,8 @@ Members keep files in Files on Slice OS. An app can open one of them and save it
 useFile() from "@slice/kit" gives { file, loading, error, canSave, read(), save(body), saveCopy(name, body) }. Every screen of the app is given the same file.
 
 - "file" is { id, name, kind, bytes, version, role }, or null: while "loading" is true, when the app was opened without a file, and when the file could not be opened. "error" is then Slice OS's sentence: show it in a Notice.
-- read() gives the file's newest bytes as an ArrayBuffer. Read when the file's id changes, not each time the screen is drawn.
-- save(body) saves a Blob as the next version. Offer it only when "canSave" is true. It answers { saved: true, file }, or { saved: false, keepCopy(), giveUp() } when someone else saved a newer version first: nothing is saved over what the person has not seen. Say so, and offer both. keepCopy() keeps their work as a new file of their own, which becomes the open file; giveUp() drops it.
+- read() gives the file's newest bytes as an ArrayBuffer, and a save after it is made from the version that was read. Read when the file's id changes, not each time the screen is drawn, and show the person what was read: never read again over work they have not saved without asking them.
+- save(body) saves a Blob as the next version. Offer it only when "canSave" is true. It answers { saved: true, file }, or { saved: false, keepCopy(), giveUp() } when someone else saved a newer version first: nothing is saved over what the person has not seen. Say so, and offer both. keepCopy() keeps their work as a new file of their own, which becomes the open file; giveUp() drops it, and read() then gives the newer version to show in its place, so the person can go on working.
 - saveCopy(name, body) makes a new file of the person's own, which becomes the open file. Use it for "Save a copy", for a new file, and for someone who can only read the file.
 - save and saveCopy also take onProgress(bytesSent), for a large file. Each fails with an Error whose message is Slice OS's sentence: show it, and keep what the person made on the screen.
 - A file can be up to 1 GB, and a person has 5 GB. An open file is held in the page's memory, so say plainly when one is too large for the app to work on.

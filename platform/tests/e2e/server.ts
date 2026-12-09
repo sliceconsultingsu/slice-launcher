@@ -19,7 +19,7 @@ import { Repository } from "../../src/membership/repository";
 import { filesRequest } from "../../src/member-apps/files-route";
 import { iconRequest } from "../../src/member-apps/icon-route";
 import { appInfo } from "../../src/member-apps/info";
-import { memberAppDescriptor, shownVersion } from "../../src/member-apps/registry";
+import { appsOnly, memberAppDescriptor, shownVersion } from "../../src/member-apps/registry";
 import { MemberApps } from "../../src/member-apps/service";
 import { editsApp } from "../../src/membership/app-access";
 import { effectivePermissions } from "../../src/membership/domain";
@@ -155,7 +155,7 @@ const server = createServer(async (req, res) => {
           const me = state.members.find(
             (member) => member.subject === identity.subject && member.status === "active",
           );
-          const app = state.memberApps.find((item) => item.id === appId && item.kind !== "skill");
+          const app = appsOnly(state).find((item) => item.id === appId);
           const shown =
             me &&
             app &&

@@ -198,14 +198,35 @@ function adopt(file: OpenFile): OpenFile {
   return file;
 }
 
-/** The newest bytes of the file the app has open. */
+/**
+ * The newest bytes of the file the app has open. From then on a save is made from the version
+ * that was read: when someone else saved since the page opened the file, reading again is how
+ * the person sees the newer one and can go on working from it.
+ */
 export async function readFile(): Promise<ArrayBuffer> {
   if (onOpenPage()) throw new Error(MEMBERS_ONLY);
   const { file } = begin();
   if (!file) throw new Error("No file is open.");
+  // What the file is now is asked before its bytes, never after. If someone saves between the
+  // two, the bytes are newer than the version noted, and a save is refused rather than landing
+  // on a version the person has not seen.
+  const about = await reach(fetch, `${AT}/${file.id}`);
+  if (!about.ok) throw new Error(await sentence(about));
+  const now = ((await about.json()) as { file: OpenFile }).file;
   const answer = await reach(fetch, `${AT}/${file.id}/content`);
   if (!answer.ok) throw new Error(await sentence(answer));
-  return answer.arrayBuffer();
+  const bytes = await answer.arrayBuffer();
+  // Told to the screens only when something changed, and only if this is still the open file.
+  const open = begin().file;
+  if (
+    open?.id === now.id &&
+    (open.version !== now.version ||
+      open.name !== now.name ||
+      open.bytes !== now.bytes ||
+      open.role !== now.role)
+  )
+    tell({ file: now, loading: false, error: null });
+  return bytes;
 }
 
 /** Saves a newer version of the file the app has open. */

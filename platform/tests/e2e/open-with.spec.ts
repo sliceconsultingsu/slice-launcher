@@ -4,8 +4,8 @@ import { test, expect, type Browser, type BrowserContext, type Page } from "@pla
 import AxeBuilder from "@axe-core/playwright";
 import { identityToken } from "./identity";
 
-// Open with (docs/files.md), end to end, with invented people: Dee made the app "Sheets
-// example", which opens csv files; Ana keeps a made-up budget in Files and opens it with the app.
+// Open with (docs/files.md), end to end, with invented people: Jude made the app "Sheets
+// example", which opens csv files; Tess keeps a made-up budget in Files and opens it with the app.
 //
 // The harness serves nothing at an app's address, so this test stands in for it: the app is
 // built by the code that builds an app when it is published (tests/e2e/build-file-app.ts), its
@@ -206,18 +206,18 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
   ) as Built;
   expect(app.opens).toEqual(["csv"]);
   const owner = await signIn(browser, "owner@example.test");
-  const ana = await signIn(browser, "ana.open@example.test");
-  const dee = await signIn(browser, "dee.open@example.test");
+  const tess = await signIn(browser, "tess.open@example.test");
+  const jude = await signIn(browser, "jude.open@example.test");
   const problems: string[] = [];
-  ana.page.on("pageerror", (error) => problems.push(error.message));
+  tess.page.on("pageerror", (error) => problems.push(error.message));
   try {
     await send(owner.context, { type: "join" });
-    const anaId = await member(owner.context, ana.context, "Ana Example");
-    const deeId = await member(owner.context, dee.context, "Dee Example");
-    await switchOpenWith(ana.context, true);
+    const tessId = await member(owner.context, tess.context, "Tess Example");
+    const judeId = await member(owner.context, jude.context, "Jude Example");
+    await switchOpenWith(tess.context, true);
 
-    // Dee's AI publishes the app, and Dee shares it with Ana.
-    const published = await dee.context.request.post("/__e2e/member-app", {
+    // Jude's AI publishes the app, and Jude shares it with Tess.
+    const published = await jude.context.request.post("/__e2e/member-app", {
       headers: { origin: origin() },
       data: {
         id: APP,
@@ -227,15 +227,15 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
       },
     });
     expect(published.status(), await published.text()).toBe(200);
-    await send(dee.context, {
+    await send(jude.context, {
       type: "app.update",
       id: APP,
       visibility: "private",
-      managers: [deeId],
-      people: [{ memberId: anaId, powers: [] }],
+      managers: [judeId],
+      people: [{ memberId: tessId, powers: [] }],
     });
 
-    const page = ana.page;
+    const page = tess.page;
     await page.goto("/files");
     await upload(page, [
       {
@@ -270,7 +270,7 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
     await accessible(page);
 
     // Chosen: the file is handed over, and the person lands in the app with the file in it.
-    const { asked } = await serve(ana.context, app, { id: anaId, name: "Ana Example" });
+    const { asked } = await serve(tess.context, app, { id: tessId, name: "Tess Example" });
     await dialog.getByRole("button", { name: "Open in Sheets example" }).click();
     await page.waitForURL(/\/build\/sheets-example\?file=[\w-]{22}$/);
     const id = new URL(page.url()).searchParams.get("file")!;
@@ -278,39 +278,56 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
     await expect(frame.getByRole("heading", { name: "budget.csv", level: 1 })).toBeVisible();
     const text = frame.getByLabel("Text");
     await expect(text).toHaveValue("Item,Cost\nTravel,120\n");
-    expect(asked).toEqual([`GET /__slice/files/${id}`, `GET /__slice/files/${id}/content`]);
+    // What the file is, then what it is now and its bytes: nothing else, and no other file.
+    expect(asked).toEqual([
+      `GET /__slice/files/${id}`,
+      `GET /__slice/files/${id}`,
+      `GET /__slice/files/${id}/content`,
+    ]);
 
     // Saved from the app: a newer version of the same file, which Files then shows.
     await text.fill("Item,Cost\nTravel,150\n");
     await frame.getByRole("button", { name: "Save", exact: true }).click();
     await expect(frame.getByText("Saved as version 2.")).toBeVisible();
-    const current = await (await ana.context.request.get(`/api/files/${id}/content`)).text();
+    const current = await (await tess.context.request.get(`/api/files/${id}/content`)).text();
     expect(current).toBe("Item,Cost\nTravel,150\n");
 
-    // Someone saves first: the app does not save over it, and the work is kept as a copy.
-    await saveNewer(ana.context, id, 2, "Item,Cost\nTravel,175\n");
+    // Someone saves first: the app does not save over it. Dropping the work shows the newer
+    // version, and the person goes on from there.
+    const savedOver = frame.getByText("Someone saved a newer version while you were working.");
+    await saveNewer(tess.context, id, 2, "Item,Cost\nTravel,175\n");
     await text.fill("Item,Cost\nTravel,160\n");
     await frame.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(
-      frame.getByText("Someone saved a newer version while you were working."),
-    ).toBeVisible();
-    expect(await (await ana.context.request.get(`/api/files/${id}/content`)).text()).toBe(
+    await expect(savedOver).toBeVisible();
+    expect(await (await tess.context.request.get(`/api/files/${id}/content`)).text()).toBe(
       "Item,Cost\nTravel,175\n",
     );
+    await frame.getByRole("button", { name: "Drop my changes" }).click();
+    await expect(frame.getByText("This is the newer version.")).toBeVisible();
+    await expect(text).toHaveValue("Item,Cost\nTravel,175\n");
+    await text.fill("Item,Cost\nTravel,180\n");
+    await frame.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(frame.getByText("Saved as version 4.")).toBeVisible();
+
+    // Someone saves first again, and this time the work is kept as a copy.
+    await saveNewer(tess.context, id, 4, "Item,Cost\nTravel,190\n");
+    await text.fill("Item,Cost\nTravel,185\n");
+    await frame.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(savedOver).toBeVisible();
     await frame.getByRole("button", { name: "Keep mine as a copy" }).click();
     await expect(frame.getByText("Kept as a copy in your Files.")).toBeVisible();
     await expect(frame.getByRole("heading", { name: "budget (copy).csv", level: 1 })).toBeVisible();
     // A reload of the page on Slice OS opens the file it was opened with.
     await page.reload();
     await expect(frame.getByRole("heading", { name: "budget.csv", level: 1 })).toBeVisible();
-    await expect(frame.getByLabel("Text")).toHaveValue("Item,Cost\nTravel,175\n");
+    await expect(frame.getByLabel("Text")).toHaveValue("Item,Cost\nTravel,190\n");
 
     // Back in Files: the copy is there, and the list says the app can open the budget.
     await page.goto("/files");
     await expect(page.getByRole("button", { name: "More for budget (copy).csv" })).toBeVisible();
     await choose(page, "budget.csv", "Versions");
     const versions = page.getByRole("dialog", { name: "Versions of budget.csv" });
-    await expect(versions.getByText(/^Version 3 ·/)).toBeVisible();
+    await expect(versions.getByText(/^Version 5 ·/)).toBeVisible();
     await versions.getByRole("button", { name: "Close" }).click();
     await choose(page, "budget.csv", "Open with");
     await expect(dialog.getByText(/^Can open this file until \w{3} \d{1,2}, \d{4}$/)).toBeVisible();
@@ -326,7 +343,7 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
     await dialog.getByRole("button", { name: "Take away from Sheets example" }).click();
     await expect(dialog.getByText("Can open this file until")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Open in Sheets example" })).toBeVisible();
-    const taken = await ana.context.request.get(`/__e2e/app-files/${APP}/${id}`);
+    const taken = await tess.context.request.get(`/__e2e/app-files/${APP}/${id}`);
     expect(taken.status()).toBe(404);
     expect(await taken.json()).toEqual({
       error: "This app was not given that file. Open it from Files.",
@@ -334,17 +351,17 @@ test("a member opens a file with an app, saves it from there, keeps a copy, and 
     await dialog.getByRole("button", { name: "Close" }).click();
 
     // Switched off, nothing offers it and its addresses are not there.
-    await switchOpenWith(ana.context, false);
+    await switchOpenWith(tess.context, false);
     await page.reload();
     await expect(page.getByRole("button", { name: "More for budget.csv" })).toBeVisible();
     expect(await offered(page, "budget.csv")).not.toContain("Open with");
-    expect((await ana.context.request.get(`/api/files/${id}/apps`)).status()).toBe(404);
-    expect((await ana.context.request.get(`/__e2e/app-files/${APP}/${id}`)).status()).toBe(404);
+    expect((await tess.context.request.get(`/api/files/${id}/apps`)).status()).toBe(404);
+    expect((await tess.context.request.get(`/__e2e/app-files/${APP}/${id}`)).status()).toBe(404);
     expect(problems).toEqual([]);
   } finally {
-    await switchOpenWith(ana.context, false);
+    await switchOpenWith(tess.context, false);
     await owner.context.close();
-    await ana.context.close();
-    await dee.context.close();
+    await tess.context.close();
+    await jude.context.close();
   }
 });

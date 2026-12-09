@@ -879,7 +879,63 @@ describe("a person's file, opened with the app", () => {
     await Promise.all([file.openedFile(), file.openedFile()]);
     expect(file.fileNow()).toEqual({ file: budget, loading: false, error: null });
     expect(new TextDecoder().decode(await file.readFile())).toBe("a,b\n1,2\n");
-    expect(told(calls)).toEqual([`GET /__slice/files/${ID}`, `GET /__slice/files/${ID}/content`]);
+    // A read asks what the file is now before its bytes, so the two cannot be out of step.
+    expect(told(calls)).toEqual([
+      `GET /__slice/files/${ID}`,
+      `GET /__slice/files/${ID}`,
+      `GET /__slice/files/${ID}/content`,
+    ]);
+  });
+
+  it("follows the newer version once it has been read, so a later save is not refused for ever", async () => {
+    // Someone else saves version 3 after the page opened the file at version 1.
+    const os = sliceOs((call, times) => {
+      if (call.method === "GET" && call.path === `/__slice/files/${ID}` && times > 1)
+        return Response.json({ file: { ...budget, version: 3, bytes: 9 } });
+      if (call.path.endsWith("/done") && times === 1)
+        return Response.json({ error: "Saved over.", current: 3, upload: "u1" }, { status: 409 });
+      return undefined;
+    });
+    const { file, calls } = await framed(`?file=${ID}`, os);
+    await file.openedFile();
+    const first = await file.saveFile(new Blob(["a,b\n"]));
+    if (first.saved) throw new Error("It should have been saved over.");
+    await first.giveUp();
+    // Giving up reads nothing, so the page still works from the version the person saw.
+    expect(file.fileNow().file).toEqual(budget);
+    // Reading again shows them the newer one, and the next save is made from it.
+    await file.readFile();
+    expect(file.fileNow().file).toEqual({ ...budget, version: 3, bytes: 9 });
+    await file.saveFile(new Blob(["a,b\n5,6\n"]));
+    const starts = calls.filter((call) => call.path === "/__slice/files/uploads");
+    expect(starts.map((call) => (call.body as { replaces: unknown }).replaces)).toEqual([
+      { id: ID, version: 1 },
+      { id: ID, version: 3 },
+    ]);
+  });
+
+  it("keeps the same file for the screens when a read finds nothing changed", async () => {
+    const { file } = await framed(`?file=${ID}`);
+    await file.openedFile();
+    const before = file.fileNow();
+    await file.readFile();
+    expect(file.fileNow()).toBe(before);
+  });
+
+  it("fails a read in Slice OS's words when the file was taken away since", async () => {
+    const os = sliceOs((call, times) =>
+      call.method === "GET" && times > 1
+        ? Response.json(
+            { error: "This app was not given that file. Open it from Files." },
+            { status: 404 },
+          )
+        : undefined,
+    );
+    const { file } = await framed(`?file=${ID}`, os);
+    await file.openedFile();
+    await expect(file.readFile()).rejects.toThrow(
+      "This app was not given that file. Open it from Files.",
+    );
   });
 
   it("says in Slice OS's words why a file could not be opened", async () => {
