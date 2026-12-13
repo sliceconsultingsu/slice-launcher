@@ -29,8 +29,8 @@
     "@eslint/js": "^10.0.1",
     "@slice/config": "workspace:*",
     "esbuild": "0.28.2",
-    "eslint": "^10.14.0",
-    "prettier": "^3.9.10",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
     "saxes": "6.0.0",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.72.1"
