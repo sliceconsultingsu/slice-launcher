@@ -50,13 +50,14 @@ const TIME = `seconds = seconds + CASE WHEN ${GAP} BETWEEN 1 AND ${LONGEST_GAP} 
 /**
  * Records that a person opened one of an app's pages. It is a new use of the app if they had
  * left it alone for a while (or not used it yet that day); otherwise they are moving around
- * inside it, and only the time since their last sign of life is counted.
+ * inside it, and only the time since their last sign of life is counted. A late write must
+ * never wind that clock back and let a later heartbeat count the same seconds again.
  */
 export async function recordOpen(db: Database, memberId: string, appId: string, now = new Date()) {
   try {
     await db
       .prepare(
-        `INSERT INTO app_usage(member_id, app_id, day, opens, seconds, last_seen) VALUES (?, ?, ?, 1, 0, ?) ON CONFLICT(member_id, app_id, day) DO UPDATE SET opens = opens + CASE WHEN ${GAP} > ${NEW_USE_AFTER} THEN 1 ELSE 0 END, ${TIME}, last_seen = excluded.last_seen`,
+        `INSERT INTO app_usage(member_id, app_id, day, opens, seconds, last_seen) VALUES (?, ?, ?, 1, 0, ?) ON CONFLICT(member_id, app_id, day) DO UPDATE SET opens = opens + CASE WHEN ${GAP} > ${NEW_USE_AFTER} THEN 1 ELSE 0 END, ${TIME}, last_seen = excluded.last_seen WHERE excluded.last_seen > app_usage.last_seen`,
       )
       .bind(memberId, appId, dayOf(now), now.toISOString())
       .run();

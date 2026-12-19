@@ -65,6 +65,16 @@ describe("counting a person's use of an app", () => {
     expect(await rows()).toMatchObject([{ opens: 1, seconds: 30 }]);
   });
 
+  it("does not rewind the clock when a delayed opening arrives after a heartbeat", async () => {
+    await recordOpen(fixture.db, "ana", "notes", at("10:00:00"));
+    await recordSeen(fixture.db, "ana", "notes", at("10:00:30"));
+    await recordOpen(fixture.db, "ana", "notes", at("10:00:20"));
+    await recordSeen(fixture.db, "ana", "notes", at("10:01:00"));
+    expect(
+      await fixture.db.prepare("SELECT opens, seconds, last_seen FROM app_usage").first(),
+    ).toEqual({ opens: 1, seconds: 60, last_seen: at("10:01:00").toISOString() });
+  });
+
   it("never adds more time than has passed, however often a page reports", async () => {
     await recordOpen(fixture.db, "ana", "notes", at("10:00:00"));
     for (let second = 1; second <= 45; second += 1)
