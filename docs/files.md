@@ -17,7 +17,7 @@ Every active member has **Files** in the side bar, under the apps. The pictures 
 ![A member's files as tiles](images/files/files-tiles-desktop.png)
 
 1. **Upload.** Choose **Upload** and pick one file or several, or drop them anywhere on the page. Each one shows how much has been sent and says **Saved** when it is done. A file that is empty, over 1 GB, or more than the room left is refused before anything is sent, with the reason. A picture gets a small copy of itself for its tile, made in the browser.
-2. **Find it.** **Yours**, **Shared with you** and **Deleted** are the three lists. The chips narrow a list to one kind, and the search box matches names. **Tiles** and **List** change how the files are shown, and the page remembers the choice. Under the list is how much of the 5 GB allowance is used.
+2. **Find it.** **Yours**, **Shared with you** and **Deleted** are the three lists. The chips narrow a list to one kind, and the search box matches part of a name, including accented letters regardless of case. Search treats a percent sign or underscore as an ordinary character. If a page has no matches and there are still names to check, choose **Show more** to continue. **Tiles** and **List** change how the files are shown, and the page remembers the choice. Under the list is how much of the 5 GB allowance is used.
 3. **Open it.** Each file has a menu (the three dots). **Open** shows pictures, video, sound and plain text in Slice OS. A CSV or TSV opens as a table of its first 200 rows, and a large text file shows its start. Other kinds have only **Download**. A file's own markup or script is shown as text and never runs.
 
    ![A text file opened in Slice OS](images/files/files-preview-desktop.png)

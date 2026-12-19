@@ -143,6 +143,12 @@ describe("the Files page", () => {
     expect(render({ listing: empty, kind: "video" })).toContain("No files match.");
   });
 
+  it("does not claim there are no matches when the search can continue", () => {
+    const html = render({ search: "équipe", listing: listing([], { next: "x,a" }) });
+    expect(html).toContain("Choose Show more to keep searching.");
+    expect(html).not.toContain("No files match.");
+  });
+
   it("offers more only when there is more", () => {
     expect(render()).not.toContain("Show more");
     expect(render({ listing: listing([file("a")], { next: "x,a" }) })).toContain(

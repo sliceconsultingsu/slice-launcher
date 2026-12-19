@@ -4252,7 +4252,6 @@ a.member-row:hover {
 .files-chip-count {
   margin-left: 4px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
 }
 .files-grid {
   display: grid;

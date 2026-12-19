@@ -415,3 +415,50 @@ test("finishing an upload refreshes the current tab and search", async ({ browse
     await memberFiles.context.close();
   }
 });
+
+test("an empty page of search results can be continued with the keyboard", async ({ browser }) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const reader = await signIn(browser, "file.search@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, reader.context, "Dana Example");
+    const page = reader.page;
+    const cursor = "2026-12-12T12:00:00.000Z,last";
+    // Stand in for hundreds of unmatched names. The records tests check the cursor itself.
+    await page.route(/\/api\/files\?.*search=/, async (route) => {
+      const after = new URL(route.request().url()).searchParams.get("after");
+      await route.fulfill({
+        json: {
+          files: [],
+          counts: { pdf: 604 },
+          used: 1048576,
+          allowance: 5 * 1024 ** 3,
+          admin: false,
+          next: after === cursor ? null : cursor,
+        },
+      });
+    });
+    await page.goto("/files");
+    await expect(page.getByText(/Nothing here yet/)).toBeVisible();
+    await page.getByLabel("Search files").fill("équipe");
+    await expect(page.getByText("Choose Show more to keep searching.")).toBeVisible();
+    const more = page.getByRole("button", { name: "Show more" });
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.getByRole("button", { name: /^PDF 604/ }).focus();
+      await page.keyboard.press("Tab");
+      await expect(more).toBeFocused();
+      await accessible(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await shot(page, width === 390 ? "search-mobile" : "search-desktop");
+    }
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("No files match.")).toBeVisible();
+    await expect(more).toHaveCount(0);
+  } finally {
+    await owner.context.close();
+    await reader.context.close();
+  }
+});

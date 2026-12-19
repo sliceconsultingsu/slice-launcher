@@ -217,10 +217,12 @@ export function FilesView(props: FilesViewProps) {
       {!listing ? (
         !error && <p role="status">Loading your files…</p>
       ) : listing.files.length === 0 ? (
-        <div className="empty-catalog">
+        <div className="empty-catalog" role="status">
           <h2>
             {narrowed
-              ? "No files match."
+              ? listing.next
+                ? "Choose Show more to keep searching."
+                : "No files match."
               : viewing
                 ? `${viewing.name} has no files in use.`
                 : SCOPES.find((item) => item.id === scope)?.empty}

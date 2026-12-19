@@ -514,7 +514,9 @@ export class Files {
     if (q.after !== undefined && !/^[^,]+,[A-Za-z0-9_-]+$/.test(q.after))
       throw new MembershipError(400, "That place in the list is not one Files gave.");
     await this.sweep().catch((error: unknown) => report("sweep", "", error));
-    const search = q.search?.trim().slice(0, FILE_LIMITS.nameChars) || undefined;
+    const search =
+      [...(q.search?.trim().normalize("NFC") ?? "")].slice(0, FILE_LIMITS.nameChars).join("") ||
+      undefined;
     const [listed, counts, used] = await Promise.all([
       this.records.list({
         member: whose,

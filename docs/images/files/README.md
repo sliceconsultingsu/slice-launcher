@@ -15,3 +15,5 @@ Taken by `platform/tests/e2e/stored-files.spec.ts` on December 7, 2026, with inv
 | `files-admin-desktop.png`           | A Slice admin looking at one member's files from **Storage by person**: they can open them, not change them. |
 
 To retake them, run `pnpm test:e2e` and copy the files of the same names from `platform/test-results/stored-files-*/`.
+
+The [desktop search](files-search-desktop.png) and [phone search](files-search-mobile.png) pictures were taken on December 19, 2026, at 1280 × 844 and 390 × 844. They show keyboard focus on **Show more** when the first set of names has no matches. Dana Example and the file counts are made up.

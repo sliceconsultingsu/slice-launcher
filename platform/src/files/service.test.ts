@@ -783,6 +783,17 @@ describe("listing files", () => {
     expect((await files.list(ana, state, { search: "  MINE " })).files).toHaveLength(1);
   });
 
+  it("normalizes the whole search before applying the file name limit", async () => {
+    const name = "é".repeat(FILE_LIMITS.nameChars - 4) + ".pdf";
+    const mine = await put(ana, content(20), { name });
+    await put(ana, content(20), { name: "é".repeat(FILE_LIMITS.nameChars - 4) + ".txt" });
+    await put(max, content(20), { name });
+    const page = await files.list(ana, state, { search: name.toUpperCase().normalize("NFD") });
+    expect(page.files.map((one) => one.id)).toEqual([mine.id]);
+    expect(page.counts.pdf).toBe(1);
+    expect(page.next).toBeNull();
+  });
+
   it("refuses a scope, a kind or a place in the list that it does not know", async () => {
     for (const q of [{ scope: "everyone" }, { kind: "spreadsheet" }, { after: "nonsense" }])
       await expect(files.list(ana, state, q)).rejects.toMatchObject({ status: 400 });
