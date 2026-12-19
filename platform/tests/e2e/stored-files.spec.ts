@@ -359,3 +359,59 @@ test("with Files switched off there is no link, and the page says so", async ({ 
     await ana.context.close();
   }
 });
+
+test("finishing an upload refreshes the current tab and search", async ({ browser }) => {
+  const owner = await signIn(browser, "owner@example.test");
+  const memberFiles = await signIn(browser, "still.uploading@example.test");
+  try {
+    await send(owner.context, { type: "join" });
+    await member(owner.context, memberFiles.context, "Taylor Example");
+    const page = memberFiles.page;
+    await page.goto("/files");
+    await expect(page.getByText(/Nothing here yet/)).toBeVisible();
+
+    for (const view of ["shared", "filtered"]) {
+      const name = `new-${view}.txt`;
+      let release = () => {};
+      const held = new Promise<void>((done) => (release = done));
+      const doneRequest = /\/api\/files\/uploads\/[^/]+\/done$/;
+      await page.route(
+        doneRequest,
+        async (route) => {
+          await held;
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      const started = page.waitForRequest(doneRequest);
+      await upload(page, [{ name, mimeType: "text/plain", buffer: Buffer.from(NOTES) }]);
+      await started;
+      const switched = page.waitForResponse(
+        view === "shared" ? /\/api\/files\?scope=shared/ : /[?&]search=absent/,
+      );
+      if (view === "shared") {
+        await page.getByRole("button", { name: "Shared with you" }).click();
+        await expect(page.getByText("Nobody has shared a file with you yet.")).toBeVisible();
+      } else {
+        await page.getByLabel("Search files").fill("absent");
+        await expect(page.getByText("No files match.")).toBeVisible();
+      }
+      await switched;
+      await expect(page.locator(".files-page")).not.toHaveAttribute("aria-busy", "true");
+      const refreshed = page.waitForResponse(/\/api\/files\?/);
+      release();
+      const query = new URL((await refreshed).url()).searchParams;
+      expect(query.get("scope")).toBe(view === "shared" ? "shared" : "yours");
+      expect(query.get("search")).toBe(view === "shared" ? null : "absent");
+      await expect(page.locator(".files-page")).not.toHaveAttribute("aria-busy", "true");
+      await expect(tiles(page)).toHaveCount(0);
+      if (view === "shared") {
+        await page.getByRole("button", { name: "Yours" }).click();
+        await expect(tile(page, name)).toBeVisible();
+      }
+    }
+  } finally {
+    await owner.context.close();
+    await memberFiles.context.close();
+  }
+});
