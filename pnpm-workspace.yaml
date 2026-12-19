@@ -5,3 +5,6 @@ packages:
 # satori pins an affected fflate version; use the patched compatible release.
 overrides:
   "satori>fflate": "0.7.5"
+  # Both tools pin ws releases older than 8.23. Remove these when their pins catch up.
+  "@cloudflare/vite-plugin>ws": "8.23.4"
+  "miniflare>ws": "8.23.4"
