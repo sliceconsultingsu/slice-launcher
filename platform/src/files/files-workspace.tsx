@@ -1,7 +1,7 @@
 "use client";
 // The Files page (docs/files.md): holds what the person chose and what the server answered, and
 // asks /api/files again when a choice changes. src/files/files-view.tsx draws it.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Layout, Listing, Scope } from "./files-model";
 import { FileMenu, RenameField, deleteQuestion, leftFor, type FileAction } from "./file-menu";
 import { FilesView, SendingView, UploadButton } from "./files-view";
@@ -92,10 +92,12 @@ export function FilesWorkspace() {
         const response = await fetch(`/api/files?${query}`, { cache: "no-store" });
         if (asking !== latest.current) return;
         if (!response.ok) {
-          setError(await refusal(response));
+          const message = await refusal(response);
+          if (asking === latest.current) setError(message);
           return;
         }
         const next = (await response.json()) as Listing;
+        if (asking !== latest.current) return;
         setListing((before) =>
           after && before ? { ...next, files: [...before.files, ...next.files] } : next,
         );
@@ -110,7 +112,11 @@ export function FilesWorkspace() {
     [scope, kind, asked, viewing],
   );
 
-  useEffect(() => {
+  // An upload can outlive the tab or filter it started in. Its completion must
+  // refresh the currently committed view, just like a rename or version change.
+  const currentLoad = useRef(load);
+  useLayoutEffect(() => {
+    currentLoad.current = load;
     void load();
   }, [load]);
 
@@ -125,7 +131,7 @@ export function FilesWorkspace() {
   const saved = (key: number, file: FileView) => {
     change(key, { state: "done", file });
     window.setTimeout(() => drop(key), SAVED_SHOWN);
-    void load();
+    void currentLoad.current();
   };
 
   /** Sends files, one after another. With `replaces`, the one file is a newer version. */
@@ -181,7 +187,7 @@ export function FilesWorkspace() {
                   method: "PUT",
                   body: small,
                 }).catch(() => null);
-                if (kept?.ok) void load();
+                if (kept?.ok) void currentLoad.current();
               }
             }
           } catch (error) {
@@ -198,7 +204,7 @@ export function FilesWorkspace() {
         });
       }
     },
-    [sending, listing, load],
+    [sending, listing],
   );
 
   useEffect(() => {
@@ -234,7 +240,7 @@ export function FilesWorkspace() {
         setError(await refusal(answer));
         return false;
       }
-      await load();
+      await currentLoad.current();
       return true;
     } catch {
       setError(UNREACHABLE);
@@ -527,7 +533,7 @@ export function FilesWorkspace() {
                   method: "DELETE",
                 }).catch(() => undefined);
               drop(keyOf(item));
-              void load();
+              void currentLoad.current();
               const id = (item as Line).fileId;
               if (id)
                 void fetch(`/api/files/${encodeURIComponent(id)}`, { cache: "no-store" })

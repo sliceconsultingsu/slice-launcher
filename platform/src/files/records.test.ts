@@ -79,6 +79,51 @@ describe("the list of files", () => {
     expect(ids(await list("shared", "lee"))).toEqual([]);
   });
 
+  it("finds accented names across casing and combining marks, including after rename", async () => {
+    await records.create(file("a", { name: "Équipe.pdf", kind: "pdf" }));
+    await records.create(file("b", { name: "Equipe.pdf", kind: "pdf" }));
+    const find = async (search: string) =>
+      ids(await records.list({ member: "ana", scope: "yours", search, limit: 50 }));
+    for (const text of ["ÉQUIPE", "équipe", "e\u0301quipe"])
+      expect(await find(text)).toEqual(["a"]);
+    expect(await find("equipe")).toEqual(["b"]);
+    await records.rename("a", "CAFE\u0301_100%.pdf", "pdf", "ana", at(1));
+    expect(await find("équipe")).toEqual([]);
+    expect(await find("café_100%")).toEqual(["a"]);
+    expect(await find("café%")).toEqual([]);
+  });
+
+  it("continues past pages of unmatched names without repeating or skipping visible matches", async () => {
+    for (const id of ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"]) {
+      const match = ["a", "b", "d", "f"].includes(id);
+      await records.create(file(id, { name: match ? "Équipe.txt" : "Résumé.txt" }));
+    }
+    await records.create(file("z", { owner: "max", name: "Équipe.txt" }));
+    const found: string[] = [];
+    const cursors = new Set<string>();
+    let after: string | undefined;
+    do {
+      const page = await records.list({
+        member: "ana",
+        scope: "yours",
+        search: "équipe",
+        limit: 2,
+        after,
+      });
+      expect(page.rows.length).toBeLessThanOrEqual(2);
+      if (!after) {
+        expect(page.rows).toEqual([]);
+        expect(page.next).not.toBeNull();
+      }
+      found.push(...ids(page));
+      if (!page.next) break;
+      expect(cursors.has(page.next)).toBe(false);
+      cursors.add(page.next);
+      after = page.next;
+    } while (after);
+    expect(found).toEqual(["f", "d", "b", "a"]);
+  });
+
   it("narrows by kind and by a search that takes every character as itself", async () => {
     await records.create(file("a", { name: "100% plan.txt" }));
     await records.create(file("b", { name: "100 plans.txt" }));

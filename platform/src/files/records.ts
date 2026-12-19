@@ -87,6 +87,11 @@ function scoped(member: string, scope: Scope): { from: string; where: string; bi
   };
 }
 
+// SQLite folds ASCII case only. Use the same Unicode normalization for both sides,
+// including stored names from before this search behavior and names edited since.
+const searchKey = (text: string) =>
+  text.normalize("NFC").toLowerCase().toUpperCase().normalize("NFC");
+
 export class FileRecords {
   constructor(private readonly db: Pick<D1Database, "prepare" | "batch">) {}
 
@@ -123,9 +128,14 @@ export class FileRecords {
       conditions.push("f.kind = ?");
       values.push(q.kind);
     }
-    if (q.search) {
-      conditions.push("instr(lower(f.name), lower(?)) > 0");
-      values.push(q.search);
+    const needle = q.search && searchKey(q.search);
+    if (needle) {
+      // Keep exact ASCII matches and any name containing multibyte characters for
+      // the final comparison. The same scope, kind and cursor constrain both groups.
+      conditions.push(
+        "(instr(upper(f.name), ?) > 0 OR length(f.name) != length(CAST(f.name AS BLOB)))",
+      );
+      values.push(needle);
     }
     const comma = q.after?.indexOf(",") ?? -1;
     if (q.after && comma > 0) {
@@ -134,16 +144,25 @@ export class FileRecords {
       values.push(changedAt, changedAt, id);
     }
     const role = q.scope === "shared" ? "s.role" : "NULL";
+    // Bound the work even if thousands of names need Unicode comparison.
+    const scan = needle ? 3 * q.limit : q.limit;
     const { results } = await this.db
       .prepare(
         `SELECT ${FILE}, ${role} AS role FROM ${from} WHERE ${conditions.join(" AND ")}
          ORDER BY f.changed_at DESC, f.id DESC LIMIT ?`,
       )
-      .bind(...values, q.limit + 1)
+      .bind(...values, scan + 1)
       .all<FileRow & { role: "viewer" | "editor" | null }>();
-    const rows = results.slice(0, q.limit);
-    const last = rows.at(-1);
-    return { rows, next: results.length > q.limit && last ? `${last.changedAt},${last.id}` : null };
+    const scanned = results.slice(0, scan);
+    const matches = needle
+      ? scanned.filter((row) => searchKey(row.name).includes(needle))
+      : scanned;
+    const rows = matches.slice(0, q.limit);
+    // Stop at the last match returned when more matches are waiting. Otherwise skip
+    // the entire examined range, including a page with no matching names.
+    const last =
+      matches.length > q.limit ? rows.at(-1) : results.length > scan ? scanned.at(-1) : null;
+    return { rows, next: last ? `${last.changedAt},${last.id}` : null };
   }
 
   /** How many files of each kind a scope holds. */
